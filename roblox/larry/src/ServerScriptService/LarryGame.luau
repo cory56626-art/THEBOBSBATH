@@ -28,6 +28,14 @@ G.fx = function(_kind: string, ...) end
 G.night = function(): boolean
 	return false
 end
+-- hooks for LarryWorld (money on the floor, helpers, cooking, events, secrets)
+G.onInit = {} :: { () -> () }
+G.onStep = {} :: { (number, number) -> () }
+G.onSecond = {} :: { (number, number) -> () }
+G.onPlayerAdded = {} :: { (any) -> () }
+G.drop = function(_value: number, _at: Vector3, _from: Vector3?) end -- replaced by LarryWorld: drops dollar bills
+G.addXp = function(_n: number) end
+G.say = function(_text: string) end
 
 local store
 pcall(function()
@@ -208,6 +216,9 @@ function G.spotYaw(name: string): number
 	return if s then s.yaw else 0
 end
 
+G.clampWalk = clampWalk
+G.yawToward = yawToward
+
 local function randomPoint(): Vector3
 	local W = Data.WALK
 	return Vector3.new(G.rand:NextNumber(W.minX, W.maxX), 0, G.rand:NextNumber(W.minZ, W.maxZ))
@@ -286,11 +297,16 @@ function G.cleanMess(player, mess: Instance): boolean
 	if (hrp.Position - (mess :: BasePart).Position).Magnitude > 18 then
 		return false
 	end
+	local at = (mess :: BasePart).Position
 	G.messes[mess :: BasePart] = nil
-	G.fx("clean", (mess :: BasePart).Position)
+	G.fx("clean", at)
 	mess:Destroy()
-	G.give(player, C.cleanPay)
+	G.drop(C.cleanPay, at, at)
 	G.addHappy(2)
+	G.addXp(Data.LEVEL.xp.clean)
+	if G.onCleaned then
+		G.onCleaned(player, kind, at)
+	end
 	G.publishStats()
 	return true
 end
@@ -308,7 +324,15 @@ function G.scoop(player): boolean
 		end
 	end
 	G.fx("scoop", G.spot("Litter"))
-	G.give(player, C.scoopPay)
+	G.drop(C.scoopPay, G.spot("Litter") + Vector3.new(-4, 0, -3), G.spot("Litter"))
+	G.addXp(Data.LEVEL.xp.scoop)
+	-- the litter makes fertilizer for the money plant
+	local P = G.players[player]
+	if P and L.owned.MoneyPlant then
+		P.d.inv.Fertilizer = (P.d.inv.Fertilizer or 0) + 1
+		G.notify(player, "+1 Litter Fertilizer. The Money Plant will love it. Somehow.", "Meow")
+		G.syncPlayer(player)
+	end
 	G.publishStats()
 	return true
 end
@@ -343,6 +367,10 @@ function G.choose()
 	end
 	if L.hunger < 78 and L.bowl > 3 then
 		G.goTo(G.spot("Bowl"), if L.hunger < 35 then Data.SPEED.run else Data.SPEED.walk, "eat", 8, G.spotYaw("Bowl"))
+		return
+	end
+	-- mice to hunt, a rival to hiss at, a robot to ride...
+	if G.extraChoice and G.extraChoice(t, pos) then
 		return
 	end
 	if t >= L.nextLitter then
@@ -416,6 +444,9 @@ end
 -- an action just finished: its consequences
 local function finish(action: string)
 	local pos = G.larryPos()
+	if G.onFinish then
+		G.onFinish(action, pos)
+	end
 	if action == "groom" and G.rand:NextNumber() < 0.45 then
 		G.fx("hairball", pos)
 		G.spawnMess("Hairball", pos + Vector3.new(G.rand:NextNumber(-2, 2), 0, -2))
@@ -454,6 +485,9 @@ function G.stepLarry(t: number, dt: number)
 		end
 		return
 	end
+	if L.action == "ride" and G.rideFollow then
+		G.rideFollow(L)
+	end
 	if L.action == "eat" then
 		local gain = math.min(C.eatRate * dt, L.bowl, 100 - L.hunger)
 		L.hunger += gain
@@ -470,6 +504,8 @@ function G.stepLarry(t: number, dt: number)
 end
 
 -- interrupt whatever Larry's doing with a short reaction
+G.randomPoint = randomPoint
+
 local function react(action: string, duration: number, yaw: number?)
 	if L.creepy or L.moving or L.action == "eat" then
 		return false
@@ -501,11 +537,15 @@ function G.clickValue(player): number
 			v += item.click
 		end
 	end
-	if L.zoomUntil > G.now() then
+	v *= Data.levelMult(L.level or 1)
+	if L.ancient then
+		v *= 2
+	end
+	if L.zoomUntil > G.now() or (L.buffUntil or 0) > G.now() then
 		v *= 2
 	end
 	local _ = P
-	return v
+	return math.max(1, math.floor(v + 0.5))
 end
 
 function G.syncPlayer(player)
@@ -518,12 +558,14 @@ function G.syncPlayer(player)
 	player:SetAttribute("Inv", HttpService:JSONEncode(P.d.inv))
 	player:SetAttribute("Clicks", P.d.clicks)
 	player:SetAttribute("NoteFound", P.d.secrets.note == true)
+	player:SetAttribute("Secrets", HttpService:JSONEncode(P.d.secrets))
+	player:SetAttribute("Recipes", HttpService:JSONEncode(P.d.recipes))
 end
 
 local function defaultProfile()
 	return { money = Data.START.money, hunger = Data.START.hunger, happy = Data.START.happy, litter = Data.START.litter,
 		bowl = Data.START.bowl, inv = table.clone(Data.START.inv), owned = {}, clicks = 0, pets = 0, feeds = 0,
-		messes = 0, secrets = {}, playTime = 0, last = os.time() }
+		messes = 0, secrets = {}, playTime = 0, last = os.time(), level = 1, xp = 0, recipes = {}, searches = 0 }
 end
 
 function G.loadProfile(player)
@@ -550,6 +592,7 @@ function G.saveProfile(player)
 	end
 	if player == G.owner then
 		P.d.hunger, P.d.happy, P.d.litter, P.d.bowl = L.hunger, L.happy, L.litter, L.bowl
+		P.d.level, P.d.xp = L.level, L.xp
 		P.d.messes = G.messCount()
 		P.d.owned = {}
 		for k in L.owned do
@@ -575,6 +618,8 @@ function G.addPlayer(player)
 		L.happy = math.clamp(d.happy - away * C.happyDecay, 10, 100)
 		L.litter = math.clamp(d.litter + away * C.litterFill, 0, 100)
 		L.bowl = d.bowl
+		L.level, L.xp = d.level, d.xp
+		L.ancient = d.secrets.collar == true
 		L.owned = {}
 		for k in d.owned do
 			L.owned[k] = true
@@ -586,6 +631,9 @@ function G.addPlayer(player)
 		G.publishStats()
 	end
 	G.syncPlayer(player)
+	for _, f in G.onPlayerAdded do
+		f(player)
+	end
 end
 
 function G.removePlayer(player)
@@ -622,7 +670,9 @@ function G.click(player): number
 	table.insert(P.clicks, t)
 	local value = G.clickValue(player)
 	P.d.clicks += 1
-	G.give(player, value)
+	local lp = G.larryPos()
+	G.drop(value, lp, lp + Vector3.new(0, 3, 0))
+	G.addXp(Data.LEVEL.xp.click)
 	-- combos
 	if t - P.lastClick <= Data.CLICK.comboGap then
 		P.combo += 1
@@ -632,7 +682,7 @@ function G.click(player): number
 	P.lastClick = t
 	local bonus = Data.CLICK.bonus[P.combo]
 	if bonus then
-		G.give(player, bonus)
+		G.drop(bonus, lp, lp + Vector3.new(0, 3, 0))
 		G.fx("combo", P.combo, bonus, player.UserId)
 	end
 	player:SetAttribute("Clicks", P.d.clicks)
@@ -645,6 +695,7 @@ function G.click(player): number
 		G.addHappy(-1.2)
 		if react("hiss", 1.3, nil) then
 			G.fx("hiss", G.larryPos())
+			G.say(Data.LINES.click[G.rand:NextInteger(1, #Data.LINES.click)])
 		end
 	else
 		G.addHappy(Data.CLICK.happy)
@@ -667,6 +718,7 @@ function G.pet(player): boolean
 	G.addHappy(if L.creepy then C.petHappy * 2 else C.petHappy)
 	react("purr", 3.5, yawToward(G.larryPos(), hrp.Position))
 	G.fx("pet", G.larryPos())
+	G.addXp(Data.LEVEL.xp.pet)
 	G.publishStats()
 	return true
 end
@@ -674,10 +726,41 @@ end
 function G.feed(player, name: string): boolean
 	local P = G.players[player]
 	local item = Data.ITEMS[name]
-	if not P or not item or (item.kind ~= "food" and item.kind ~= "treat") or (P.d.inv[name] or 0) <= 0 then
+	if not P or not item or (item.kind ~= "food" and item.kind ~= "treat" and item.kind ~= "dish") or (P.d.inv[name] or 0) <= 0 then
 		return false
 	end
-	if item.kind == "food" then
+	if item.refuse then
+		G.notify(player, "Larry sniffs the Burnt Mush... and looks at you with deep disappointment.", "Hiss")
+		G.fx("hiss", G.larryPos())
+		G.say("did you cook this with your feet")
+		G.addHappy(item.happy or 0)
+		P.d.inv[name] -= 1
+		if P.d.inv[name] <= 0 then
+			P.d.inv[name] = nil
+		end
+		G.syncPlayer(player)
+		return true
+	end
+	if item.kind == "dish" then
+		-- home cooking goes straight into Larry
+		L.hunger = math.min(100, L.hunger + (item.food or 0))
+		G.fx("eat", G.larryPos())
+		G.say(({ "CHEF'S KISS", "you made this? for me?", "5 stars", "more. MORE." })[G.rand:NextInteger(1, 4)])
+		if item.buff then
+			L.buffUntil = G.now() + item.buff
+			G.notify(player, ("%s: bills are worth double for %ds!"):format(item.name, item.buff), "Meow")
+		end
+		if item.zoomies then
+			L.zoomUntil = G.now() + item.zoomies
+			G.fx("zoomies", G.larryPos())
+			if not L.creepy then
+				G.choose()
+			end
+		end
+		if item.secret and G.onSecretDish then
+			G.onSecretDish(player, item.secret)
+		end
+	elseif item.kind == "food" then
 		if L.bowl >= 99 then
 			G.notify(player, "The bowl is already full!", "Error")
 			return false
@@ -700,6 +783,7 @@ function G.feed(player, name: string): boolean
 		P.d.inv[name] = nil
 	end
 	P.d.feeds += 1
+	G.addXp(Data.LEVEL.xp.feed)
 	G.syncPlayer(player)
 	G.publishStats()
 	return true
@@ -716,7 +800,12 @@ end
 function G.buy(player, name: string): boolean
 	local P = G.players[player]
 	local item = Data.ITEMS[name]
-	if not P or not item then
+	if not P or not item or not item.price then
+		return false
+	end
+	local hrp = hrpOf(player)
+	if not hrp or (hrp.Position - G.spot("Computer")).Magnitude > 18 then
+		G.notify(player, "Use the computer to shop.", "Error")
 		return false
 	end
 	local permanent = item.kind == "upgrade" or item.kind == "decor"
@@ -739,7 +828,8 @@ function G.buy(player, name: string): boolean
 		G.notify(player, ("Larry got a %s!"):format(item.name), "Buy")
 	else
 		P.d.inv[name] = (P.d.inv[name] or 0) + 1
-		G.notify(player, ("+1 %s. Tap it below to give it to Larry."):format(item.name), "Buy")
+		G.notify(player, if item.kind == "ingredient" then ("+1 %s. Cook it on the stove."):format(item.name)
+			else ("+1 %s. Tap it below to give it to Larry."):format(item.name), "Buy")
 	end
 	G.fx("buy", name)
 	G.syncPlayer(player)
@@ -798,6 +888,9 @@ end
 function G.step(dt: number)
 	local t = G.now()
 	G.stepLarry(t, dt)
+	for _, f in G.onStep do
+		f(t, dt)
+	end
 end
 
 function G.second(dt: number)
@@ -846,7 +939,14 @@ function G.second(dt: number)
 			end
 		end
 		if income > 0 and mood >= Data.INCOME_MOOD and G.owner then
-			G.give(G.owner, income)
+			for name, item in Data.ITEMS do
+				if item.income and L.owned[name] then
+					local src = decorFolder and decorFolder:FindFirstChild(name)
+					local at = if src then src:GetPivot().Position else G.larryPos()
+					G.drop(math.floor(item.income * Data.levelMult(L.level or 1) + 0.5), Vector3.new(at.X, 0, at.Z) + Vector3.new(
+						G.rand:NextNumber(-3, 3), 0, G.rand:NextNumber(-3, 3)), at + Vector3.new(0, 4, 0))
+				end
+			end
 			G.fx("income", income)
 		end
 	end
@@ -860,6 +960,9 @@ function G.second(dt: number)
 	if G.night() and G.rand:NextNumber() < dt / 70 then
 		local ev = ({ "watcher", "scratch", "lights" })[G.rand:NextInteger(1, 3)]
 		G.fx("night", ev)
+	end
+	for _, f in G.onSecond do
+		f(t, dt)
 	end
 	G.publishStats()
 end
@@ -912,8 +1015,19 @@ function G.init()
 	L.pos = G.spot("Rug")
 	L.from, L.to = L.pos, L.pos
 	L.nextLitter = G.now() + 60
+	L.level, L.xp = 1, 0
 	G.doAction("sit", 3, 0)
+	G.world = world
+	G.decorFolder = decorFolder
+	for _, f in G.onInit do
+		f()
+	end
 	G.publishStats()
 end
+
+G.react = react
+
+-- the rest of the house: money on the floor, helpers, the stove, visitors and rivals, secrets
+require(script.Parent:WaitForChild("LarryWorld"))(G)
 
 return G

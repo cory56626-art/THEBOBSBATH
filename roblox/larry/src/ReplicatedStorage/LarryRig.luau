@@ -20,7 +20,14 @@ export type Rig = {
 	p: { [string]: BasePart },
 	list: { BasePart },
 	base: { [BasePart]: Vector3 },
+	look: any,
 }
+
+-- colours: Larry by default; other cats pass their own (e.g. Gerald the hairless rival in his sweater)
+Rig.LARRY = { fur = FUR, furLight = FUR_LIGHT, eyes = EYE, inner = PINK, material = Enum.Material.Fabric, name = "Larry" }
+Rig.GERALD = { fur = Color3.fromRGB(222, 176, 168), furLight = Color3.fromRGB(235, 192, 184), eyes = Color3.fromRGB(150, 220, 255),
+	inner = Color3.fromRGB(240, 150, 150), material = Enum.Material.SmoothPlastic, sweater = Color3.fromRGB(150, 40, 60),
+	name = "Gerald" }
 
 local N_TAIL = 9
 
@@ -57,11 +64,13 @@ local function mk(rig: Rig, name: string, kind: string, size: Vector3, color: Co
 	return part
 end
 
-function Rig.build(parent: Instance): Rig
+function Rig.build(parent: Instance, look: any?): Rig
+	look = look or Rig.LARRY
 	local model = Instance.new("Model")
-	model.Name = "Larry"
-	local rig: Rig = { model = model, p = {}, list = {}, base = {} }
-	local fur = Enum.Material.Fabric
+	model.Name = look.name
+	local rig: Rig = { model = model, p = {}, list = {}, base = {}, look = look }
+	local fur = look.material
+	local FUR, FUR_LIGHT, PINK, EYE = look.fur, look.furLight, look.inner, look.eyes
 	mk(rig, "Body", "ell", Vector3.new(2.7, 2.4, 3.7), FUR, fur)
 	mk(rig, "Chest", "ell", Vector3.new(2.3, 2.1, 1.7), FUR, fur)
 	for _, s in { "L", "R" } do
@@ -94,6 +103,9 @@ function Rig.build(parent: Instance): Rig
 		mk(rig, "Tail" .. i, "ell", Vector3.new(d, 0.6, d), FUR, fur)
 	end
 	mk(rig, "TailTip", "ball", Vector3.new(0.38, 0.38, 0.38), FUR, fur)
+	if look.sweater then
+		mk(rig, "Sweater", "ell", Vector3.new(2.85, 2.5, 3.2), look.sweater, Enum.Material.Fabric)
+	end
 	mk(rig, "Collar", "ecyl", Vector3.new(0.26, 2.05, 2.05), RED)
 	mk(rig, "Bell", "ball", Vector3.new(0.34, 0.34, 0.34), GOLD, Enum.Material.Metal)
 	model.PrimaryPart = rig.p.Body
@@ -123,6 +135,7 @@ function Rig.defaultState()
 		glow = 0, -- creepy red eyes
 		slit = 0, -- slit pupils
 		collar = 0, -- 0 none, 1 red, 2 gold
+		scale = 1, -- overall size
 	}
 end
 
@@ -161,6 +174,9 @@ function Rig.pose(rig: Rig, root: CFrame, s): { [BasePart]: CFrame }
 	out[p.Body] = bodyCF * CFrame.new(0, s.arch * 0.25, 0)
 	sizes[p.Body] = Vector3.new(2.7, 2.4 + s.arch * 0.4 + breathe * 2, 3.7)
 	out[p.Chest] = bodyCF * CFrame.new(0, 0.12, -1.38)
+	if p.Sweater then
+		out[p.Sweater] = bodyCF * CFrame.new(0, 0.05, -0.35)
+	end
 	-- haunches: on the body when standing, on the ground when sitting
 	for i, side in { -1, 1 } do
 		local onBody = bodyCF * CFrame.new(side * 0.92, -0.28, 1.05)
@@ -294,6 +310,16 @@ function Rig.pose(rig: Rig, root: CFrame, s): { [BasePart]: CFrame }
 		end
 	end
 
+	-- grow (Larry gets bigger as he levels up)
+	local scale = s.scale or 1
+	if math.abs(scale - 1) > 0.001 then
+		for part, cf in out do
+			local l = root:ToObjectSpace(cf)
+			out[part] = root * CFrame.new(l.Position * scale) * l.Rotation
+			sizes[part] = (sizes[part] or rig.base[part]) * scale
+		end
+	end
+
 	-- apply sizes, colours and visibility
 	for part, sz in sizes do
 		if part.Size ~= sz then
@@ -305,7 +331,7 @@ function Rig.pose(rig: Rig, root: CFrame, s): { [BasePart]: CFrame }
 			part.Size = rig.base[part]
 		end
 	end
-	local eyeColor = EYE:Lerp(EYE_GLOW, s.glow)
+	local eyeColor = rig.look.eyes:Lerp(EYE_GLOW, s.glow)
 	for _, tag in { "L", "R" } do
 		p["Eye" .. tag].Color = eyeColor
 	end

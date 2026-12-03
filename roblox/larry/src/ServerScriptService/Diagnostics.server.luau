@@ -78,9 +78,14 @@ task.spawn(function()
 			for k in L.owned do
 				table.insert(owned, k)
 			end
-			add("state", ("action=%s hunger=%d happy=%d clean=%d bowl=%d litter=%d messes=%d creepy=%s owned=%s"):format(
-				tostring(L.action), L.hunger, L.happy, G.clean(), L.bowl, L.litter, G.messCount(), tostring(L.creepy),
-				table.concat(owned, ",")))
+			local bills = 0
+			for _ in G.bills or {} do
+				bills += 1
+			end
+			local ev = G.debug and G.debug().ev
+			add("state", ("lv=%s action=%s hunger=%d happy=%d clean=%d bowl=%d litter=%d messes=%d bills=%d event=%s creepy=%s owned=%s"):format(
+				tostring(L.level), tostring(L.action), L.hunger, L.happy, G.clean(), L.bowl, L.litter, G.messCount(), bills,
+				tostring(ev and ev.kind), tostring(L.creepy), table.concat(owned, ",")))
 		end
 	end
 end)

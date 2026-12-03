@@ -25,6 +25,8 @@ local Door = remote("Door")
 local ReadNote = remote("ReadNote")
 local Notify = remote("Notify")
 local Fx = remote("Fx")
+local Tell = remote("Tell") -- one player's UI moments (a secret found, the basement, the ledger)
+local Act = remote("Act") -- (name, ...) everything else: bills, stove, plant, mice, Gerald, door, couch, basement
 
 G.notify = function(player, text, sound)
 	if G.isPlayer(player) then
@@ -33,6 +35,11 @@ G.notify = function(player, text, sound)
 end
 G.fx = function(kind, ...)
 	Fx:FireAllClients(kind, ...)
+end
+G.tell = function(player, kind, ...)
+	if G.isPlayer(player) then
+		Tell:FireClient(player, kind, ...)
+	end
 end
 G.night = function()
 	local h = Lighting.ClockTime
@@ -101,6 +108,55 @@ end)
 ReadNote.OnServerEvent:Connect(function(player)
 	if throttle(player, "note", 1) then
 		G.readNote(player)
+	end
+end)
+
+local acts = {
+	bill = function(player, part)
+		return G.tapBill(player, part)
+	end,
+	cook = function(player, list)
+		return type(list) == "table" and G.cook(player, list)
+	end,
+	water = function(player)
+		return G.water(player)
+	end,
+	fertilize = function(player)
+		return G.fertilize(player)
+	end,
+	mouse = function(player, m)
+		return typeof(m) == "Instance" and G.catchMouse(player, m)
+	end,
+	shoo = function(player)
+		return G.shoo(player)
+	end,
+	letIn = function(player)
+		return G.letIn(player)
+	end,
+	package = function(player)
+		return G.openPackage(player)
+	end,
+	search = function(player)
+		return G.search(player)
+	end,
+	upstairs = function(player)
+		return G.leaveBasement(player)
+	end,
+	ledger = function(player)
+		return G.readLedger(player)
+	end,
+	collar = function(player)
+		return G.takeCollar(player)
+	end,
+}
+local GAPS = { bill = 0.03, mouse = 0.05, shoo = 0.1 }
+Act.OnServerEvent:Connect(function(player, name, a)
+	local f = type(name) == "string" and acts[name]
+	if f and throttle(player, name, GAPS[name] or 0.4) then
+		local ok, err = pcall(f, player, a)
+		if not ok then
+			warn("[RaiseALarry] act " .. name .. ": " .. tostring(err))
+		end
 	end
 end)
 

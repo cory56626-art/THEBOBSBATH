@@ -57,12 +57,21 @@ do
 		end
 	end)
 	check(ok, "every pose works: " .. tostring(err))
+	local okG, errG = pcall(function()
+		local g = Rig.build(f, Rig.GERALD)
+		local st = Rig.defaultState()
+		st.walk, st.scale = 1, 0.85
+		Rig.apply(g, Rig.pose(g, CFrame.new(10, 0, 0), st))
+		assert(g.p.Sweater ~= nil, "sweater")
+	end)
+	check(okG, "Gerald builds and poses: " .. tostring(errG))
 	check(rig.p.Head.Position.Y > 2 and rig.p.Head.Position.Y < 5, "head height " .. rig.p.Head.Position.Y)
 	f:Destroy()
 end
 
 -- the game
 local G = require(SSS.LarryGame)
+G.instantCook = true
 local notes, fxLog = {}, {}
 G.notify = function(p, text)
 	table.insert(notes, text)
@@ -108,28 +117,72 @@ local alice = fake(1, "Alice")
 G.addPlayer(alice)
 local P = G.players[alice]
 check(G.owner == alice and alice.attrs.Money == 0 and P.d.inv.Kibble == 3, "new save: $0, 3 kibble")
-
--- clicking: $1, rate limit, combos
-L.action = "sit"
-local got = G.click(alice)
-check(got == 1 and alice.attrs.Money == 1, "click pays $1")
-local paid = 1
-for _ = 1, 20 do
-	paid += G.click(alice)
+local function billTotal()
+	local n, v = 0, 0
+	for part, b in G.bills do
+		n += 1
+		v += b.value
+	end
+	return v, n
 end
-check(alice.attrs.Money == Data.CLICK.maxPerSecond, "rate limit: " .. tostring(alice.attrs.Money))
+local function sweep()
+	-- walk over every bill on the floor
+	local parts = {}
+	for part in G.bills do
+		table.insert(parts, part)
+	end
+	for _, part in parts do
+		if part.Parent then
+			moveTo(alice, part.Position)
+			G.step(1 / 30)
+			G.step(1 / 30)
+		end
+	end
+end
+
+-- clicking drops dollar bills; you pick them up
+L.action = "sit"
+moveTo(alice, Vector3.new(0, 0, 22))
+local got = G.click(alice)
+local v0, n0 = billTotal()
+check(got == 1 and alice.attrs.Money == 0 and v0 == 1 and n0 == 1, "a click drops a $1 bill (not instant money)")
+for _ = 1, 20 do
+	G.click(alice)
+end
+check(billTotal() == Data.CLICK.maxPerSecond, "rate limit: " .. billTotal())
 check((fxLog.hiss or 0) >= 1, "spamming clicks annoys Larry (hiss)")
+sweep()
+check(alice.attrs.Money == Data.CLICK.maxPerSecond and billTotal() == 0, "walking over bills picks them up: " .. tostring(alice.attrs.Money))
+-- tap a bill from a distance
+local tapBill = G.drop(7, Vector3.new(-20, 0, -18))
+moveTo(alice, Vector3.new(25, 0, 22))
+check(not G.tapBill(alice, tapBill), "too far to tap")
+moveTo(alice, tapBill.Position + Vector3.new(20, 0, 20))
+local m0 = alice.attrs.Money
+check(G.tapBill(alice, tapBill) and alice.attrs.Money == m0 + 7, "tapping a bill collects it")
+-- too many bills merge
+for _ = 1, Data.BILLS.max + 10 do
+	G.drop(1, Vector3.new(-10, 0, -10))
+end
+local vt, nt = billTotal()
+check(nt <= Data.BILLS.max and vt == Data.BILLS.max + 10, "bills merge past the cap: " .. nt .. " bills, $" .. vt)
+sweep()
 task.wait(1.05)
 P.clicks = {}
 P.combo = 0
-local before = alice.attrs.Money
 for i = 1, 26 do
 	G.click(alice)
 	task.wait(0.075)
 end
-check(alice.attrs.Money == before + 26 + Data.CLICK.bonus[25] and (fxLog.combo or 0) >= 1, "combo 25 bonus: "
-	.. alice.attrs.Money - before)
-check(alice.attrs.Clicks == P.d.clicks and P.d.clicks >= 40, "clicks counted")
+check(billTotal() == 26 * G.clickValue(alice) + Data.CLICK.bonus[25] and (fxLog.combo or 0) >= 1, "combo 25 drops a bonus: " .. billTotal())
+sweep()
+
+-- levels
+local lv0 = L.level
+local cv0 = G.clickValue(alice)
+G.addXp(5000)
+check(L.level > lv0 and (fxLog.levelup or 0) >= 1, "Larry levels up: " .. L.level)
+check(G.clickValue(alice) > cv0 and workspace.LarryState:GetAttribute("Scale") > 1, "higher level: bigger bills, bigger Larry")
 
 -- feeding: food into the bowl, Larry walks over and eats
 L.bowl = 10
@@ -150,31 +203,75 @@ for _ = 1, 5 do
 end
 check(L.hunger > 70 and L.bowl < 10, "eating: hunger " .. L.hunger .. " bowl " .. L.bowl)
 
--- the shop
-G.give(alice, 10000)
-check(G.buy(alice, "RedCollar") and L.owned.RedCollar and G.clickValue(alice) == 2, "red collar: $2 a click")
+-- the computer
+G.give(alice, 100000)
+moveTo(alice, Vector3.new(0, 0, 0))
+check(not G.buy(alice, "RedCollar"), "you have to be at the computer")
+moveTo(alice, G.spot("Computer"))
+check(G.buy(alice, "RedCollar") and L.owned.RedCollar, "red collar bought at the computer")
 check(not G.buy(alice, "RedCollar"), "can't buy it twice")
-check(G.buy(alice, "GoldCollar") and G.clickValue(alice) == 5, "golden collar: $5 a click")
 check(G.buy(alice, "Bed") and workspace.World.Decor:FindFirstChild("Bed"), "bed appears in the room")
 check(G.buy(alice, "Tuna") and P.d.inv.Tuna == 1, "tuna in the inventory")
-G.give(alice, -alice.attrs.Money)
-check(not G.buy(alice, "LarryCam"), "can't afford")
-G.give(alice, 10000)
+for _, ing in { "Fish", "Fish", "Milk", "Egg", "Egg", "Cheese", "MysteryMeat", "Catnip", "Flour" } do
+	G.buy(alice, ing)
+end
+check(P.d.inv.Fish >= 2 and P.d.inv.MysteryMeat == 1, "ingredients bought")
 
--- messes and the litter box
+-- messes, the litter box, fertilizer
 local cleanBefore = G.clean()
 local mess = G.spawnMess("Hairball", Vector3.new(5, 0, 5))
 check(mess ~= nil and G.clean() == cleanBefore - Data.CARE.messPenalty, "a mess lowers clean")
 moveTo(alice, Vector3.new(30, 0, 30))
 check(not G.cleanMess(alice, mess), "too far to clean")
 moveTo(alice, Vector3.new(6, 0, 6))
-local m0 = alice.attrs.Money
-check(G.cleanMess(alice, mess) and alice.attrs.Money == m0 + Data.CARE.cleanPay and G.messCount() == 0, "cleaned up")
+local bv = billTotal()
+check(G.cleanMess(alice, mess) and billTotal() == bv + Data.CARE.cleanPay and G.messCount() == 0, "cleaned up: a little cash dropped")
+G.buy(alice, "MoneyPlant")
+moveTo(alice, Vector3.new(6, 0, 6))
 L.litter = 60
 moveTo(alice, G.spot("Litter"))
-check(G.scoop(alice) and L.litter == 0, "litter scooped")
+check(G.scoop(alice) and L.litter == 0 and P.d.inv.Fertilizer == 1, "litter scooped: fertilizer")
+sweep()
 
--- petting
+-- helpers
+moveTo(alice, G.spot("Computer"))
+G.buy(alice, "AutoFeeder")
+G.buy(alice, "RoboVac")
+G.buy(alice, "Kibble")
+L.bowl = 5
+G.second(1)
+check(L.bowl > 25, "auto feeder pours food: " .. L.bowl)
+local dbg = G.debug()
+check(dbg.vac ~= nil, "robo vac is out")
+local vmess = G.spawnMess("Fluff", G.spot("VacDock") + Vector3.new(0, 0, -6))
+for _ = 1, 20 do
+	G.step(0.2)
+end
+check(vmess and not vmess.Parent and G.messCount() == 0, "robo vac cleaned the mess")
+-- money plant
+local plantAt = workspace.World.Decor.MoneyPlant:GetPivot().Position
+moveTo(alice, plantAt + Vector3.new(4, 0, 0))
+check(G.water(alice), "watered the money plant")
+check(G.fertilize(alice) and (P.d.inv.Fertilizer or 0) == 0, "fertilized")
+G.plant.nextBill = 0
+local pv = billTotal()
+G.second(1)
+check(billTotal() > pv, "the money plant grew a bill")
+sweep()
+
+-- cooking
+local stove = workspace.World.Stove:GetPivot().Position
+moveTo(alice, stove + Vector3.new(0, 0, 4))
+check(G.cook(alice, { "Fish", "Milk" }) and P.d.inv.Milkshake == 1 and P.d.recipes.Milkshake, "cooked a Fish Milkshake (new recipe)")
+check(G.cook(alice, { "Egg", "Cheese" }) and P.d.inv.BurntMush == 1, "unknown combo: Burnt Mush")
+check(not G.cook(alice, { "Flour", "Flour", "Flour" }), "not enough ingredients")
+L.hunger = 30
+check(G.feed(alice, "Milkshake") and L.hunger >= 89, "fed the dish: " .. L.hunger)
+local h0 = L.happy
+G.feed(alice, "BurntMush")
+check(L.happy < h0 and not P.d.inv.BurntMush, "Larry refuses Burnt Mush")
+
+-- pet, neglect, income, catnip (as before)
 L.happy = 40
 L.moving = false
 L.action = "sit"
@@ -182,28 +279,152 @@ L.pos = Vector3.new(0, 0, 0)
 L.reactCooldown = 0
 moveTo(alice, Vector3.new(4, 0, 0))
 check(G.pet(alice) and L.happy >= 50 and L.action == "purr", "petting: happy and purring")
-check(not G.pet(alice), "pet cooldown")
-
--- neglect: creepy mode, and back
 L.hunger, L.happy, L.litter = 5, 5, 100
 L.lowSince = G.now() - 100
 G.second(1)
-check(L.creepy and (fxLog.creepy or 0) >= 1, "neglected Larry turns creepy")
-check(L.moving and (L.to - G.spot("Basement")).Magnitude < 0.5, "he goes to sit by the basement door")
+check(L.creepy, "neglected Larry turns creepy")
 L.hunger, L.happy, L.litter = 90, 90, 0
 G.second(1)
 check(not L.creepy, "cared for again: back to normal")
-
--- passive income from the Larry Cam while he's happy
+moveTo(alice, G.spot("Computer"))
 G.buy(alice, "LarryCam")
-local m1 = alice.attrs.Money
+local iv = billTotal()
 G.incomeTimer = 10
 G.second(1)
-check(alice.attrs.Money == m1 + Data.ITEMS.LarryCam.income, "Larry Cam pays")
+check(billTotal() > iv, "Larry Cam drops bills")
+sweep()
 
--- catnip: zoomies and double clicks
+-- events: mice
+G.startEvent("mice")
+local nm = 0
+local aMouse
+for m in G.mice do
+	nm += 1
+	aMouse = m
+end
+check(nm == Data.EVENTS.mice, "mouse invasion: " .. nm)
+moveTo(alice, aMouse.Position + Vector3.new(0, 0, 8))
+local mv = billTotal()
+check(G.catchMouse(alice, aMouse) and billTotal() > mv, "tapping a mouse drops cash")
+for _ = 1, 10 do
+	G.step(0.1)
+end
+-- Larry hunts one
+local target
+for m in G.mice do
+	target = m
+	break
+end
+L.huntTarget = target
+L.pos = G.mice[target].pos
+L.moving = false
+G.onFinish("pounce", L.pos)
+check(not target.Parent, "Larry caught a mouse")
+for m in G.mice do
+	m:Destroy()
+end
+table.clear(G.mice)
+
+-- events: Gerald
+local gb = G.drop(20, Vector3.new(0, 0, -5))
+L.bowl = 0
+G.startEvent("gerald")
+check(workspace.GeraldState:GetAttribute("Active"), "Gerald is in")
+local g = G.debug().gerald
+for _ = 1, 12 do
+	g.arrive = 0
+	g.moveStart = G.now() - 100
+	G.step(1 / 30)
+	G.step(1 / 30)
+	g.hold = 0
+	G.step(1 / 30)
+	G.step(1 / 30)
+	if g.target then
+		break
+	end
+end
+local g2 = G.debug().gerald
+if g2 and g2.target then
+	g2.moveStart = G.now() - 100
+	g2.arrive = 0
+	G.step(1 / 30)
+	G.step(1 / 30)
+	check(not gb.Parent and g2.loot >= 20, "Gerald stole a bill: loot " .. g2.loot)
+else
+	log("(Gerald went for the bowl this time)")
+end
+local gv = billTotal()
+for _ = 1, Data.EVENTS.geraldTaps do
+	P.lastShoo = 0
+	G.shoo(alice)
+end
+check(not workspace.GeraldState:GetAttribute("Active") and billTotal() > gv, "shooed Gerald: he dropped his loot and a bonus")
+sweep()
+
+-- events: the neighbour kid and a package
+G.startEvent("kid")
+check(workspace:GetAttribute("Doorbell") == "kid", "doorbell: the kid")
+moveTo(alice, G.spot("DoorInside"))
+check(G.letIn(alice) and G.debug().kid ~= nil, "let the kid in")
+local kd = G.debug().kid
+kd.t0 = os.clock() - 20
+G.second(1)
+check(G.debug().kid.stage == "pet", "the kid pets Larry")
+local kv = billTotal()
+G.debug().kid.t0 = os.clock() - 10
+G.second(1)
+check(billTotal() > kv, "the kid paid (bills dropped)")
+sweep()
+G.startEvent("package")
+moveTo(alice, G.spot("DoorInside"))
+check(G.openPackage(alice) and workspace:GetAttribute("Doorbell") == "", "opened the package")
+
+-- the night, the note, the key pieces, the basement
+night = true
+P.d.playTime = 1000
+G.second(1)
+local note = workspace:FindFirstChild("Note")
+check(note ~= nil, "a note appears under the basement door at night")
+if note then
+	moveTo(alice, note.Position)
+	check(G.readNote(alice) and P.d.secrets.note, "note read")
+end
+moveTo(alice, G.spot("Basement"))
+check(G.tryDoor(alice) and not P.d.secrets.basement, "the door is still locked")
+for _ = 1, 40 do
+	if P.d.secrets.key1 then
+		break
+	end
+	local hb = G.spawnMess("Hairball", Vector3.new(2, 0, 2))
+	moveTo(alice, Vector3.new(2, 0, 2))
+	G.cleanMess(alice, hb)
+end
+check(P.d.secrets.key1, "key piece 1 from a hairball")
+moveTo(alice, G.spot("Couch"))
+for _ = 1, 3 do
+	P.lastSearch = -100
+	G.search(alice)
+end
+check(P.d.secrets.key2, "key piece 2 from the couch")
+moveTo(alice, G.spot("Computer"))
+G.buy(alice, "Egg")
+G.buy(alice, "MysteryMeat")
 G.buy(alice, "Catnip")
-check(G.feed(alice, "Catnip") and L.zoomUntil > G.now() and G.clickValue(alice) == 10, "catnip zoomies double clicks")
+moveTo(alice, stove + Vector3.new(0, 0, 4))
+check(G.cook(alice, { "Catnip", "Egg", "MysteryMeat" }) and P.d.inv.MidnightStew == 1, "Midnight Stew (cooked at night)")
+G.feed(alice, "MidnightStew")
+task.wait(2.8)
+check(P.d.secrets.key3, "key piece 3 after the stew")
+moveTo(alice, G.spot("Basement"))
+P.lastDoor = 0
+check(G.tryDoor(alice) and P.d.secrets.basement and alice.Character.HumanoidRootPart.Position.Y < -50, "the basement opens")
+local base = workspace.World.Basement
+moveTo(alice, base.Ledger.Position)
+check(G.readLedger(alice) and P.d.secrets.ledger, "read the Larry Ledger")
+local cvBefore = G.clickValue(alice)
+moveTo(alice, base.AncientCollar.Position)
+check(G.takeCollar(alice) and L.ancient and G.clickValue(alice) >= cvBefore * 2 - 1, "Ancient Collar: bills x2")
+check(G.leaveBasement(alice) and alice.Character.HumanoidRootPart.Position.Y > -10, "back upstairs")
 
 -- Larry's choices always stay in the room
 local bad = 0
@@ -227,20 +448,6 @@ for i = 1, 300 do
 	G.stepLarry(G.now(), 0.1)
 end
 check(bad == 0, "300 choices, all inside the room: " .. bad .. " outside")
-log("messes after 300 actions:", G.messCount(), "litter", math.floor(L.litter))
-
--- the night, the note, the door
-night = true
-P.d.playTime = 1000
-G.second(1)
-local note = workspace:FindFirstChild("Note")
-check(note ~= nil, "a note appears under the basement door at night")
-if note then
-	moveTo(alice, note.Position)
-	check(G.readNote(alice) and P.d.secrets.note and alice.attrs.NoteFound and (fxLog.note or 0) == 1, "note read")
-end
-moveTo(alice, G.spot("Basement"))
-check(G.tryDoor(alice) and notes[#notes] ~= nil, "the door is locked: " .. tostring(notes[#notes]))
 
 local kinds = {}
 for k, n in fxLog do

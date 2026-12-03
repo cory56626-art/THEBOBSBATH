@@ -232,6 +232,49 @@ def build_room(seed=7):
     sign(door, CF.look(v(dx - 0.25, 8.6, dz), v(-1, 0, 0)), (3.2, 0.9, 0.05), "basement", (230, 224, 210), (40, 30, 30),
          "IndieFlower")
     world.add(door)
+    # the computer desk (LarryMart.exe lives here)
+    desk = Inst("Model", "ComputerDesk")
+    kx, kz = 17, 23.6
+    box(desk, "DeskTop", CF(v(kx, 3.4, kz)), (7, 0.4, 3.4), WOOD_DARK, "Wood")
+    for sx in (-3.2, 3.2):
+        box(desk, "DeskLeg", CF(v(kx + sx, 1.6, kz)), (0.4, 3.2, 3.2), WOOD_DARK, "Wood")
+    box(desk, "Monitor", CF(v(kx, 5.6, kz + 0.8)), (4.2, 2.8, 0.3), (24, 24, 28))
+    screen = sign(desk, CF.look(v(kx, 5.6, kz + 0.62), v(0, 0, -1)), (3.8, 2.4, 0.05), "LarryMart.exe\n🐈‍⬛ $$$", (40, 90, 170),
+                  (255, 255, 255), "Arcade")
+    screen.set("Material", "token", 288)
+    box(desk, "MonitorStand", CF(v(kx, 4.0, kz + 0.9)), (0.5, 0.9, 0.5), (24, 24, 28))
+    box(desk, "Keyboard", CF(v(kx, 3.65, kz - 0.5)), (2.6, 0.12, 0.9), (40, 40, 44))
+    box(desk, "Mouse", CF(v(kx + 2, 3.65, kz - 0.5)), (0.4, 0.15, 0.6), (40, 40, 44), collide=False)
+    box(desk, "Chair", CF(v(kx, 1.6, kz - 3)), (2.6, 0.4, 2.6), (60, 60, 70), "Fabric")
+    box(desk, "ChairBack", CF(v(kx, 3.4, kz - 4.2)), (2.6, 3.2, 0.4), (60, 60, 70), "Fabric", collide=False)
+    box(desk, "Computer", CF(v(kx, 4.5, kz)), (7, 3, 3.4), (0, 0, 0), collide=False, transparency=1)
+    world.add(desk)
+    # the stove (on the kitchen counter)
+    stove = Inst("Model", "Stove")
+    box(stove, "Cooktop", CF(v(26, 4.35, -23.5)), (4.6, 0.2, 3.8), (30, 30, 34), "Metal")
+    for bx_, bz_ in ((-1.1, -0.9), (1.1, -0.9), (-1.1, 0.9), (1.1, 0.9)):
+        box(stove, "Burner", CF.along(v(26 + bx_, 4.45, -23.5 + bz_), v(26 + bx_, 4.5, -23.5 + bz_)), (0.05, 1.3, 1.3),
+            (70, 70, 74), "Metal", shape="Cylinder", collide=False)
+    box(stove, "OvenDoor", CF(v(26, 2, -21.2)), (4.4, 3.2, 0.1), (40, 40, 44), "Metal", collide=False)
+    box(stove, "OvenWindow", CF(v(26, 2.2, -21.14)), (3, 1.4, 0.05), (90, 60, 40), "Glass", collide=False, transparency=0.2)
+    box(stove, "Pot", CF.along(v(24.9, 4.45, -22.6), v(24.9, 5.9, -22.6)), (1.45, 2, 2), (170, 175, 182), "Metal",
+        shape="Cylinder", collide=False)
+    flame = box(stove, "Flame", CF.along(v(24.9, 4.45, -22.6), v(24.9, 4.6, -22.6)), (0.15, 1.6, 1.6), (90, 140, 255), "Neon",
+                shape="Cylinder", collide=False, transparency=1)
+    _ = flame
+    world.add(stove)
+    # the front door (visitors and deliveries)
+    fd = Inst("Model", "FrontDoor")
+    fx_, fz_ = -18, HZ - 0.1
+    box(fd, "Door", CF(v(fx_, 5, fz_)), (5.4, 10, 0.4), (150, 60, 50), "Wood")
+    box(fd, "DoorFrame", CF(v(fx_, 5.3, fz_ + 0.05)), (6.4, 10.8, 0.3), (240, 236, 226), "Wood", collide=False)
+    box(fd, "Knob", CF(v(fx_ + 2, 5, fz_ - 0.35)), (0.35, 0.35, 0.35), (200, 170, 80), "Metal", shape="Ball", collide=False)
+    box(fd, "Peephole", CF(v(fx_, 7.2, fz_ - 0.22)), (0.25, 0.25, 0.05), (20, 20, 20), collide=False)
+    box(fd, "Doormat", CF(v(fx_, 0.04, fz_ - 2.4)), (5, 0.08, 3), (120, 90, 60), "Fabric", collide=False)
+    sign(fd, CF.look(v(fx_, 0.1, fz_ - 2.4), v(0, 1, 0)), (4.4, 2.2, 0.02), "NO DOGS", (120, 90, 60), (60, 40, 30), "Arcade")
+    world.add(fd)
+    # a mouse hole in the west wall's baseboard
+    box(f, "MouseHole", CF(v(-HX + 0.08, 0.7, 18)), (0.1, 1.4, 1.6), (12, 10, 10), collide=False)
     world.add(f)
 
     lamp = Inst("Model", "CeilingLamp")
@@ -253,7 +296,15 @@ def build_room(seed=7):
     spot(spots, "TV", 22, 15, -math.pi / 2)
     spot(spots, "PostSpot", -24, 19, math.pi)
     spot(spots, "TreeSpot", 0, -20, 0)
+    spot(spots, "Computer", 17, 19.5, math.pi)       # where you stand to use the computer
+    spot(spots, "DoorInside", -18, 21, 0)
+    spot(spots, "WindowSill", -10, -22.5, math.pi)
+    spot(spots, "MouseHole", -30, 18, -math.pi / 2)
+    spot(spots, "Statue", 26, -10, math.pi / 2)
+    spot(spots, "VacDock", -8, 23.5, 0)
     world.add(spots)
+
+    build_basement(world)
 
     spawn = part("Spawn", CF.look(v(0, 0.06, 16), v(0, 0, -1)), (8, 0.1, 8), (200, 200, 200), "SmoothPlastic",
                  cls="SpawnLocation", anchored=True, collide=False, transparency=1)
@@ -261,6 +312,60 @@ def build_room(seed=7):
     spawn.set("Duration", "int", 0)
     _ = rng
     return world, [spawn]
+
+
+BY = -120  # the basement's floor
+
+
+def build_basement(world):
+    """Under the apartment, the basement: old bowls, portraits, the Larry Ledger, and something on a pedestal."""
+    b = Inst("Model", "Basement")
+    bw, bd, bh = 40, 30, 14
+    stone = (70, 66, 64)
+    box(b, "Floor", CF(v(0, BY - 0.5, 0)), (bw, 1, bd), (60, 56, 54), "Slate")
+    box(b, "Ceiling", CF(v(0, BY + bh + 0.5, 0)), (bw, 1, bd), (40, 38, 36), "Slate")
+    for name, cf, size in (("WallN", CF(v(0, BY + bh / 2, -bd / 2 - 0.5)), (bw + 2, bh, 1)),
+                           ("WallS", CF(v(0, BY + bh / 2, bd / 2 + 0.5)), (bw + 2, bh, 1)),
+                           ("WallW", CF(v(-bw / 2 - 0.5, BY + bh / 2, 0)), (1, bh, bd + 2)),
+                           ("WallE", CF(v(bw / 2 + 0.5, BY + bh / 2, 0)), (1, bh, bd + 2))):
+        box(b, name, cf, size, stone, "Brick")
+    bulb = box(b, "Bulb", CF(v(0, BY + bh - 2, 0)), (0.8, 1.0, 0.8), (255, 200, 150), "Neon", collide=False, ellipsoid=True)
+    bulb.add(light("PointLight", "Light", brightness=0.9, range_=30, color=(255, 170, 120), shadows=True))
+    box(b, "Cord", CF(v(0, BY + bh - 0.7, 0)), (0.1, 1.6, 0.1), (20, 20, 20), collide=False)
+    # stairs going up (back to the apartment)
+    for k in range(8):
+        box(b, "Stair", CF(v(-bw / 2 + 3, BY + 0.5 + k * 1.2, bd / 2 - 3 - k * 1.6)), (5, 1, 1.6), (90, 70, 50), "Wood")
+    box(b, "StairsUp", CF(v(-bw / 2 + 3, BY + 3, bd / 2 - 3)), (5, 6, 3), (0, 0, 0), collide=False, transparency=1)
+    # rows of old food bowls with names and years
+    years = ["1894", "1921", "1952", "1977", "1999", "2011"]
+    for i, yr in enumerate(years):
+        x = -12 + i * 5
+        box(b, "OldBowl", CF.along(v(x, BY, -bd / 2 + 2.5), v(x, BY + 0.7, -bd / 2 + 2.5)), (0.7, 2.6, 2.6),
+            (120 - i * 8, 60, 50), "Metal", shape="Cylinder")
+        sign(b, CF.look(v(x, BY + 2.2, -bd / 2 + 0.1), v(0, 0, 1)), (3.6, 1.4, 0.05), "LARRY\n" + yr, (200, 190, 160),
+             (60, 40, 30), "Antique")
+    # portraits of black cats with the same yellow eyes
+    for i in range(5):
+        x = -14 + i * 7
+        box(b, "PortraitFrame", CF(v(x, BY + 8, bd / 2 - 0.1)), (4.2, 5, 0.3), (60, 44, 30), "Wood", collide=False)
+        box(b, "Portrait", CF(v(x, BY + 8, bd / 2 - 0.3)), (3.6, 4.4, 0.1), (18, 18, 20), collide=False)
+        for ex in (-0.6, 0.6):
+            box(b, "PortraitEye", CF(v(x + ex, BY + 8.6, bd / 2 - 0.38)), (0.6, 0.6, 0.05), (255, 212, 36), "Neon",
+                collide=False)
+    # the ledger on a lectern, and the pedestal
+    box(b, "Lectern", CF(v(-6, BY + 2, 3)), (2.4, 4, 1.8), (80, 56, 40), "Wood")
+    box(b, "Ledger", CF.angles(-0.4, 0, 0, v(-6, BY + 4.2, 3)), (2.2, 0.3, 1.6), (110, 30, 30), "Fabric")
+    box(b, "Pedestal", CF.along(v(8, BY, 2), v(8, BY + 3.5, 2)), (3.5, 2.4, 2.4), (160, 156, 150), "Marble", shape="Cylinder")
+    collar = box(b, "AncientCollar", CF.along(v(8, BY + 3.8, 2), v(8, BY + 4.1, 2)), (0.3, 1.8, 1.8), (255, 200, 60), "Neon",
+                 shape="Cylinder", collide=False)
+    collar.add(light("PointLight", "Glow", brightness=2, range_=12, color=(255, 210, 120)))
+    for k in range(10):
+        box(b, "Scratch", CF.angles(0, 0, 0.2 * (k % 3 - 1), v(bw / 2 - 0.1, BY + 1.5 + (k % 4) * 0.5, -10 + k * 2)),
+            (0.05, 2, 0.12), (30, 24, 20), collide=False)
+    spawn = box(b, "BasementSpawn", CF.look(v(-bw / 2 + 3, BY + 1, bd / 2 - 8), v(0, 0, -1)), (4, 1, 4), (0, 0, 0),
+                collide=False, transparency=1, query=False)
+    spawn.meta["hidden"] = True
+    world.add(b)
 
 
 def build_decor():
@@ -305,6 +410,29 @@ def build_decor():
     box(autol, "Hood", CF(v(27.5, 3, 21.5)), (6.2, 2.4, 5.2), (230, 235, 240), "SmoothPlastic", collide=False,
         transparency=0.0)
     box(autol, "Led", CF(v(27.5, 3.5, 18.85)), (0.6, 0.3, 0.1), (60, 255, 120), "Neon", collide=False)
+    feeder = item("AutoFeeder")
+    box(feeder, "Hopper", CF(v(9.5, 3, -21.5)), (2.4, 3.2, 2.4), (230, 235, 240), "SmoothPlastic")
+    box(feeder, "Kibbles", CF(v(9.5, 3.4, -21.5)), (2.0, 1.6, 2.0), (150, 96, 50), "Pebble", collide=False, transparency=0.2)
+    box(feeder, "Chute", CF.angles(0.6, 0, 0, v(10.5, 1.3, -20.4)), (0.8, 0.6, 2.2), (200, 205, 210), collide=False)
+    box(feeder, "FeederLed", CF(v(9.5, 4.2, -20.25)), (0.4, 0.4, 0.1), (60, 255, 120), "Neon", collide=False)
+    vac = item("RoboVac")
+    box(vac, "Dock", CF(v(-8, 0.6, 25)), (3, 1.2, 1), (60, 60, 66), "SmoothPlastic")
+    box(vac, "DockLed", CF(v(-8, 1.0, 24.45)), (0.5, 0.3, 0.1), (60, 200, 255), "Neon", collide=False)
+    plant = item("MoneyPlant")
+    mx, mz = -29.3, -15
+    box(plant, "PlantPot", CF.along(v(mx, 0, mz), v(mx, 2.6, mz)), (2.6, 3, 3), (200, 160, 60), "Brick", shape="Cylinder")
+    box(plant, "Stem", CF(v(mx, 4.2, mz)), (0.3, 3.2, 0.3), (60, 110, 50), "Grass", collide=False)
+    for k in range(6):
+        a = k * math.pi / 3
+        box(plant, "MoneyLeaf", CF.angles(0.5 * math.cos(a), a, 0.5 * math.sin(a), v(mx + math.cos(a) * 0.9, 4.2 + (k % 3) * 0.7,
+            mz + math.sin(a) * 0.9)), (1.2, 0.06, 0.6), (90, 190, 100), "SmoothPlastic", collide=False)
+    statue = item("LarryStatue")
+    sx_, sz_ = 28.5, -10
+    box(statue, "Plinth", CF(v(sx_, 1, sz_)), (4, 2, 4), (230, 226, 216), "Marble")
+    box(statue, "GoldBody", CF(v(sx_, 3.6, sz_)), (2.4, 3.2, 3.0), (255, 200, 60), "Metal", ellipsoid=True)
+    box(statue, "GoldHead", CF(v(sx_ - 0.4, 5.9, sz_)), (2.0, 1.8, 2.0), (255, 200, 60), "Metal", ellipsoid=True)
+    for ez in (-0.55, 0.55):
+        box(statue, "GoldEar", CF(v(sx_ - 0.4, 7.0, sz_ + ez)), (0.5, 0.9, 0.5), (255, 200, 60), "Metal", collide=False)
     gbowl = item("GoldenBowl")
     box(gbowl, "GoldRim", CF.along(v(13, 0.62, -19), v(13, 0.78, -19)), (0.16, 3.4, 3.4), (255, 200, 60), "Metal",
         shape="Cylinder", collide=False)
