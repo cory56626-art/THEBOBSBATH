@@ -52,7 +52,7 @@ function Data.levelMult(level: number): number
 	return 1 + 0.15 * (level - 1)
 end
 function Data.levelScale(level: number): number
-	return math.min(1.5, 1 + 0.035 * (level - 1))
+	return math.min(1.5, 0.72 + 0.04 * (level - 1)) -- a kitten at level 1, a big boy by level 20
 end
 
 -- the computer: LarryMart.exe
@@ -73,29 +73,13 @@ Data.ITEMS = {
 	Cheese = { kind = "ingredient", name = "Cheese", price = 10, icon = "🧀", desc = "For cooking." },
 	MysteryMeat = { kind = "ingredient", name = "Mystery Meat", price = 25, icon = "🍖",
 		desc = "The label just says 'meat?'. For cooking, probably." },
-	-- stuff for Larry and the apartment
-	RedCollar = { kind = "upgrade", name = "Red Collar", price = 150, click = 1, icon = "🔴", desc = "+$1 per bill. Comes with a bell." },
+	-- one-off furniture
 	Yarn = { kind = "decor", name = "Yarn Ball", price = 200, icon = "🧶", desc = "Larry plays when bored. Happiness drops slower." },
-	Bed = { kind = "decor", name = "Cozy Bed", price = 350, icon = "🛏️", desc = "Naps in a real bed make Larry happy." },
 	ScratchPost = { kind = "decor", name = "Scratching Post", price = 500, icon = "🪵", desc = "Saves your couch. No more fluff." },
-	MoneyPlant = { kind = "decor", name = "Money Plant", price = 750, icon = "🪴",
-		desc = "Water it and it grows cash. Litter fertilizer makes it grow 3x faster. Yes, that litter." },
-	GoldCollar = { kind = "upgrade", name = "Golden Collar", price = 1500, click = 3, needs = "RedCollar", icon = "🟡",
-		desc = "+$3 more per bill. Very shiny." },
-	LarryCam = { kind = "decor", name = "Larry Cam", price = 2000, income = 4, icon = "🎥",
-		desc = "Larry goes LIVE. Fans throw $4 bills every 4s while he's happy." },
-	MoneyMagnet = { kind = "upgrade", name = "Money Magnet", price = 2500, icon = "🧲",
-		desc = "Bills fly to you from across the room." },
+	AutoLitter = { kind = "decor", name = "Self-Cleaning Litter Box", price = 900, icon = "🚽", desc = "The litter box cleans itself." },
 	CatTree = { kind = "decor", name = "Cat Tree", price = 3500, income = 3, icon = "🌳", desc = "Larry's throne. +$3 bills every 4s." },
-	GoldenBowl = { kind = "decor", name = "Golden Bowl", price = 5000, icon = "🏆", desc = "Every bit of food counts twice." },
 	LarryStatue = { kind = "decor", name = "Larry Statue", price = 25000, income = 15, icon = "🗿",
 		desc = "A golden statue of Larry. He stares at it for hours. +$15 every 4s." },
-	-- helpers: they do the chores
-	AutoFeeder = { kind = "decor", name = "Auto Feeder", price = 800, icon = "🤖",
-		desc = "Pours food from your inventory into the bowl when it runs low." },
-	AutoLitter = { kind = "decor", name = "Auto Litter Box", price = 900, icon = "🚽", desc = "Cleans the litter box by itself." },
-	RoboVac = { kind = "decor", name = "Robo Vac", price = 1200, icon = "🧹",
-		desc = "Cleans up messes on its own. Larry WILL ride it." },
 	-- cooked dishes (made on the stove, not sold)
 	Milkshake = { kind = "dish", name = "Fish Milkshake", food = 60, happy = 15, icon = "🥤" },
 	Pancakes = { kind = "dish", name = "Larry Pancakes", food = 50, happy = 35, buff = 90, icon = "🥞",
@@ -110,14 +94,141 @@ Data.ITEMS = {
 	BurntMush = { kind = "dish", name = "Burnt Mush", food = 0, happy = -15, icon = "💩", refuse = true },
 	Fertilizer = { kind = "special", name = "Litter Fertilizer", icon = "💩", desc = "From the litter box. For the Money Plant." },
 }
-Data.SHOP = {
-	{ title = "FOOD & TREATS", items = { "Kibble", "Tuna", "Salmon", "Catnip" } },
-	{ title = "INGREDIENTS (cook on the stove)", items = { "Fish", "Milk", "Egg", "Flour", "Cheese", "MysteryMeat" } },
-	{ title = "HELPERS", items = { "AutoFeeder", "AutoLitter", "RoboVac" } },
-	{ title = "FOR LARRY", items = { "RedCollar", "Yarn", "Bed", "ScratchPost", "MoneyPlant", "GoldCollar", "LarryCam",
-		"MoneyMagnet", "CatTree", "GoldenBowl", "LarryStatue" } },
+Data.FOOD_SHOP = {
+	{ title = "FOOD (goes to the PANTRY)", items = { "Kibble", "Tuna", "Salmon", "Catnip" } },
+	{ title = "INGREDIENTS (cook on the STOVE)", items = { "Fish", "Milk", "Egg", "Flour", "Cheese", "MysteryMeat" } },
+}
+Data.STUFF = { "Yarn", "ScratchPost", "AutoLitter", "CatTree", "LarryStatue" }
+
+-- upgrades with levels: each level costs more and does more
+Data.UPGRADES = {
+	Collar = { name = "Collar", icon = "📿", what = "Bigger bills", tiers = {
+		{ name = "Red Collar", price = 150, click = 1, desc = "+$1 per bill" },
+		{ name = "Golden Collar", price = 1500, click = 4, desc = "+$4 per bill" },
+		{ name = "Diamond Collar", price = 9000, click = 12, desc = "+$12 per bill" },
+		{ name = "Cosmic Collar", price = 45000, click = 32, desc = "+$32 per bill" },
+	} },
+	Bowl = { name = "Food Bowl", icon = "🥣", what = "Food goes further", tiers = {
+		{ name = "Big Bowl", price = 1000, mult = 1.5, desc = "Food counts 1.5x" },
+		{ name = "Golden Bowl", price = 5000, mult = 2, desc = "Food counts 2x" },
+		{ name = "Diamond Bowl", price = 20000, mult = 3, desc = "Food counts 3x" },
+	} },
+	Bed = { name = "Larry's Bed", icon = "🛏️", what = "Better naps", tiers = {
+		{ name = "Cozy Bed", price = 350, nap = 16, desc = "Naps: +16 happiness" },
+		{ name = "Royal Bed", price = 4000, nap = 30, income = 2, desc = "Naps: +30, and +$2 every 4s" },
+		{ name = "Cloud Bed", price = 25000, nap = 50, income = 8, desc = "Naps: +50, and +$8 every 4s" },
+	} },
+	MoneyPlant = { name = "Money Plant", icon = "🪴", what = "Grows bills when watered", tiers = {
+		{ name = "Money Sprout", price = 750, every = 40, value = 12, desc = "$12 bill every 40s" },
+		{ name = "Money Bush", price = 2500, every = 30, value = 20, desc = "$20 every 30s" },
+		{ name = "Money Tree", price = 7000, every = 22, value = 35, desc = "$35 every 22s" },
+		{ name = "Golden Money Tree", price = 18000, every = 16, value = 60, desc = "$60 every 16s" },
+		{ name = "Money Forest", price = 45000, every = 10, value = 100, desc = "$100 every 10s" },
+	} },
+	LarryCam = { name = "Larry Cam", icon = "🎥", what = "Fans pay while he's happy", tiers = {
+		{ name = "Webcam", price = 2000, income = 4, desc = "$4 every 4s" },
+		{ name = "HD Camera", price = 6000, income = 10, desc = "$10 every 4s" },
+		{ name = "Studio", price = 16000, income = 25, desc = "$25 every 4s" },
+		{ name = "Famous", price = 40000, income = 60, desc = "$60 every 4s" },
+		{ name = "Larry TV", price = 100000, income = 150, desc = "$150 every 4s" },
+	} },
+	Magnet = { name = "Money Magnet", icon = "🧲", what = "Grab bills from further away", tiers = {
+		{ name = "Magnet", price = 2500, radius = 20, desc = "Pick up bills 20 studs away" },
+		{ name = "Super Magnet", price = 8000, radius = 34, desc = "34 studs" },
+		{ name = "Mega Magnet", price = 25000, radius = 70, desc = "The whole room" },
+	} },
+}
+Data.UPGRADE_ORDER = { "Collar", "Bowl", "Bed", "MoneyPlant", "LarryCam", "Magnet" }
+
+-- staff: they walk around and do the chores. Each level makes them faster and teaches them more.
+Data.STAFF = {
+	Grandma = { name = "Grandma Ruth", icon = "👵", hire = 600, upgrade = { 1500, 4000, 10000, 25000 }, speed = { 6, 7, 8.5, 10, 12 },
+		does = { "Fills Larry's bowl from the pantry", "+ pets Larry when he's sad", "+ cleans up messes",
+			"+ buys Kibble when the pantry runs out", "+ gives Larry treats. He adores her." } },
+	MopBot = { name = "Mop-Bot 3000", icon = "🤖", hire = 900, upgrade = { 2000, 5000, 12000, 30000 }, speed = { 5, 7, 9, 11, 14 },
+		does = { "Cleans up messes", "+ scoops the litter box", "+ waters the Money Plant", "+ moves twice as fast",
+			"+ picks up bills for you" } },
+	Butler = { name = "Sir Barnaby", icon = "🎩", hire = 2500, upgrade = { 6000, 15000, 35000, 80000 }, speed = { 6, 7.5, 9, 11, 13 },
+		does = { "Picks up bills and hands them to you", "+ moves faster", "+ chases Gerald out",
+			"+ answers the door (visitors, packages)", "+ bills he brings are worth 25% more" } },
+}
+Data.STAFF_ORDER = { "Grandma", "MopBot", "Butler" }
+
+-- the calendar: a day lasts DAY_MINUTES real minutes; a month is DAYS_PER_MONTH days
+Data.CALENDAR = {
+	dayMinutes = 12,
+	daysPerMonth = 4,
+	months = { "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November",
+		"December" },
+	birthday = { month = 3, day = 2 }, -- Larry's birthday: March 2nd
+	start = 6, -- new saves start on February 3rd (three days before his birthday)
+}
+Data.MONTHS = {
+	{ name = "New Year", desc = "+25% on every bill", icon = "🎆" },
+	{ name = "Love Month", desc = "Petting gives double happiness", icon = "💘" },
+	{ name = "Spring", desc = "The Money Plant grows twice as fast", icon = "🌷" },
+	{ name = "April Fools", desc = "Gerald visits more often (and drops more)", icon = "🤡" },
+	{ name = "Flower Month", desc = "Happiness drops slower", icon = "🌸" },
+	{ name = "Summer", desc = "Zoomies last twice as long", icon = "☀️" },
+	{ name = "Fireworks", desc = "Fireworks outside at night. Events happen more often", icon = "🎇" },
+	{ name = "Heatwave", desc = "Larry gets hungry faster. Watch him!", icon = "🥵" },
+	{ name = "Back to School", desc = "Larry learns: +50% XP", icon = "📚" },
+	{ name = "Spooky Month", desc = "Creepy things happen more often...", icon = "🎃" },
+	{ name = "Feast Month", desc = "Home-cooked dishes are twice as good", icon = "🦃" },
+	{ name = "Holidays", desc = "Snow outside, and a present every morning", icon = "🎄" },
+}
+function Data.dateOf(dayIndex: number): (number, number, number)
+	local C = Data.CALENDAR
+	local m = math.floor(dayIndex / C.daysPerMonth)
+	return m % 12 + 1, dayIndex % C.daysPerMonth + 1, math.floor(m / 12) + 1 -- month, day of month, year
+end
+
+-- starvation: at 0 hunger Larry starts to swell... and then he pops
+Data.STARVE = { seconds = 75 }
+
+-- what to do next (guidance). target: where the arrow points
+Data.QUESTS = {
+	{ id = "click", text = "Tap Larry to make money", goal = 10, target = "Larry", reward = 10 },
+	{ id = "collect", text = "Walk over the bills he drops to pick them up", goal = 10, target = "Bills", reward = 10 },
+	{ id = "buyFood", text = "Go to the COMPUTER and buy Kibble", goal = 1, target = "Computer", reward = 10 },
+	{ id = "take", text = "Take food from the PANTRY", goal = 1, target = "Pantry", reward = 5 },
+	{ id = "pour", text = "Pour it into Larry's BOWL", goal = 1, target = "Bowl", reward = 15 },
+	{ id = "pet", text = "Pet Larry (hold the prompt)", goal = 1, target = "Larry", reward = 10 },
+	{ id = "scoop", text = "Scoop the LITTER BOX", goal = 1, target = "Litter", reward = 15 },
+	{ id = "collar", text = "Buy Larry a Red Collar (Upgrades)", goal = 1, target = "Computer", reward = 25 },
+	{ id = "hire", text = "Hire Grandma Ruth (Helpers)", goal = 1, target = "Computer", reward = 50 },
+	{ id = "cook", text = "Cook something: put ingredients in the POT on the stove", goal = 1, target = "Stove", reward = 40 },
+	{ id = "level5", text = "Raise Larry to level 5", goal = 5, target = "Larry", reward = 100 },
+	{ id = "upgradeStaff", text = "Upgrade a helper to level 2", goal = 1, target = "Computer", reward = 150 },
+	{ id = "plant", text = "Buy a Money Plant and water it", goal = 1, target = "Computer", reward = 150 },
+	{ id = "birthday", text = "Celebrate Larry's birthday (see the CALENDAR)", goal = 1, target = "Calendar", reward = 300 },
+	{ id = "note", text = "At night, something gets slipped under the BASEMENT door", goal = 1, target = "Basement", reward = 200 },
+	{ id = "keys", text = "Find the 3 pieces of the basement key", goal = 3, target = "Basement", reward = 500 },
+	{ id = "basement", text = "Open the basement...", goal = 1, target = "Basement", reward = 1000 },
 }
 -- things you can feed from the inventory bar (in this order)
+-- what each item looks like as a physical object (pantry, hands, plates)
+Data.LOOKS = {
+	Kibble = { shape = "Block", size = Vector3.new(1.2, 1.6, 0.6), color = Color3.fromRGB(200, 120, 60), label = "KIBBLE" },
+	Tuna = { shape = "Cylinder", size = Vector3.new(0.6, 0.9, 0.9), color = Color3.fromRGB(80, 140, 200), label = "TUNA" },
+	Salmon = { shape = "Fish", size = Vector3.new(1.6, 0.5, 0.6), color = Color3.fromRGB(250, 140, 120) },
+	Catnip = { shape = "Cylinder", size = Vector3.new(1.0, 0.8, 0.8), color = Color3.fromRGB(90, 190, 90), label = "NIP" },
+	Fish = { shape = "Fish", size = Vector3.new(1.5, 0.45, 0.55), color = Color3.fromRGB(90, 150, 200) },
+	Milk = { shape = "Block", size = Vector3.new(0.6, 1.2, 0.6), color = Color3.fromRGB(245, 245, 250), label = "MILK" },
+	Egg = { shape = "Egg", size = Vector3.new(0.45, 0.6, 0.45), color = Color3.fromRGB(245, 235, 210) },
+	Flour = { shape = "Block", size = Vector3.new(1.0, 1.2, 0.6), color = Color3.fromRGB(235, 225, 200), label = "FLOUR" },
+	Cheese = { shape = "Wedge", size = Vector3.new(0.6, 0.6, 1.0), color = Color3.fromRGB(250, 210, 70) },
+	MysteryMeat = { shape = "Block", size = Vector3.new(0.9, 0.6, 0.9), color = Color3.fromRGB(170, 60, 70), label = "?" },
+	Fertilizer = { shape = "Block", size = Vector3.new(1.0, 1.2, 0.7), color = Color3.fromRGB(110, 80, 50), label = "💩" },
+}
+function Data.dishColor(name: string): Color3
+	local c = { Milkshake = Color3.fromRGB(200, 220, 255), Pancakes = Color3.fromRGB(230, 170, 90), Omelette = Color3.fromRGB(250, 220, 100),
+		FishPizza = Color3.fromRGB(230, 120, 70), NipLatte = Color3.fromRGB(150, 110, 80), CheesyMilk = Color3.fromRGB(250, 240, 180),
+		MysteryPie = Color3.fromRGB(150, 60, 60), MidnightStew = Color3.fromRGB(60, 40, 80), WeirdSoup = Color3.fromRGB(120, 160, 90),
+		BurntMush = Color3.fromRGB(40, 32, 28) }
+	return c[name] or Color3.fromRGB(200, 200, 200)
+end
+
 Data.FEEDABLE = { "Kibble", "Tuna", "Salmon", "Catnip", "Milkshake", "Pancakes", "Omelette", "FishPizza", "NipLatte", "CheesyMilk",
 	"MysteryPie", "MidnightStew", "WeirdSoup", "BurntMush" }
 Data.INGREDIENTS = { "Fish", "Milk", "Egg", "Flour", "Cheese", "MysteryMeat", "Catnip" }
@@ -141,10 +252,10 @@ end
 
 Data.INCOME_EVERY = 4
 Data.INCOME_MOOD = 60
-Data.PLANT = { every = 40, fertilized = 3, waterFor = 240, fertFor = 180, value = 12 }
+Data.PLANT = { fertilized = 3, waterFor = 240, fertFor = 180 }
 
 -- the starting state of a new save
-Data.START = { money = 0, hunger = 70, happy = 70, litter = 10, bowl = 40, inv = { Kibble = 3, Fish = 1, Milk = 1 } }
+Data.START = { money = 0, hunger = 75, happy = 75, litter = 10, bowl = 40, inv = { Kibble = 2, Fish = 1, Milk = 1 } }
 
 -- events: something happens every couple of minutes
 Data.EVENTS = { every = { 90, 170 }, mice = 5, mouseValue = 12, visitorPay = 30, geraldTaps = 6, geraldStay = 35 }

@@ -210,9 +210,38 @@ def build_room(seed=7):
     box(clock, "MinuteHand", CF(v(-HX + 0.5, 13.7, 2)), (0.08, 1.5, 0.12), (20, 20, 24), collide=False)
     f.add(clock)
     # picture frames
-    for (fx, fz, col) in ((-HX + 0.1, -12, (90, 70, 120)), (-HX + 0.1, 14, (70, 120, 90))):
+    for (fx, fz, col) in ((-HX + 0.1, 14, (70, 120, 90)),):
         box(f, "Frame", CF(v(fx, 11, fz)), (0.2, 4.2, 3.4), (60, 44, 30), "Wood", collide=False)
         box(f, "Picture", CF(v(fx + 0.12, 11, fz)), (0.05, 3.6, 2.8), col, collide=False)
+    # the wall calendar (the client draws the month on it)
+    cal = Inst("Model", "Calendar")
+    box(cal, "CalendarBack", CF(v(-HX + 0.12, 11, -12)), (0.2, 6.4, 5.4), (60, 44, 30), "Wood", collide=False)
+    board = box(cal, "CalendarBoard", CF.look(v(-HX + 0.25, 11, -12), v(1, 0, 0)), (5, 6, 0.06), (250, 248, 240), collide=False)
+    _ = board
+    box(cal, "Nail", CF(v(-HX + 0.3, 14.3, -12)), (0.15, 0.15, 0.15), (120, 120, 126), "Metal", shape="Ball", collide=False)
+    f.add(cal)
+    # the pantry: food you buy shows up here (the client draws the items on the shelves)
+    pan = Inst("Model", "Pantry")
+    px_, pz_ = 6.5, -24.4
+    box(pan, "PantryBack", CF(v(px_, 5, pz_ - 1.0)), (7.4, 10, 0.3), (180, 140, 100), "Wood")
+    for sx in (-1, 1):
+        box(pan, "PantrySide", CF(v(px_ + sx * 3.6, 5, pz_)), (0.3, 10, 2.3), (150, 110, 76), "Wood")
+    for k, y in enumerate((0.3, 2.8, 5.3, 7.8)):
+        box(pan, "PantryShelf", CF(v(px_, y, pz_)), (7.2, 0.25, 2.2), (170, 128, 88), "Wood")
+        for i in range(4):
+            mark = box(pan, f"Slot{k * 4 + i + 1}", CF(v(px_ - 2.55 + i * 1.7, y + 0.15, pz_ + 0.1)), (0.5, 0.1, 0.5),
+                       (0, 0, 0), collide=False, transparency=1, query=False)
+            mark.meta["hidden"] = True
+    box(pan, "PantryTop", CF(v(px_, 10.1, pz_)), (7.6, 0.3, 2.4), (150, 110, 76), "Wood")
+    sign(pan, CF.look(v(px_, 9.3, pz_ + 1.12), v(0, 0, 1)), (4.6, 0.9, 0.05), "PANTRY", (150, 110, 76), (255, 240, 210), "FredokaOne")
+    box(pan, "PantryUse", CF(v(px_, 4, pz_ + 1.4)), (7, 8, 0.6), (0, 0, 0), collide=False, transparency=1)
+    f.add(pan)
+    # the memorial shelf (urns appear here if Larry... explodes)
+    box(f, "UrnShelf", CF(v(-HX + 0.6, 7.2, 19.5)), (1.0, 0.25, 7), (120, 86, 60), "Wood")
+    for k in range(8):
+        um = box(f, f"UrnSpot{k + 1}", CF(v(-HX + 0.6, 7.4, 16.6 + k * 0.85)), (0.4, 0.1, 0.4), (0, 0, 0), collide=False,
+                 transparency=1, query=False)
+        um.meta["hidden"] = True
     # a framed photo of a black cat... with a date that doesn't make sense (lore)
     box(f, "OldPhotoFrame", CF(v(31.9, 11, -6)), (0.2, 3.4, 2.8), (40, 30, 24), "Wood", collide=False)
     sign(f, CF.look(v(31.7, 11, -6), v(-1, 0, 0)), (2.4, 3.0, 0.05), "LARRY\n1894", (30, 30, 34), (200, 190, 160), "Antique")
@@ -302,6 +331,9 @@ def build_room(seed=7):
     spot(spots, "MouseHole", -30, 18, -math.pi / 2)
     spot(spots, "Statue", 26, -10, math.pi / 2)
     spot(spots, "VacDock", -8, 23.5, 0)
+    spot(spots, "PantryFront", 6.5, -19.5, 0)
+    spot(spots, "GrandmaHome", -22, 15, -math.pi / 2)
+    spot(spots, "ButlerHome", -12, 21.5, math.pi)
     world.add(spots)
 
     build_basement(world)
@@ -410,12 +442,17 @@ def build_decor():
     box(autol, "Hood", CF(v(27.5, 3, 21.5)), (6.2, 2.4, 5.2), (230, 235, 240), "SmoothPlastic", collide=False,
         transparency=0.0)
     box(autol, "Led", CF(v(27.5, 3.5, 18.85)), (0.6, 0.3, 0.1), (60, 255, 120), "Neon", collide=False)
-    feeder = item("AutoFeeder")
-    box(feeder, "Hopper", CF(v(9.5, 3, -21.5)), (2.4, 3.2, 2.4), (230, 235, 240), "SmoothPlastic")
-    box(feeder, "Kibbles", CF(v(9.5, 3.4, -21.5)), (2.0, 1.6, 2.0), (150, 96, 50), "Pebble", collide=False, transparency=0.2)
-    box(feeder, "Chute", CF.angles(0.6, 0, 0, v(10.5, 1.3, -20.4)), (0.8, 0.6, 2.2), (200, 205, 210), collide=False)
-    box(feeder, "FeederLed", CF(v(9.5, 4.2, -20.25)), (0.4, 0.4, 0.1), (60, 255, 120), "Neon", collide=False)
-    vac = item("RoboVac")
+    chair = item("GrandmaChair")
+    cx_, cz_ = -25, 15
+    box(chair, "Seat", CF(v(cx_, 2, cz_)), (3, 0.5, 3), (130, 80, 60), "Wood")
+    box(chair, "Back", CF.angles(0, 0, 0.15, v(cx_ - 1.4, 4.2, cz_)), (0.4, 4.2, 3), (130, 80, 60), "Wood")
+    for sz in (-1.3, 1.3):
+        box(chair, "Rocker", CF(v(cx_, 0.3, cz_ + sz)), (4, 0.3, 0.3), (110, 66, 50), "Wood")
+        box(chair, "ChairLeg", CF(v(cx_, 1.1, cz_ + sz)), (0.3, 1.6, 0.3), (110, 66, 50), "Wood")
+    box(chair, "Cushion", CF(v(cx_, 2.35, cz_)), (2.6, 0.3, 2.6), (170, 90, 160), "Fabric", collide=False)
+    box(chair, "Knitting", CF(v(cx_ + 0.4, 2.7, cz_ + 0.6)), (0.8, 0.6, 0.8), (230, 120, 160), "Fabric", collide=False,
+        ellipsoid=True)
+    vac = item("MopBotDock")
     box(vac, "Dock", CF(v(-8, 0.6, 25)), (3, 1.2, 1), (60, 60, 66), "SmoothPlastic")
     box(vac, "DockLed", CF(v(-8, 1.0, 24.45)), (0.5, 0.3, 0.1), (60, 200, 255), "Neon", collide=False)
     plant = item("MoneyPlant")

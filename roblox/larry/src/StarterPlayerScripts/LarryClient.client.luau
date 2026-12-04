@@ -1,6 +1,8 @@
 -- Raise a Larry client: draws and animates Larry (and Gerald), money bills that pop out and wait to be picked up,
--- care bars and Larry's level, the computer (LarryMart.exe: shop, recipe book, secrets), the stove, speech bubbles,
--- mice, visitors, music and sounds, and the things that happen when he's neglected... or at night.
+-- care bars and Larry's level, the computer (LarryMart.exe: food, helpers, upgrades, furniture, recipes, secrets),
+-- the pantry and the things you carry, the pot on the stove, the helpers walking around, the quest and its arrow,
+-- the calendar and Larry's birthday, starving (and exploding), speech bubbles, mice, visitors, music and sounds,
+-- and the things that happen when he's neglected... or at night.
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -15,6 +17,7 @@ local GuiService = game:GetService("GuiService")
 
 local Data = require(ReplicatedStorage:WaitForChild("LarryData"))
 local Rig = require(ReplicatedStorage:WaitForChild("LarryRig"))
+local Props = require(ReplicatedStorage:WaitForChild("LarryProps"))
 local Bank = require(ReplicatedStorage:WaitForChild("LarrySoundBank"))
 local remotes = ReplicatedStorage:WaitForChild("LarryRemotes")
 local R: { [string]: RemoteEvent } = {}
@@ -194,8 +197,8 @@ local xpFill = new("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = C
 corner(xpFill, 6)
 
 ---------------------------------------------------------------- toasts and banners
-local toastHolder = new("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 66),
-	Size = UDim2.fromOffset(420, 140), BackgroundTransparency = 1 }, gui)
+local toastHolder = new("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 120),
+	Size = UDim2.fromOffset(400, 140), BackgroundTransparency = 1 }, gui)
 new("UIListLayout", { Padding = UDim.new(0, 6), HorizontalAlignment = Enum.HorizontalAlignment.Center,
 	SortOrder = Enum.SortOrder.LayoutOrder }, toastHolder)
 local toastN = 0
@@ -383,6 +386,16 @@ end
 local function stepCat(cat: Cat, dt: number)
 	local t = now()
 	local st = cat.state
+	if cat.isLarry then
+		-- after he explodes he's gone until you adopt him again
+		if st:GetAttribute("Dead") then
+			cat.rig.model.Parent = nil
+			return
+		elseif not cat.rig.model.Parent then
+			cat.rig.model.Parent = catFolder
+			cat.rootPos = st:GetAttribute("Pos") or cat.rootPos
+		end
+	end
 	local action = st:GetAttribute("Action") or "sit"
 	local goal, moving = catTargetPos(cat, t)
 	if (goal - cat.rootPos).Magnitude > 12 then
@@ -401,6 +414,18 @@ local function stepCat(cat: Cat, dt: number)
 	cat.rootYaw += angleDiff(cat.rootYaw, yawGoal) * math.min(1, dt * 8)
 	local tg = poseFor(action, t)
 	tg.scale = if cat.isLarry then (st:GetAttribute("Scale") or 1) else 0.85
+	local shake = 0
+	local starveEnd = if cat.isLarry then (st:GetAttribute("StarveEnd") or 0) else 0
+	if starveEnd > 0 then
+		-- starving: he swells up, trembles and groans
+		local k = math.clamp(1 - (starveEnd - t) / Data.STARVE.seconds, 0, 1)
+		tg.scale *= 1 + 0.55 * k
+		tg.earsBack = math.max(tg.earsBack, 0.7)
+		tg.eyesOpen = math.min(tg.eyesOpen, 0.45 + 0.4 * k)
+		tg.mouth = math.max(tg.mouth, 0.25 + 0.25 * math.sin(t * 7))
+		tg.tailPuff = math.max(tg.tailPuff, k)
+		shake = 0.03 + 0.22 * k * k
+	end
 	if not cat.isLarry then
 		tg.eyesOpen = math.min(tg.eyesOpen, 0.5) -- Gerald is always this smug
 	end
@@ -409,7 +434,8 @@ local function stepCat(cat: Cat, dt: number)
 	pose.phase += dt * speed * 1.35 / tg.scale
 	pose.t = t
 	local lift = if action == "ride" then 0.6 else 0
-	local root = CFrame.new(cat.rootPos + Vector3.new(0, lift, 0)) * CFrame.Angles(0, cat.rootYaw, 0)
+	local jitter = if shake > 0 then Vector3.new((math.random() - 0.5) * shake, 0, (math.random() - 0.5) * shake) else Vector3.zero
+	local root = CFrame.new(cat.rootPos + jitter + Vector3.new(0, lift, 0)) * CFrame.Angles(0, cat.rootYaw, 0)
 	-- look at the player
 	local hrp = myHrp()
 	if hrp and action ~= "sleep" and action ~= "eat" and action ~= "groom" then
@@ -524,6 +550,7 @@ local combo, lastClickT = 0, -100
 local comboLbl = label(gui, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.78, 0.32), Size = UDim2.fromOffset(220, 60),
 	TextScaled = true, TextColor3 = GOLD, Text = "", Rotation = -8 })
 local clickTimes: { number } = {}
+local shelfFolder = new("Folder", { Name = "PantryItems" }, workspace)
 
 local function clickLarry(at: Vector3)
 	local t = os.clock()
@@ -562,7 +589,7 @@ local tapParams = RaycastParams.new()
 tapParams.FilterType = Enum.RaycastFilterType.Include
 local function tapAt(x: number, y: number)
 	local ray = camera:ViewportPointToRay(x, y)
-	local include: { Instance } = { catFolder }
+	local include: { Instance } = { catFolder, shelfFolder }
 	for _, name in { "Messes", "Bills" } do
 		local f = workspace:FindFirstChild(name)
 		if f then
@@ -585,6 +612,15 @@ local function tapAt(x: number, y: number)
 		gerald.squishVel += 7
 		playSound("Hiss", 0.4, 1.5, hit.Position)
 		floatText(hit.Position + Vector3.new(0, 2, 0), "SHOO!", Color3.fromRGB(255, 120, 120), 0.9)
+	elseif inst:IsDescendantOf(shelfFolder) then
+		local m = inst:FindFirstAncestorOfClass("Model")
+		local name = m and m:GetAttribute("Item")
+		local hrp = myHrp()
+		if name and hrp and (hrp.Position - inst.Position).Magnitude > 16 then
+			toast("Walk up to the PANTRY to take it.", Color3.fromRGB(70, 60, 110))
+		elseif name then
+			R.Act:FireServer("take", name)
+		end
 	elseif CollectionService:HasTag(inst, "Bill") then
 		R.Act:FireServer("bill", inst)
 	elseif CollectionService:HasTag(inst, "Mouse") or (inst.Parent and CollectionService:HasTag(inst.Parent, "Mouse")) then
@@ -649,287 +685,462 @@ petPrompt.Triggered:Connect(function()
 	R.Pet:FireServer()
 end)
 
----------------------------------------------------------------- inventory bar (tap food to give it to Larry)
-local invBar = new("ScrollingFrame", { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -14), Size = UDim2.fromOffset(400, 78),
-	BackgroundTransparency = 1, ScrollingDirection = Enum.ScrollingDirection.X, CanvasSize = UDim2.new(),
-	AutomaticCanvasSize = Enum.AutomaticSize.X, ScrollBarThickness = 4, BorderSizePixel = 0 }, gui)
-new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 8),
-	HorizontalAlignment = Enum.HorizontalAlignment.Center, VerticalAlignment = Enum.VerticalAlignment.Center }, invBar)
-local function refreshInv()
-	for _, c in invBar:GetChildren() do
-		if c:IsA("GuiButton") then
-			c:Destroy()
+---------------------------------------------------------------- holding things (take from the pantry; use it somewhere)
+local pantry, stepHeld
+do
+	local heldModel: Model? = nil
+	local heldName = ""
+	local holdLbl = label(gui, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -16), Size = UDim2.fromOffset(300, 44),
+		BackgroundColor3 = Color3.fromRGB(60, 50, 80), BackgroundTransparency = 0.1, TextSize = 18, Visible = false, Text = "" })
+	corner(holdLbl, 12)
+	local putBackBtn = button(holdLbl, "PUT BACK", Color3.fromRGB(150, 150, 160), UDim2.fromOffset(96, 34))
+	putBackBtn.AnchorPoint = Vector2.new(1, 0.5)
+	putBackBtn.Position = UDim2.new(1, -5, 0.5, 0)
+	putBackBtn.Activated:Connect(function()
+		R.Act:FireServer("putBack")
+	end)
+	local function hintFor(name: string): string
+		local item = Data.ITEMS[name]
+		if not item then
+			return ""
+		end
+		if item.kind == "food" then
+			return "→ pour it in Larry's BOWL"
+		elseif item.kind == "ingredient" then
+			return "→ put it in the POT on the stove"
+		elseif name == "Fertilizer" then
+			return "→ give it to the MONEY PLANT"
+		end
+		return "→ walk up to Larry and feed him"
+	end
+	local function refreshHeld()
+		local name = player:GetAttribute("Holding") or ""
+		if name == heldName then
+			return
+		end
+		heldName = name
+		if heldModel then
+			heldModel:Destroy()
+			heldModel = nil
+		end
+		holdLbl.Visible = name ~= ""
+		if name ~= "" then
+			local item = Data.ITEMS[name]
+			holdLbl.Text = ("  %s %s %s"):format(item.icon, item.name, hintFor(name))
+			holdLbl.TextXAlignment = Enum.TextXAlignment.Left
+			holdLbl.Size = UDim2.fromOffset(math.max(300, #holdLbl.Text * 8 + 110), 44)
+			heldModel = Props.item(name)
+			heldModel.Parent = workspace
+			pop(holdLbl)
 		end
 	end
-	local inv = decode("Inv")
-	local list = table.clone(Data.FEEDABLE)
-	table.insert(list, "Fertilizer")
-	for _, name in list do
-		local n = inv[name] or 0
-		if n > 0 then
-			local item = Data.ITEMS[name]
-			local b = button(invBar, "", if item.kind == "dish" then Color3.fromRGB(255, 214, 160) else Color3.fromRGB(255, 236, 200),
-				UDim2.fromOffset(66, 66))
-			label(b, { Size = UDim2.fromScale(1, 0.7), Text = item.icon, TextScaled = true, TextStrokeTransparency = 1 })
-			label(b, { Position = UDim2.fromScale(0, 0.62), Size = UDim2.fromScale(1, 0.38), Text = "x" .. n, TextScaled = true })
-			b.Activated:Connect(function()
-				if name == "Fertilizer" then
-					R.Act:FireServer("fertilize")
-				else
-					R.Feed:FireServer(name)
+	player:GetAttributeChangedSignal("Holding"):Connect(refreshHeld)
+	function stepHeld()
+		if not heldModel then
+			return
+		end
+		local char = player.Character
+		local hand = char and (char:FindFirstChild("RightHand") or char:FindFirstChild("Right Arm"))
+		if hand and hand:IsA("BasePart") then
+			Props.place(heldModel, hand.CFrame * CFrame.new(0, -0.6, -0.5))
+		end
+	end
+
+	---------------------------------------------------------------- the pantry: what you bought sits on the shelves
+	pantry = furniture:WaitForChild("Pantry")
+	local slots: { BasePart } = {}
+	for i = 1, 16 do
+		local s = pantry:FindFirstChild("Slot" .. i)
+		if s and s:IsA("BasePart") then
+			slots[i] = s
+		end
+	end
+	local function item_icon(n: string): string
+		return Data.ITEMS[n].icon
+	end
+	local PANTRY_ORDER = { "Kibble", "Tuna", "Salmon", "Catnip", "Fish", "Milk", "Egg", "Flour", "Cheese", "MysteryMeat", "Fertilizer" }
+	local shelfItems: { [string]: { model: Model, prompt: ProximityPrompt, count: TextLabel, slot: number } } = {}
+	local function refreshPantry()
+		local inv = decode("Inv")
+		local list = {}
+		for _, n in PANTRY_ORDER do
+			if (inv[n] or 0) > 0 then
+				table.insert(list, n)
+			end
+		end
+		for _, n in Data.FEEDABLE do
+			if Data.ITEMS[n].kind == "dish" and (inv[n] or 0) > 0 then
+				table.insert(list, n)
+			end
+		end
+		local keep = {}
+		for i, n in list do
+			if i > #slots then
+				break
+			end
+			keep[n] = true
+			local e = shelfItems[n]
+			if not e or e.slot ~= i then
+				if e then
+					e.model:Destroy()
 				end
-				pop(b)
+				local m = Props.item(n)
+				m:SetAttribute("Item", n)
+				m.Parent = shelfFolder
+				Props.place(m, slots[i].CFrame)
+				for _, d in m:GetDescendants() do
+					if d:IsA("BasePart") then
+						d.CanQuery = true -- tap it to take it
+					end
+				end
+				local anchor = m.PrimaryPart :: BasePart
+				local item = Data.ITEMS[n]
+				local pr = new("ProximityPrompt", { ActionText = "Take", ObjectText = item.name, HoldDuration = 0, KeyboardKeyCode = Enum.KeyCode.E,
+					MaxActivationDistance = 9, RequiresLineOfSight = false, Style = Enum.ProximityPromptStyle.Default }, anchor)
+				pr.Triggered:Connect(function()
+					R.Act:FireServer("take", n)
+				end)
+				local g = new("BillboardGui", { Size = UDim2.fromOffset(64, 22), StudsOffset = Vector3.new(0, 1.5, 0), MaxDistance = 30 }, anchor)
+				local cl = label(g, { Size = UDim2.fromScale(1, 1), TextScaled = true, Text = "" })
+				e = { model = m, prompt = pr, count = cl, slot = i }
+				shelfItems[n] = e
+			end
+			e.count.Text = item_icon(n) .. " x" .. inv[n]
+		end
+		for n, e in shelfItems do
+			if not keep[n] then
+				e.model:Destroy()
+				shelfItems[n] = nil
+			end
+		end
+	end
+	player:GetAttributeChangedSignal("Inv"):Connect(refreshPantry)
+	refreshPantry()
+end
+
+---------------------------------------------------------------- the computer: LarryMart.exe
+local pc, openPc
+do
+	pc = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.53), Size = UDim2.new(0.96, 0, 0.88, 0),
+		BackgroundColor3 = Color3.fromRGB(235, 238, 245), Visible = false, ZIndex = 20 }, gui)
+	new("UISizeConstraint", { MaxSize = Vector2.new(600, 660) }, pc)
+	corner(pc, 10)
+	stroke(pc, Color3.fromRGB(30, 40, 70), 4)
+	local titleBar = new("Frame", { Size = UDim2.new(1, 0, 0, 40), BackgroundColor3 = Color3.fromRGB(40, 90, 170), ZIndex = 21 }, pc)
+	corner(titleBar, 10)
+	local pcMoney = label(titleBar, { Position = UDim2.fromOffset(12, 0), Size = UDim2.new(1, -70, 1, 0), Text = "🐈‍⬛ LarryMart.exe", TextSize = 20,
+		TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 22 })
+	local closePc = button(titleBar, "✕", Color3.fromRGB(220, 70, 80), UDim2.fromOffset(36, 32))
+	closePc.AnchorPoint = Vector2.new(1, 0.5)
+	closePc.Position = UDim2.new(1, -6, 0.5, 0)
+	closePc.ZIndex = 23
+	local tabsFrame = new("Frame", { Position = UDim2.fromOffset(8, 46), Size = UDim2.new(1, -16, 0, 74), BackgroundTransparency = 1,
+		ZIndex = 21 }, pc)
+	new("UIGridLayout", { CellSize = UDim2.new(1 / 3, -6, 0, 34), CellPadding = UDim2.fromOffset(6, 6), SortOrder = Enum.SortOrder.LayoutOrder },
+		tabsFrame)
+	local pcList = new("ScrollingFrame", { Position = UDim2.fromOffset(10, 126), Size = UDim2.new(1, -20, 1, -136), BackgroundTransparency = 1,
+		CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollBarThickness = 6, BorderSizePixel = 0, ZIndex = 21 }, pc)
+	new("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, pcList)
+	local pcTab = "FOOD"
+	local tabButtons: { [string]: TextButton } = {}
+
+	local function clearList()
+		for _, c in pcList:GetChildren() do
+			if not c:IsA("UIListLayout") then
+				c:Destroy()
+			end
+		end
+	end
+	local function header(text: string, order: number)
+		label(pcList, { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Text = text, TextColor3 = Color3.fromRGB(60, 70, 110),
+			TextSize = 17, TextWrapped = true, TextStrokeTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left, LayoutOrder = order, ZIndex = 22 })
+	end
+	local function stars(n: number, max: number): string
+		return string.rep("★", n) .. string.rep("☆", max - n)
+	end
+	local function card(order: number, icon: string, title: string, desc: string, btnText: string?, btnColor: Color3?, onClick: (() -> ())?,
+		highlight: boolean?)
+		local c = new("Frame", { Size = UDim2.new(1, -8, 0, 84), BackgroundColor3 = if highlight then Color3.fromRGB(255, 248, 210) else WHITE,
+			LayoutOrder = order, ZIndex = 22 }, pcList)
+		corner(c, 12)
+		stroke(c, if highlight then GOLD else Color3.fromRGB(210, 215, 230), if highlight then 3 else 2)
+		label(c, { Position = UDim2.fromOffset(8, 10), Size = UDim2.fromOffset(60, 60), Text = icon, TextScaled = true, TextStrokeTransparency = 1,
+			ZIndex = 23 })
+		label(c, { Position = UDim2.fromOffset(74, 5), Size = UDim2.new(1, -196, 0, 26), Text = title, TextColor3 = INK, TextStrokeTransparency = 1,
+			TextXAlignment = Enum.TextXAlignment.Left, TextScaled = true, ZIndex = 23 })
+		label(c, { Position = UDim2.fromOffset(74, 32), Size = UDim2.new(1, -196, 0, 48), Text = desc, TextColor3 = Color3.fromRGB(90, 90, 105),
+			TextStrokeTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, TextWrapped = true,
+			TextSize = 14, Font = Enum.Font.GothamMedium, ZIndex = 23 })
+		if highlight then
+			label(c, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -8, 0, -2), Size = UDim2.fromOffset(110, 18),
+				Text = "⭐ RECOMMENDED", TextScaled = true, TextColor3 = Color3.fromRGB(200, 140, 0), TextStrokeTransparency = 1, ZIndex = 24 })
+		end
+		if btnText then
+			local b = button(c, btnText, btnColor or GREEN, UDim2.fromOffset(108, 50))
+			b.AnchorPoint = Vector2.new(1, 0.5)
+			b.Position = UDim2.new(1, -10, 0.5, 4)
+			b.ZIndex = 24
+			b.Activated:Connect(function()
+				if onClick then
+					onClick()
+					pop(b)
+				end
 			end)
 		end
 	end
-end
-player:GetAttributeChangedSignal("Inv"):Connect(refreshInv)
-refreshInv()
 
----------------------------------------------------------------- the computer: LarryMart.exe
-local pc = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.53), Size = UDim2.new(0.94, 0, 0.84, 0),
-	BackgroundColor3 = Color3.fromRGB(235, 238, 245), Visible = false, ZIndex = 20 }, gui)
-new("UISizeConstraint", { MaxSize = Vector2.new(580, 640) }, pc)
-corner(pc, 10)
-stroke(pc, Color3.fromRGB(30, 40, 70), 4)
-local titleBar = new("Frame", { Size = UDim2.new(1, 0, 0, 40), BackgroundColor3 = Color3.fromRGB(40, 90, 170), ZIndex = 21 }, pc)
-corner(titleBar, 10)
-label(titleBar, { Position = UDim2.fromOffset(12, 0), Size = UDim2.new(1, -70, 1, 0), Text = "🐈‍⬛ LarryMart.exe", TextSize = 22,
-	TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 22 })
-local closePc = button(titleBar, "✕", Color3.fromRGB(220, 70, 80), UDim2.fromOffset(36, 32))
-closePc.AnchorPoint = Vector2.new(1, 0.5)
-closePc.Position = UDim2.new(1, -6, 0.5, 0)
-closePc.ZIndex = 23
-local tabsFrame = new("Frame", { Position = UDim2.fromOffset(10, 46), Size = UDim2.new(1, -20, 0, 36), BackgroundTransparency = 1,
-	ZIndex = 21 }, pc)
-new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6) }, tabsFrame)
-local pcList = new("ScrollingFrame", { Position = UDim2.fromOffset(10, 88), Size = UDim2.new(1, -20, 1, -98), BackgroundTransparency = 1,
-	CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollBarThickness = 6, BorderSizePixel = 0, ZIndex = 21 }, pc)
-new("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, pcList)
-local pcTab = "SHOP"
-local tabButtons: { [string]: TextButton } = {}
-
-local function clearList()
-	for _, c in pcList:GetChildren() do
-		if not c:IsA("UIListLayout") then
-			c:Destroy()
-		end
-	end
-end
-local function header(text: string, order: number)
-	label(pcList, { Size = UDim2.new(1, 0, 0, 28), Text = text, TextColor3 = Color3.fromRGB(200, 90, 120), TextSize = 20,
-		TextStrokeTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left, LayoutOrder = order, ZIndex = 22 })
-end
-local function card(order: number, icon: string, title: string, desc: string, btnText: string?, btnColor: Color3?, onClick: (() -> ())?)
-	local c = new("Frame", { Size = UDim2.new(1, -8, 0, 74), BackgroundColor3 = WHITE, LayoutOrder = order, ZIndex = 22 }, pcList)
-	corner(c, 12)
-	stroke(c, Color3.fromRGB(210, 215, 230), 2)
-	label(c, { Position = UDim2.fromOffset(8, 8), Size = UDim2.fromOffset(58, 58), Text = icon, TextScaled = true, TextStrokeTransparency = 1,
-		ZIndex = 23 })
-	label(c, { Position = UDim2.fromOffset(74, 5), Size = UDim2.new(1, -194, 0, 26), Text = title, TextColor3 = INK, TextStrokeTransparency = 1,
-		TextXAlignment = Enum.TextXAlignment.Left, TextSize = 19, ZIndex = 23 })
-	label(c, { Position = UDim2.fromOffset(74, 31), Size = UDim2.new(1, -194, 0, 40), Text = desc, TextColor3 = Color3.fromRGB(100, 100, 115),
-		TextStrokeTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, TextWrapped = true,
-		TextSize = 14, Font = Enum.Font.Gotham, ZIndex = 23 })
-	if btnText then
-		local b = button(c, btnText, btnColor or GREEN, UDim2.fromOffset(104, 46))
-		b.AnchorPoint = Vector2.new(1, 0.5)
-		b.Position = UDim2.new(1, -10, 0.5, 0)
-		b.ZIndex = 24
-		b.Activated:Connect(function()
-			if onClick then
-				onClick()
-				pop(b)
+	local buildPc
+	local function buy(name: string)
+		R.Buy:FireServer(name)
+		task.delay(0.35, function()
+			if pc.Visible then
+				buildPc()
 			end
 		end)
 	end
-end
+	local function priceBtn(price: number?): (string, Color3)
+		if not price then
+			return "MAX", Color3.fromRGB(150, 150, 160)
+		end
+		local money = player:GetAttribute("Money") or 0
+		return Data.money(price), if money >= price then GREEN else Color3.fromRGB(200, 165, 165)
+	end
+	local function tiers(): { [string]: number }
+		local ok, v = pcall(function()
+			return HttpService:JSONDecode(state:GetAttribute("Tiers") or "{}")
+		end)
+		return if ok and type(v) == "table" then v else {}
+	end
+	local function staffLv(): { [string]: number }
+		local ok, v = pcall(function()
+			return HttpService:JSONDecode(state:GetAttribute("Staff") or "{}")
+		end)
+		return if ok and type(v) == "table" then v else {}
+	end
+	-- the cheapest useful thing you can afford next
+	local function recommended(): string?
+		local money = player:GetAttribute("Money") or 0
+		local best, bestPrice = nil, math.huge
+		local tr, sl = tiers(), staffLv()
+		for name, up in Data.UPGRADES do
+			local nt = up.tiers[(tr[name] or 0) + 1]
+			if nt and nt.price < bestPrice and nt.price <= money * 1.5 then
+				best, bestPrice = name, nt.price
+			end
+		end
+		for name, st in Data.STAFF do
+			local lvl = sl[name] or 0
+			local price = if lvl == 0 then st.hire else st.upgrade[lvl]
+			if price and price < bestPrice and price <= money * 1.5 then
+				best, bestPrice = name, price
+			end
+		end
+		return best
+	end
 
-local buildPc
-local function shopTab()
-	local owned = string.split(state:GetAttribute("Owned") or "", ",")
-	local money = player:GetAttribute("Money") or 0
-	local inv = decode("Inv")
-	local order = 0
-	for _, section in Data.SHOP do
-		order += 1
-		header(section.title, order)
-		for _, name in section.items do
+	local function foodTab()
+		local inv = decode("Inv")
+		local order = 0
+		header("Bought food appears on the PANTRY shelf in the kitchen. Take it, then pour it in Larry's bowl.", 0)
+		for _, section in Data.FOOD_SHOP do
 			order += 1
-			local item = Data.ITEMS[name]
-			local have = (item.kind == "upgrade" or item.kind == "decor") and table.find(owned, name) ~= nil
-			local count = if item.kind == "food" or item.kind == "treat" or item.kind == "ingredient" then (inv[name] or 0) else 0
-			card(order, item.icon, item.name .. (if count > 0 then ("  (x%d)"):format(count) else ""), item.desc or "",
-				if have then "OWNED" else Data.money(item.price),
-				if have then Color3.fromRGB(150, 150, 160) elseif money >= item.price then GREEN else Color3.fromRGB(200, 170, 170),
-				function()
-					if not have then
-						R.Buy:FireServer(name)
-						task.delay(0.35, function()
-							if pc.Visible then
-								buildPc()
-							end
-						end)
-					end
-				end)
-		end
-	end
-end
-local function recipeTab()
-	local found = decode("Recipes")
-	header("RECIPE BOOK (cook on the stove: up to 3 ingredients)", 1)
-	local order = 1
-	for key, dish in Data.RECIPES do
-		order += 1
-		local item = Data.ITEMS[dish]
-		local known = found[dish] == true
-		local parts = string.split(key, "+")
-		for i, p in parts do
-			parts[i] = Data.ITEMS[p].name
-		end
-		card(order, if known then item.icon else "❓", if known then item.name else "???",
-			if known then table.concat(parts, " + ") .. (if dish == "MidnightStew" then " (only at night)" else "")
-				else ("%d ingredients. Experiment!"):format(#parts))
-	end
-	order += 1
-	card(order, "💩", "Burnt Mush", "What you get when it doesn't work. Larry will not eat it.")
-end
-local SECRETS = {
-	{ "note", "📜", "The Note", "Found under the basement door one night." },
-	{ "key1", "🗝️", "Key Piece I", "Something hard came up with a hairball." },
-	{ "key2", "🗝️", "Key Piece II", "Deep in the couch cushions." },
-	{ "key3", "🗝️", "Key Piece III", "Cooked something at midnight..." },
-	{ "basement", "🚪", "The Basement", "You went down there." },
-	{ "ledger", "📕", "The Larry Ledger", "How long has Larry been here?" },
-	{ "collar", "📿", "The Ancient Collar", "It was always his." },
-	{ "?", "❔", "???", "Some secrets are still hidden. Larry knows." },
-}
-local function secretTab()
-	local found = decode("Secrets")
-	header("SECRETS", 1)
-	for i, sct in SECRETS do
-		local known = found[sct[1]] == true
-		card(i + 1, if known then sct[2] else "🔒", if known then sct[3] else "???", if known then sct[4] else "Not found yet.")
-	end
-end
-buildPc = function()
-	clearList()
-	for name, b in tabButtons do
-		b.BackgroundColor3 = if name == pcTab then Color3.fromRGB(40, 90, 170) else Color3.fromRGB(140, 150, 175)
-	end
-	if pcTab == "SHOP" then
-		shopTab()
-	elseif pcTab == "RECIPES" then
-		recipeTab()
-	else
-		secretTab()
-	end
-end
-for i, name in { "SHOP", "RECIPES", "SECRETS" } do
-	local b = button(tabsFrame, name, Color3.fromRGB(140, 150, 175), UDim2.fromOffset(120, 34))
-	b.LayoutOrder = i
-	b.ZIndex = 22
-	b.Activated:Connect(function()
-		pcTab = name
-		buildPc()
-		playSound("Tap", 0.4)
-	end)
-	tabButtons[name] = b
-end
-local function openPc()
-	pc.Visible = true
-	buildPc()
-	playSound("Tap", 0.5)
-end
-closePc.Activated:Connect(function()
-	pc.Visible = false
-end)
-player:GetAttributeChangedSignal("Money"):Connect(function()
-	if pc.Visible and pcTab == "SHOP" then
-		buildPc()
-	end
-end)
-
----------------------------------------------------------------- the stove
-local stoveUi = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.52), Size = UDim2.fromOffset(380, 330),
-	BackgroundColor3 = Color3.fromRGB(255, 240, 220), Visible = false, ZIndex = 25 }, gui)
-corner(stoveUi, 18)
-stroke(stoveUi, INK, 4)
-label(stoveUi, { Position = UDim2.fromOffset(14, 8), Size = UDim2.new(1, -70, 0, 34), Text = "🍳 THE STOVE", TextColor3 = INK,
-	TextStrokeTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left, TextSize = 26, ZIndex = 26 })
-local closeStove = button(stoveUi, "✕", Color3.fromRGB(220, 70, 80), UDim2.fromOffset(40, 36))
-closeStove.AnchorPoint = Vector2.new(1, 0)
-closeStove.Position = UDim2.new(1, -8, 0, 8)
-closeStove.ZIndex = 27
-local potLbl = label(stoveUi, { Position = UDim2.fromOffset(14, 48), Size = UDim2.new(1, -28, 0, 40), Text = "Pot: (empty)",
-	TextColor3 = INK, TextStrokeTransparency = 1, TextSize = 20, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 26 })
-local ingGrid = new("Frame", { Position = UDim2.fromOffset(14, 92), Size = UDim2.new(1, -28, 0, 150), BackgroundTransparency = 1,
-	ZIndex = 26 }, stoveUi)
-new("UIGridLayout", { CellSize = UDim2.fromOffset(78, 70), CellPadding = UDim2.fromOffset(6, 6) }, ingGrid)
-local pot: { string } = {}
-local cookBtn = button(stoveUi, "COOK!", Color3.fromRGB(240, 120, 50), UDim2.fromOffset(170, 52))
-cookBtn.AnchorPoint = Vector2.new(1, 1)
-cookBtn.Position = UDim2.new(1, -14, 1, -12)
-cookBtn.ZIndex = 27
-local clearBtn = button(stoveUi, "EMPTY POT", Color3.fromRGB(140, 140, 150), UDim2.fromOffset(150, 52))
-clearBtn.AnchorPoint = Vector2.new(0, 1)
-clearBtn.Position = UDim2.new(0, 14, 1, -12)
-clearBtn.ZIndex = 27
-local function buildStove()
-	for _, c in ingGrid:GetChildren() do
-		if c:IsA("GuiButton") then
-			c:Destroy()
-		end
-	end
-	local inv = decode("Inv")
-	local used: { [string]: number } = {}
-	for _, n in pot do
-		used[n] = (used[n] or 0) + 1
-	end
-	local names = {}
-	for _, n in pot do
-		table.insert(names, Data.ITEMS[n].icon)
-	end
-	potLbl.Text = "Pot: " .. (if #pot == 0 then "(empty)" else table.concat(names, " + "))
-	for _, name in Data.INGREDIENTS do
-		local left = (inv[name] or 0) - (used[name] or 0)
-		local item = Data.ITEMS[name]
-		local b = button(ingGrid, "", if left > 0 then Color3.fromRGB(255, 255, 255) else Color3.fromRGB(200, 195, 190), UDim2.new())
-		b.ZIndex = 27
-		label(b, { Size = UDim2.fromScale(1, 0.65), Text = item.icon, TextScaled = true, TextStrokeTransparency = 1, ZIndex = 28 })
-		label(b, { Position = UDim2.fromScale(0, 0.6), Size = UDim2.fromScale(1, 0.4), Text = "x" .. left, TextScaled = true,
-			TextColor3 = INK, TextStrokeTransparency = 1, ZIndex = 28 })
-		b.Activated:Connect(function()
-			if left > 0 and #pot < 3 then
-				table.insert(pot, name)
-				playSound("Pour", 0.4, 1.4)
-				buildStove()
-			elseif left <= 0 then
-				toast(("No %s. Buy it on the computer."):format(item.name), Color3.fromRGB(190, 70, 80))
+			header(section.title, order)
+			for _, name in section.items do
+				order += 1
+				local item = Data.ITEMS[name]
+				local txt, col = priceBtn(item.price)
+				card(order, item.icon, item.name .. (if (inv[name] or 0) > 0 then ("  (have %d)"):format(inv[name]) else ""), item.desc or "", txt, col,
+					function()
+						buy(name)
+					end)
 			end
+		end
+	end
+	local function helpersTab()
+		local sl = staffLv()
+		local rec = recommended()
+		header("Helpers walk around and do chores for you. Each level makes them faster and teaches them something new.", 0)
+		for i, name in Data.STAFF_ORDER do
+			local st = Data.STAFF[name]
+			local lvl = sl[name] or 0
+			local price = if lvl == 0 then st.hire elseif lvl < 5 then st.upgrade[lvl] else nil
+			local txt, col = priceBtn(price)
+			local desc = if lvl == 0 then ("Hire: %s"):format(st.does[1])
+				elseif lvl < 5 then ("Level %d now. Next: %s"):format(lvl, st.does[lvl + 1]) else "Fully trained!"
+			card(i, st.icon, ("%s  %s"):format(st.name, stars(lvl, 5)), desc, if lvl == 0 then "HIRE " .. txt elseif price then txt else "MAX", col,
+				function()
+					if price then
+						buy(name)
+					end
+				end, rec == name)
+		end
+	end
+	local function upgradesTab()
+		local tr = tiers()
+		local rec = recommended()
+		header("Each upgrade has levels. Buy them in order; every level is better.", 0)
+		for i, name in Data.UPGRADE_ORDER do
+			local up = Data.UPGRADES[name]
+			local lvl = tr[name] or 0
+			local nt = up.tiers[lvl + 1]
+			local cur = up.tiers[lvl]
+			local txt, col = priceBtn(nt and nt.price)
+			local desc = (if cur then ("Now: %s (%s)."):format(cur.name, cur.desc) else up.what .. ".")
+				.. (if nt then (" Next: %s, %s"):format(nt.name, nt.desc) else " Maxed out!")
+			card(i, up.icon, ("%s  %s"):format(up.name, stars(lvl, #up.tiers)), desc, txt, col, function()
+				if nt then
+					buy(name)
+				end
+			end, rec == name)
+		end
+	end
+	local function stuffTab()
+		local owned = string.split(state:GetAttribute("Owned") or "", ",")
+		header("Furniture for Larry's apartment.", 0)
+		for i, name in Data.STUFF do
+			local item = Data.ITEMS[name]
+			local have = table.find(owned, name) ~= nil
+			local txt, col = priceBtn(item.price)
+			card(i, item.icon, item.name, item.desc, if have then "OWNED" else txt, if have then Color3.fromRGB(150, 150, 160) else col, function()
+				if not have then
+					buy(name)
+				end
+			end)
+		end
+	end
+	local function recipeTab()
+		local found = decode("Recipes")
+		header("Take ingredients from the PANTRY, put up to 3 in the POT on the stove, then cook. Find the recipes!", 1)
+		local order = 1
+		for key, dish in Data.RECIPES do
+			order += 1
+			local item = Data.ITEMS[dish]
+			local known = found[dish] == true
+			local parts = string.split(key, "+")
+			for i, p in parts do
+				parts[i] = Data.ITEMS[p].name
+			end
+			card(order, if known then item.icon else "❓", if known then item.name else "???",
+				if known then table.concat(parts, " + ") .. (if dish == "MidnightStew" then " (only at night)" else "")
+					else ("%d ingredients. Experiment!"):format(#parts))
+		end
+		order += 1
+		card(order, "💩", "Burnt Mush", "What you get when it doesn't work. Larry will not eat it.")
+	end
+	local SECRETS = {
+		{ "note", "📜", "The Note", "Found under the basement door one night." },
+		{ "key1", "🗝️", "Key Piece I", "Something hard came up with a hairball." },
+		{ "key2", "🗝️", "Key Piece II", "Deep in the couch cushions." },
+		{ "key3", "🗝️", "Key Piece III", "Cooked something at midnight..." },
+		{ "basement", "🚪", "The Basement", "You went down there." },
+		{ "ledger", "📕", "The Larry Ledger", "How long has Larry been here?" },
+		{ "collar", "📿", "The Ancient Collar", "It was always his." },
+		{ "?", "❔", "???", "Some secrets are still hidden. Larry knows." },
+	}
+	local function secretTab()
+		local found = decode("Secrets")
+		header("SECRETS", 1)
+		for i, sct in SECRETS do
+			local known = found[sct[1]] == true
+			card(i + 1, if known then sct[2] else "🔒", if known then sct[3] else "???", if known then sct[4] else "Not found yet.")
+		end
+	end
+	local TABS = { { "FOOD", "🍗 FOOD", foodTab }, { "HELPERS", "👵 HELPERS", helpersTab }, { "UPGRADES", "⬆️ UPGRADES", upgradesTab },
+		{ "STUFF", "🛋️ STUFF", stuffTab }, { "RECIPES", "📖 RECIPES", recipeTab }, { "SECRETS", "🔒 SECRETS", secretTab } }
+	buildPc = function()
+		clearList()
+		pcMoney.Text = "🐈‍⬛ LarryMart.exe     💵 " .. Data.money(player:GetAttribute("Money") or 0)
+		for _, tab in TABS do
+			local b = tabButtons[tab[1]]
+			b.BackgroundColor3 = if tab[1] == pcTab then Color3.fromRGB(40, 90, 170) else Color3.fromRGB(140, 150, 175)
+			if tab[1] == pcTab then
+				tab[3]()
+			end
+		end
+	end
+	for i, tab in TABS do
+		local b = button(tabsFrame, tab[2], Color3.fromRGB(140, 150, 175), UDim2.new())
+		b.LayoutOrder = i
+		b.ZIndex = 22
+		b.Activated:Connect(function()
+			pcTab = tab[1]
+			buildPc()
+			playSound("Tap", 0.4)
 		end)
+		tabButtons[tab[1]] = b
+	end
+	function openPc()
+		pc.Visible = true
+		buildPc()
+		playSound("Tap", 0.5)
+	end
+	closePc.Activated:Connect(function()
+		pc.Visible = false
+	end)
+	player:GetAttributeChangedSignal("Money"):Connect(function()
+		if pc.Visible then
+			buildPc()
+		end
+	end)
+	-- tools/test_client.luau drives the tabs through this (nil for real players)
+	if _G.LARRY_TEST then
+		_G.LARRY_TEST.pc = { open = openPc, tab = function(name: string)
+			pcTab = name
+			buildPc()
+		end }
 	end
 end
-cookBtn.Activated:Connect(function()
-	if #pot == 0 then
-		return
+
+---------------------------------------------------------------- the stove: ingredients go in a real pot
+local stove, flame, potPart, cookingUntil, potCount
+do
+	stove = world:WaitForChild("Stove")
+	flame = stove:WaitForChild("Flame") :: BasePart
+	potPart = stove:WaitForChild("Pot") :: BasePart
+	local potFolder = new("Folder", { Name = "PotItems" }, workspace)
+	local potGui = new("BillboardGui", { Size = UDim2.fromOffset(170, 34), StudsOffset = Vector3.new(0, 2.6, 0), MaxDistance = 45,
+		Enabled = false }, potPart)
+	local potLbl = label(potGui, { Size = UDim2.fromScale(1, 1), TextScaled = true, Text = "", BackgroundTransparency = 0.2,
+		BackgroundColor3 = Color3.fromRGB(60, 50, 80) })
+	corner(potLbl, 10)
+	local potShown = "-"
+	cookingUntil = 0
+	function potCount(): number
+		local s = workspace:GetAttribute("Pot") or ""
+		return if s == "" then 0 else #string.split(s, ",")
 	end
-	R.Act:FireServer("cook", pot)
-	pot = {}
-	stoveUi.Visible = false
-end)
-clearBtn.Activated:Connect(function()
-	pot = {}
-	buildStove()
-end)
-closeStove.Activated:Connect(function()
-	stoveUi.Visible = false
-end)
-player:GetAttributeChangedSignal("Inv"):Connect(function()
-	if stoveUi.Visible then
-		buildStove()
+	local function refreshPot()
+		local s = workspace:GetAttribute("Pot") or ""
+		if s == potShown then
+			return
+		end
+		local grew = #s > #potShown and potShown ~= "-"
+		potShown = s
+		potFolder:ClearAllChildren()
+		local list = if s == "" then {} else string.split(s, ",")
+		local icons = {}
+		for i, n in list do
+			local item = Data.ITEMS[n]
+			if item then
+				table.insert(icons, item.icon)
+				local m = Props.item(n)
+				m.Parent = potFolder
+				local a = i * 2.2
+				Props.place(m, CFrame.new(potPart.Position + Vector3.new(math.cos(a) * 0.35, 0.3 + i * 0.14, math.sin(a) * 0.35))
+					* CFrame.Angles(0.5, a, 0.35))
+			end
+		end
+		potGui.Enabled = #list > 0
+		potLbl.Text = ("🍲 %s  (%d/3)"):format(table.concat(icons, "+"), #list)
+		if grew then
+			pop(potLbl)
+			playSound("Pour", 0.45, 1.4, potPart.Position)
+			burst(potPart.Position + Vector3.new(0, 1, 0), Color3.fromRGB(220, 240, 255), 8, 5)
+		end
 	end
-end)
+	workspace:GetAttributeChangedSignal("Pot"):Connect(refreshPot)
+	refreshPot()
+end
 
 ---------------------------------------------------------------- the note / ledger panel
 local notePanel = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(360, 380),
@@ -952,104 +1163,868 @@ local function showNote(text: string)
 end
 
 ---------------------------------------------------------------- prompts in the room
-local function prompt(parent: Instance, action: string, object: string, hold: number, onTrigger: () -> ()): ProximityPrompt
-	local p = new("ProximityPrompt", { ActionText = action, ObjectText = object, HoldDuration = hold, KeyboardKeyCode = Enum.KeyCode.E,
-		MaxActivationDistance = 12, RequiresLineOfSight = false }, parent)
-	p.Triggered:Connect(onTrigger)
-	return p
-end
-local bowls = furniture:WaitForChild("Bowls")
-local foodPart = bowls:WaitForChild("Food") :: BasePart
-local foodSize = foodPart.Size
-local foodCF = foodPart.CFrame
-prompt(bowls:WaitForChild("FoodBowl"), "Fill bowl", "Larry's bowl", 0, function()
-	local inv = decode("Inv")
-	for _, name in { "Kibble", "Tuna", "Salmon" } do
-		if (inv[name] or 0) > 0 then
-			R.Feed:FireServer(name)
-			return
+local holdingItem, goesInPot, bowls, foodPart, foodSize, foodCF, litterBox, sand, scoopPrompt, door, desk, doorPrompt, basement, collarPrompt, waterPrompt, plantPot, stepPrompts
+do
+	local HINT = Color3.fromRGB(70, 60, 110)
+	local BAD = Color3.fromRGB(190, 70, 80)
+	local function prompt(parent: Instance, action: string, object: string, hold: number, onTrigger: () -> ()): ProximityPrompt
+		local p = new("ProximityPrompt", { ActionText = action, ObjectText = object, HoldDuration = hold, KeyboardKeyCode = Enum.KeyCode.E,
+			MaxActivationDistance = 12, RequiresLineOfSight = false }, parent)
+		p.Triggered:Connect(onTrigger)
+		return p
+	end
+	function holdingItem(): (string, any)
+		local n = player:GetAttribute("Holding") or ""
+		return n, Data.ITEMS[n]
+	end
+	function goesInPot(n: string, item: any): boolean
+		return item ~= nil and (item.kind == "ingredient" or n == "Catnip")
+	end
+	-- the bowl: pour the food you're holding
+	bowls = furniture:WaitForChild("Bowls")
+	foodPart = bowls:WaitForChild("Food") :: BasePart
+	foodSize = foodPart.Size
+	foodCF = foodPart.CFrame
+	local bowlPrompt = prompt(bowls:WaitForChild("FoodBowl"), "Fill bowl", "Larry's bowl", 0, function()
+		local n, item = holdingItem()
+		if item and item.kind == "food" then
+			R.Feed:FireServer(n)
+		elseif item and (item.kind == "dish" or item.kind == "treat") then
+			toast(("Walk up to Larry and feed him the %s."):format(item.name), HINT)
+		elseif item then
+			toast("That doesn't go in the bowl.", BAD)
+		else
+			toast("Take food from the PANTRY first (the shelves in the kitchen), then pour it here.", HINT)
+		end
+	end)
+	-- Larry: feed him what you're holding (treats and dishes)
+	local feedPrompt = new("ProximityPrompt", { ActionText = "Feed", ObjectText = "Larry", HoldDuration = 0, KeyboardKeyCode = Enum.KeyCode.F,
+		MaxActivationDistance = 12, RequiresLineOfSight = false, UIOffset = Vector2.new(0, 40), Enabled = false }, rig.p.Head)
+	feedPrompt.Triggered:Connect(function()
+		local n = holdingItem()
+		if n ~= "" then
+			R.Feed:FireServer(n)
+		end
+	end)
+	litterBox = furniture:WaitForChild("LitterBox")
+	sand = litterBox:WaitForChild("Sand") :: BasePart
+	scoopPrompt = prompt(litterBox:WaitForChild("Box"), "Scoop", "Litter box", 0.8, function()
+		R.Scoop:FireServer()
+	end)
+	door = world:WaitForChild("BasementDoor")
+	prompt(door:WaitForChild("Door"), "Open", "Basement", 0.3, function()
+		R.Door:FireServer()
+	end)
+	desk = world:WaitForChild("ComputerDesk")
+	prompt(desk:WaitForChild("Computer"), "Use computer", "LarryMart.exe", 0, openPc)
+	-- the stove: add what you're holding to the pot, then cook
+	local cooktop = stove:WaitForChild("Cooktop")
+	local addPrompt = prompt(cooktop, "Add to pot", "Stove", 0, function()
+		R.Act:FireServer("addPot")
+	end)
+	local cookPrompt = prompt(cooktop, "Cook!", "Pot", 0.6, function()
+		R.Act:FireServer("cookPot")
+	end)
+	cookPrompt.KeyboardKeyCode = Enum.KeyCode.F
+	cookPrompt.UIOffset = Vector2.new(0, 60)
+	local stoveHint = prompt(cooktop, "Cook", "Stove", 0, function()
+		toast("Take ingredients from the PANTRY and put them in the pot (up to 3). Recipes are on the computer.", HINT)
+	end)
+	prompt(furniture:WaitForChild("CouchBase"), "Search cushions", "Couch", 0.8, function()
+		R.Act:FireServer("search")
+	end)
+	local frontDoor = world:WaitForChild("FrontDoor")
+	doorPrompt = prompt(frontDoor:WaitForChild("Door"), "Open door", "Front door", 0.2, function()
+		local bell = workspace:GetAttribute("Doorbell")
+		if bell == "kid" then
+			R.Act:FireServer("letIn")
+		elseif bell == "package" then
+			R.Act:FireServer("package")
+		end
+	end)
+	basement = world:WaitForChild("Basement")
+	prompt(basement:WaitForChild("StairsUp"), "Go upstairs", "Stairs", 0.3, function()
+		R.Act:FireServer("upstairs")
+	end)
+	prompt(basement:WaitForChild("Ledger"), "Read", "The Larry Ledger", 0.3, function()
+		R.Act:FireServer("ledger")
+	end)
+	collarPrompt = prompt(basement:WaitForChild("AncientCollar"), "Take", "Ancient Collar", 1.5, function()
+		R.Act:FireServer("collar")
+	end)
+	-- the Money Plant: water it, or give it fertilizer from the litter box
+	waterPrompt = nil
+	plantPot = nil
+	local function setupDecor(m: Instance)
+		if m.Name == "MoneyPlant" and not waterPrompt then
+			local pot_ = m:WaitForChild("PlantPot", 5)
+			if pot_ and pot_:IsA("BasePart") then
+				plantPot = pot_
+				waterPrompt = prompt(pot_, "Water", "Money Plant", 0.5, function()
+					if holdingItem() == "Fertilizer" then
+						R.Act:FireServer("fertilize")
+					else
+						R.Act:FireServer("water")
+					end
+				end)
+			end
 		end
 	end
-	toast("No food! Buy some on the computer.", Color3.fromRGB(190, 70, 80))
-end)
-local litterBox = furniture:WaitForChild("LitterBox")
-local sand = litterBox:WaitForChild("Sand") :: BasePart
-local scoopPrompt = prompt(litterBox:WaitForChild("Box"), "Scoop", "Litter box", 0.8, function()
-	R.Scoop:FireServer()
-end)
-local door = world:WaitForChild("BasementDoor")
-prompt(door:WaitForChild("Door"), "Open", "Basement", 0.3, function()
-	R.Door:FireServer()
-end)
-local desk = world:WaitForChild("ComputerDesk")
-prompt(desk:WaitForChild("Computer"), "Use computer", "LarryMart.exe", 0, openPc)
-local stove = world:WaitForChild("Stove")
-local flame = stove:WaitForChild("Flame") :: BasePart
-prompt(stove:WaitForChild("Cooktop"), "Cook", "Stove", 0, function()
-	pot = {}
-	stoveUi.Visible = true
-	buildStove()
-end)
-prompt(furniture:WaitForChild("CouchBase"), "Search cushions", "Couch", 0.8, function()
-	R.Act:FireServer("search")
-end)
-local frontDoor = world:WaitForChild("FrontDoor")
-local doorPrompt = prompt(frontDoor:WaitForChild("Door"), "Open door", "Front door", 0.2, function()
-	local bell = workspace:GetAttribute("Doorbell")
-	if bell == "kid" then
-		R.Act:FireServer("letIn")
-	elseif bell == "package" then
-		R.Act:FireServer("package")
+	local decorFolder = world:WaitForChild("Decor")
+	decorFolder.ChildAdded:Connect(setupDecor)
+	for _, m in decorFolder:GetChildren() do
+		task.spawn(setupDecor, m)
 	end
-end)
-local basement = world:WaitForChild("Basement")
-prompt(basement:WaitForChild("StairsUp"), "Go upstairs", "Stairs", 0.3, function()
-	R.Act:FireServer("upstairs")
-end)
-prompt(basement:WaitForChild("Ledger"), "Read", "The Larry Ledger", 0.3, function()
-	R.Act:FireServer("ledger")
-end)
-local collarPrompt = prompt(basement:WaitForChild("AncientCollar"), "Take", "Ancient Collar", 1.5, function()
-	R.Act:FireServer("collar")
-end)
-local waterPrompt: ProximityPrompt? = nil
-local function setupDecor(m: Instance)
-	if m.Name == "MoneyPlant" and not waterPrompt then
-		local pot_ = m:WaitForChild("PlantPot", 5)
-		if pot_ then
-			waterPrompt = prompt(pot_, "Water", "Money Plant", 0.5, function()
-				R.Act:FireServer("water")
+	local function setupMess(m: Instance)
+		if m:IsA("BasePart") and not m:FindFirstChildOfClass("ProximityPrompt") then
+			prompt(m, "Clean up", m:GetAttribute("Kind") or "Mess", 0.3, function()
+				R.Clean:FireServer(m)
+			end)
+			playSound("Splat", 0.5, nil, m.Position)
+		end
+	end
+	CollectionService:GetInstanceAddedSignal("Mess"):Connect(setupMess)
+	for _, m in CollectionService:GetTagged("Mess") do
+		setupMess(m)
+	end
+	local function setupNote(n: Instance)
+		if n:IsA("BasePart") then
+			prompt(n, "Read", "A note", 0.3, function()
+				R.ReadNote:FireServer()
 			end)
 		end
 	end
-end
-local decorFolder = world:WaitForChild("Decor")
-decorFolder.ChildAdded:Connect(setupDecor)
-for _, m in decorFolder:GetChildren() do
-	task.spawn(setupDecor, m)
-end
-local function setupMess(m: Instance)
-	if m:IsA("BasePart") and not m:FindFirstChildOfClass("ProximityPrompt") then
-		prompt(m, "Clean up", m:GetAttribute("Kind") or "Mess", 0.3, function()
-			R.Clean:FireServer(m)
+	CollectionService:GetInstanceAddedSignal("Note"):Connect(setupNote)
+	for _, n in CollectionService:GetTagged("Note") do
+		setupNote(n)
+	end
+	-- birthday presents and the cake
+	local function setupGift(g: Instance)
+		if g:IsA("BasePart") then
+			prompt(g, "Open present", "🎁", 0.4, function()
+				R.Act:FireServer("gift", g)
+			end)
+		end
+	end
+	CollectionService:GetInstanceAddedSignal("Gift"):Connect(setupGift)
+	for _, g in CollectionService:GetTagged("Gift") do
+		setupGift(g)
+	end
+	local function setupCake(c: Instance)
+		if not c:IsA("BasePart") then
+			return
+		end
+		prompt(c, "Give Larry the cake", "🎂 Birthday cake", 0.5, function()
+			R.Act:FireServer("cake")
 		end)
-		playSound("Splat", 0.5, nil, m.Position)
+		-- candles
+		local top = c.Position + Vector3.new(0, c.Size.X / 2, 0)
+		for k = 1, 3 do
+			local a = k * 2.1
+			local at = top + Vector3.new(math.cos(a) * 0.7, 0.35, math.sin(a) * 0.7)
+			new("Part", { Name = "Candle", Size = Vector3.new(0.15, 0.7, 0.15), CFrame = CFrame.new(at), Anchored = true, CanCollide = false,
+				CanQuery = false, Color = Color3.fromHSV(k / 3, 0.5, 1) }, c)
+			local fl = new("Part", { Name = "CandleFlame", Shape = Enum.PartType.Ball, Size = Vector3.one * 0.22,
+				CFrame = CFrame.new(at + Vector3.new(0, 0.45, 0)), Anchored = true, CanCollide = false, CanQuery = false,
+				Material = Enum.Material.Neon, Color = Color3.fromRGB(255, 190, 70) }, c)
+			new("PointLight", { Color = Color3.fromRGB(255, 190, 120), Range = 6, Brightness = 1 }, fl)
+		end
+	end
+	CollectionService:GetInstanceAddedSignal("Cake"):Connect(setupCake)
+	for _, c in CollectionService:GetTagged("Cake") do
+		setupCake(c)
+	end
+
+	-- which prompts show depends on what you're holding
+	function stepPrompts()
+		local n, item = holdingItem()
+		local food = item ~= nil and item.kind == "food"
+		bowlPrompt.ActionText = if food then "Pour " .. item.name else "Fill bowl"
+		feedPrompt.Enabled = item ~= nil and (item.kind == "dish" or item.kind == "treat")
+		feedPrompt.ActionText = if item then "Feed " .. item.name else "Feed"
+		local pc_ = potCount()
+		local cooking = os.clock() < cookingUntil
+		addPrompt.Enabled = goesInPot(n, item) and pc_ < 3 and not cooking
+		addPrompt.ActionText = if item then ("Add %s to pot"):format(item.name) else "Add to pot"
+		cookPrompt.Enabled = pc_ > 0 and not cooking
+		cookPrompt.ActionText = ("Cook! (%d in pot)"):format(pc_)
+		stoveHint.Enabled = not addPrompt.Enabled and not cookPrompt.Enabled and not cooking
+		if waterPrompt then
+			local fert = n == "Fertilizer"
+			local wet = (state:GetAttribute("PlantWater") or 0) > now()
+			waterPrompt.Enabled = fert or not wet
+			waterPrompt.ActionText = if fert then "Fertilize" else "Water"
+		end
 	end
 end
-CollectionService:GetInstanceAddedSignal("Mess"):Connect(setupMess)
-for _, m in CollectionService:GetTagged("Mess") do
-	setupMess(m)
-end
-local function setupNote(n: Instance)
-	if n:IsA("BasePart") then
-		prompt(n, "Read", "A note", 0.3, function()
-			R.ReadNote:FireServer()
-		end)
+
+---------------------------------------------------------------- helpers walking around (Grandma Ruth, Mop-Bot 3000, Sir Barnaby)
+local stepHelpers
+do
+	local staffFolder = workspace:WaitForChild("Staff")
+	local helperFolder = new("Folder", { Name = "Helpers" }, workspace)
+	type Helper = { rig: any, pos: Vector3, yaw: number, phase: number, tagLbl: TextLabel, carryLbl: TextLabel, tier: number }
+	local helpers: { [Instance]: Helper } = {}
+	local function addHelper(f: Instance)
+		if helpers[f] or not Data.STAFF[f.Name] then
+			return
+		end
+		local hr = Props.staff(f.Name)
+		hr.model.Parent = helperFolder
+		local tag = new("BillboardGui", { Size = UDim2.fromOffset(180, 48), StudsOffset = Vector3.new(0, 2.6, 0), AlwaysOnTop = true,
+			MaxDistance = 70 }, hr.p.Head)
+		local tagLbl = label(tag, { Size = UDim2.new(1, 0, 0.55, 0), TextScaled = true, Text = "" })
+		local carryLbl = label(tag, { Position = UDim2.fromScale(0, 0.55), Size = UDim2.new(1, 0, 0.45, 0), TextScaled = true, Text = "",
+			TextColor3 = Color3.fromRGB(140, 255, 150) })
+		local p = f:GetAttribute("Pos") or Vector3.zero
+		helpers[f] = { rig = hr, pos = p, yaw = f:GetAttribute("Yaw") or 0, phase = 0, tagLbl = tagLbl, carryLbl = carryLbl, tier = -1 }
+		burst(p + Vector3.new(0, 3, 0), WHITE, 25, 10)
+	end
+	staffFolder.ChildAdded:Connect(addHelper)
+	staffFolder.ChildRemoved:Connect(function(f)
+		local h = helpers[f]
+		if h then
+			h.rig.model:Destroy()
+			helpers[f] = nil
+		end
+	end)
+	for _, f in staffFolder:GetChildren() do
+		addHelper(f)
+	end
+	function stepHelpers(dt: number)
+		local t = now()
+		for f, h in helpers do
+			local from = f:GetAttribute("From") or h.pos
+			local to = f:GetAttribute("To") or h.pos
+			local speed = f:GetAttribute("Speed") or 6
+			local goal, moving = f:GetAttribute("Pos") or h.pos, false
+			if f:GetAttribute("Moving") then
+				local dist = (to - from).Magnitude
+				if dist > 0.01 then
+					local k = math.clamp((t - (f:GetAttribute("MoveStart") or t)) * speed / dist, 0, 1)
+					goal, moving = from:Lerp(to, k), k < 1
+				else
+					goal = to
+				end
+			end
+			if (goal - h.pos).Magnitude > 12 then
+				h.pos = goal
+			else
+				h.pos = h.pos:Lerp(goal, math.min(1, dt * 12))
+			end
+			h.yaw += angleDiff(h.yaw, f:GetAttribute("Yaw") or h.yaw) * math.min(1, dt * 8)
+			if moving then
+				h.phase += dt * speed * 1.5
+			end
+			local action = if moving then "walk" else (f:GetAttribute("Action") or "idle")
+			local root = CFrame.new(h.pos) * CFrame.Angles(0, h.yaw, 0)
+			Rig.apply(h.rig, Props.poseStaff(h.rig, root, { walk = if moving then 1 else 0, phase = h.phase, action = action, t = t }))
+			local tier = f:GetAttribute("Tier") or 1
+			if tier ~= h.tier then
+				h.tier = tier
+				local st = Data.STAFF[f.Name]
+				h.tagLbl.Text = ("%s %s %s"):format(st.icon, st.name, string.rep("★", tier))
+			end
+			h.carryLbl.Text = f:GetAttribute("Carry") or ""
+		end
 	end
 end
-CollectionService:GetInstanceAddedSignal("Note"):Connect(setupNote)
-for _, n in CollectionService:GetTagged("Note") do
-	setupNote(n)
+
+---------------------------------------------------------------- guidance: the quest, a glowing trail to where it happens, labels on things
+local inBasement, showSaved, stepGuide, calBoard
+do
+	inBasement = false
+	local saveFrame = new("Frame", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 10), Size = UDim2.fromOffset(132, 40),
+		BackgroundColor3 = Color3.fromRGB(40, 35, 60), BackgroundTransparency = 0.15, Visible = false }, gui)
+	corner(saveFrame, 12)
+	local saveIconLbl = label(saveFrame, { Position = UDim2.fromOffset(4, 2), Size = UDim2.fromOffset(36, 36), Text = "💾", TextScaled = true,
+		TextStrokeTransparency = 1 })
+	local saveTextLbl = label(saveFrame, { Position = UDim2.fromOffset(42, 0), Size = UDim2.new(1, -46, 1, 0), Text = "Saving...", TextSize = 18,
+		TextXAlignment = Enum.TextXAlignment.Left })
+	local saveN = 0
+	function showSaved()
+		saveN += 1
+		local my = saveN
+		saveFrame.Visible = true
+		saveFrame.BackgroundTransparency = 0.15
+		saveIconLbl.TextTransparency = 0
+		saveTextLbl.TextTransparency = 0
+		saveTextLbl.TextStrokeTransparency = 0.5
+		saveIconLbl.Text = "💾"
+		saveTextLbl.Text = "Saving..."
+		saveIconLbl.Rotation = 0
+		TweenService:Create(saveIconLbl, TweenInfo.new(0.9, Enum.EasingStyle.Quad), { Rotation = 360 }):Play()
+		task.delay(0.9, function()
+			if my ~= saveN then
+				return
+			end
+			saveIconLbl.Text = "✅"
+			saveTextLbl.Text = "Saved!"
+			pop(saveFrame, 1.1)
+			task.delay(1.6, function()
+				if my ~= saveN then
+					return
+				end
+				local ti = TweenInfo.new(0.5)
+				TweenService:Create(saveFrame, ti, { BackgroundTransparency = 1 }):Play()
+				TweenService:Create(saveIconLbl, ti, { TextTransparency = 1 }):Play()
+				TweenService:Create(saveTextLbl, ti, { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
+				task.delay(0.55, function()
+					if my == saveN then
+						saveFrame.Visible = false
+					end
+				end)
+			end)
+		end)
+	end
+
+	local questFrame = new("Frame", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 56), Size = UDim2.fromOffset(300, 58),
+		BackgroundColor3 = Color3.fromRGB(255, 250, 225) }, gui)
+	corner(questFrame, 14)
+	local questStroke = new("UIStroke", { Color = GOLD, Thickness = 3, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, questFrame)
+	local questLbl = label(questFrame, { Position = UDim2.fromOffset(10, 4), Size = UDim2.new(1, -20, 0, 34), TextScaled = true, TextWrapped = true,
+		TextColor3 = INK, TextStrokeTransparency = 1, Text = "", TextXAlignment = Enum.TextXAlignment.Left })
+	local questBack = new("Frame", { Position = UDim2.new(0, 10, 1, -14), Size = UDim2.new(1, -20, 0, 8),
+		BackgroundColor3 = Color3.fromRGB(225, 215, 190) }, questFrame)
+	corner(questBack, 4)
+	local questFill = new("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = GOLD }, questBack)
+	corner(questFill, 4)
+
+	local trailFolder = new("Folder", { Name = "GuideTrail" }, workspace)
+	local DOTS = 9
+	local dots: { BasePart } = {}
+	for i = 1, DOTS do
+		dots[i] = new("Part", { Name = "Dot", Shape = Enum.PartType.Ball, Size = Vector3.one * 0.55, Anchored = true, CanCollide = false,
+			CanQuery = false, CanTouch = false, CastShadow = false, Material = Enum.Material.Neon, Color = GOLD, Transparency = 1 }, trailFolder)
+	end
+	local marker = new("Part", { Name = "Marker", Size = Vector3.one * 1.1, Anchored = true, CanCollide = false, CanQuery = false,
+		CanTouch = false, CastShadow = false, Material = Enum.Material.Neon, Color = GOLD, Transparency = 1 }, trailFolder)
+	local markerGui = new("BillboardGui", { Size = UDim2.fromOffset(140, 30), StudsOffset = Vector3.new(0, 1.6, 0), AlwaysOnTop = true,
+		MaxDistance = 300, Enabled = false }, marker)
+	local markerLbl = label(markerGui, { Size = UDim2.fromScale(1, 1), Text = "", TextScaled = true, TextColor3 = GOLD, TextStrokeTransparency = 0 })
+
+	local calModel = furniture:WaitForChild("Calendar")
+	calBoard = calModel:WaitForChild("CalendarBoard") :: BasePart
+	local function partTop(p: Instance?, extra: number?): Vector3?
+		if p and p:IsA("BasePart") then
+			return p.Position + Vector3.new(0, p.Size.Y / 2 + (extra or 1.4), 0)
+		end
+		return nil
+	end
+	local function nearestBill(): Vector3?
+		local hrp = myHrp()
+		local best, bd = nil, math.huge
+		for part in billFx do
+			if part.Parent then
+				local d = if hrp then (part.Position - hrp.Position).Magnitude else 0
+				if d < bd then
+					best, bd = part.Position, d
+				end
+			end
+		end
+		return if best then best + Vector3.new(0, 1.8, 0) else nil
+	end
+	local function larryTop(): Vector3
+		return rig.p.Head.Position + Vector3.new(0, 2.4, 0)
+	end
+	local function targetPos(key: string): (Vector3?, string)
+		if key == "Larry" then
+			return larryTop(), "LARRY"
+		elseif key == "Bills" then
+			local b = nearestBill()
+			if b then
+				return b, "GRAB IT!"
+			end
+			return larryTop(), "TAP LARRY"
+		elseif key == "Computer" then
+			return partTop(desk:FindFirstChild("Computer")), "COMPUTER"
+		elseif key == "Pantry" then
+			return partTop(pantry:FindFirstChild("PantryUse"), 2.6), "PANTRY"
+		elseif key == "Bowl" then
+			return partTop(bowls:FindFirstChild("FoodBowl"), 1.8), "BOWL"
+		elseif key == "Litter" then
+			return partTop(litterBox:FindFirstChild("Box"), 1.8), "LITTER BOX"
+		elseif key == "Stove" then
+			return partTop(stove:FindFirstChild("Cooktop"), 2.4), "STOVE"
+		elseif key == "Calendar" then
+			return calBoard.Position + Vector3.new(1.2, 3.8, 0), "CALENDAR"
+		elseif key == "Basement" then
+			return partTop(door:FindFirstChild("Door"), 1), "BASEMENT"
+		elseif key == "Plant" then
+			return partTop(plantPot, 3), "MONEY PLANT"
+		end
+		return nil, ""
+	end
+	local function hasFood(): boolean
+		local inv = decode("Inv")
+		for _, n in Data.FEEDABLE do
+			local it = Data.ITEMS[n]
+			if (inv[n] or 0) > 0 and not it.refuse then
+				return true
+			end
+		end
+		return false
+	end
+	-- where should the player go right now? (target, marker text, panel text, urgent?)
+	local function guide(): (Vector3?, string, string, boolean)
+		if state:GetAttribute("Dead") then
+			return nil, "", "💀 Larry is gone...", true
+		end
+		local n, item = holdingItem()
+		local starveEnd = state:GetAttribute("StarveEnd") or 0
+		if starveEnd > 0 then
+			local left = math.max(0, math.ceil(starveEnd - now()))
+			local txt = ("⚠️ LARRY IS STARVING! %d:%02d"):format(left // 60, left % 60)
+			if item and item.kind == "food" then
+				local p = targetPos("Bowl")
+				return p, "POUR IT!", txt .. "  Pour it in the BOWL!", true
+			elseif item and (item.kind == "dish" or item.kind == "treat") then
+				return larryTop(), "FEED HIM!", txt .. "  Feed him!", true
+			elseif hasFood() then
+				local p = targetPos("Pantry")
+				return p, "FOOD!", txt .. "  Get food from the PANTRY!", true
+			end
+			local p = targetPos("Computer")
+			return p, "BUY FOOD!", txt .. "  Buy food on the COMPUTER!", true
+		end
+		if item then
+			if item.kind == "food" then
+				local p = targetPos("Bowl")
+				return p, "BOWL", ("Pour the %s in Larry's BOWL"):format(item.name), false
+			elseif goesInPot(n, item) and (player:GetAttribute("QuestTarget") == "Stove" or item.kind == "ingredient") then
+				local p = targetPos("Stove")
+				return p, "POT", ("Put the %s in the POT on the stove"):format(item.name), false
+			elseif n == "Fertilizer" then
+				local p = targetPos("Plant")
+				return p, "PLANT", "Give the fertilizer to the MONEY PLANT", false
+			end
+			return larryTop(), "LARRY", ("Feed the %s to Larry"):format(item.name), false
+		end
+		if (state:GetAttribute("Litter") or 0) >= 70 then
+			local p = targetPos("Litter")
+			return p, "SCOOP!", "🧻 The litter box is full! Scoop it.", true
+		end
+		if (state:GetAttribute("Hunger") or 100) < 25 and (state:GetAttribute("Bowl") or 0) < 5 then
+			if hasFood() then
+				local p = targetPos("Pantry")
+				return p, "FOOD", "🍗 Larry is hungry! Take food from the PANTRY.", true
+			end
+			local p = targetPos("Computer")
+			return p, "BUY FOOD", "🍗 Larry is hungry! Buy food on the COMPUTER.", true
+		end
+		local key = player:GetAttribute("QuestTarget") or ""
+		local q = player:GetAttribute("Quest") or ""
+		local goal = player:GetAttribute("QuestGoal") or 0
+		local txt = "📋 " .. q .. (if goal > 1 then ("  (%d/%d)"):format(player:GetAttribute("QuestProg") or 0, goal) else "")
+		if key == "" then
+			return nil, "", txt, false
+		end
+		local p, mk = targetPos(key)
+		return p, mk, txt, false
+	end
+	function stepGuide(dt: number)
+		local target, mk, txt, urgent = guide()
+		questLbl.Text = txt
+		questLbl.TextColor3 = if urgent then Color3.fromRGB(200, 30, 40) else INK
+		questStroke.Color = if urgent then (if os.clock() % 0.6 < 0.3 then Color3.fromRGB(230, 40, 50) else GOLD) else GOLD
+		local goal = player:GetAttribute("QuestGoal") or 0
+		local prog = if goal > 0 and not urgent then (player:GetAttribute("QuestProg") or 0) / goal else 0
+		questFill.Size = questFill.Size:Lerp(UDim2.fromScale(math.clamp(prog, 0, 1), 1), math.min(1, dt * 6))
+		questBack.Visible = goal > 1 and not urgent
+		local hrp = myHrp()
+		local col = if urgent then Color3.fromRGB(255, 70, 70) else GOLD
+		if not target or not hrp or inBasement or pc.Visible then
+			marker.Transparency = 1
+			markerGui.Enabled = false
+			for _, d in dots do
+				d.Transparency = 1
+			end
+			return
+		end
+		local t = os.clock()
+		marker.Transparency = 0.1
+		marker.Color = col
+		marker.CFrame = CFrame.new(target + Vector3.new(0, math.sin(t * 4) * 0.35, 0)) * CFrame.Angles(0, t * 2.5, 0)
+			* CFrame.Angles(math.rad(45), 0, math.rad(35))
+		markerGui.Enabled = true
+		markerLbl.Text = mk
+		markerLbl.TextColor3 = col
+		local a = Vector3.new(hrp.Position.X, 0.45, hrp.Position.Z)
+		local b = Vector3.new(target.X, 0.45, target.Z)
+		local dist = (b - a).Magnitude
+		local show = dist > 6
+		local scroll = (t * 1.4) % 1
+		for i, d in dots do
+			local f = ((i - 1) + scroll) / DOTS
+			local p = a:Lerp(b, f)
+			d.Position = p + Vector3.new(0, math.abs(math.sin((f * dist) * 0.5 - t * 4)) * 0.25, 0)
+			d.Color = col
+			local fade = math.min(f * 6, (1 - f) * 4, 1)
+			d.Transparency = if show then 1 - 0.85 * math.clamp(fade, 0, 1) else 1
+		end
+	end
+
+	-- labels on the important things
+	local function objLabel(p: Instance?, text: string, up: number)
+		if not p or not p:IsA("BasePart") then
+			return
+		end
+		local g = new("BillboardGui", { Size = UDim2.fromOffset(150, 28), StudsOffset = Vector3.new(0, up, 0), MaxDistance = 55,
+			LightInfluence = 0 }, p)
+		local l = label(g, { Size = UDim2.fromScale(1, 1), Text = text, TextScaled = true, BackgroundTransparency = 0.3,
+			BackgroundColor3 = Color3.fromRGB(40, 35, 60) })
+		corner(l, 8)
+		new("UIPadding", { PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 6), PaddingTop = UDim.new(0, 3),
+			PaddingBottom = UDim.new(0, 3) }, l)
+	end
+	objLabel(desk:FindFirstChild("Computer"), "💻 COMPUTER: shop", 2.4)
+	objLabel(pantry:FindFirstChild("PantryUse"), "🥫 PANTRY: tap food", 5)
+	objLabel(stove:FindFirstChild("Cooktop"), "🍳 STOVE", 3.4)
+	objLabel(bowls:FindFirstChild("FoodBowl"), "🥣 BOWL", 2.2)
+	objLabel(litterBox:FindFirstChild("Box"), "🚽 LITTER BOX", 2.6)
+	objLabel(calBoard, "📅 CALENDAR", 3.8)
+end
+
+---------------------------------------------------------------- the calendar (on the wall and on the HUD)
+local refreshCalendar
+do
+	local CAL = Data.CALENDAR
+	local calGui = new("SurfaceGui", { Face = Enum.NormalId.Front, SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud, PixelsPerStud = 50,
+		LightInfluence = 0.4, ClipsDescendants = true }, calBoard)
+	local calTop = new("Frame", { Size = UDim2.new(1, 0, 0, 62), BackgroundColor3 = Color3.fromRGB(200, 60, 70), BorderSizePixel = 0 }, calGui)
+	local calMonth = label(calTop, { Size = UDim2.new(1, 0, 0.66, 0), Text = "", TextScaled = true })
+	local calYear = label(calTop, { Position = UDim2.fromScale(0, 0.62), Size = UDim2.new(1, 0, 0.36, 0), Text = "", TextScaled = true,
+		TextColor3 = Color3.fromRGB(255, 220, 220) })
+	local calTheme = label(calGui, { Position = UDim2.fromOffset(8, 64), Size = UDim2.new(1, -16, 0, 50), Text = "", TextScaled = true,
+		TextWrapped = true, TextColor3 = INK, TextStrokeTransparency = 1 })
+	local calDays: { TextLabel } = {}
+	for i = 1, CAL.daysPerMonth do
+		local col, row = (i - 1) % 2, (i - 1) // 2
+		local d = label(calGui, { Position = UDim2.fromOffset(12 + col * 116, 118 + row * 66), Size = UDim2.fromOffset(110, 60), Text = "",
+			TextScaled = true, TextColor3 = INK, TextStrokeTransparency = 1, BackgroundTransparency = 0, BackgroundColor3 = WHITE })
+		corner(d, 8)
+		stroke(d, Color3.fromRGB(200, 195, 185), 2)
+		calDays[i] = d
+	end
+	local calFoot = label(calGui, { Position = UDim2.fromOffset(6, 252), Size = UDim2.new(1, -12, 0, 44), Text = "", TextScaled = true,
+		TextWrapped = true, TextColor3 = Color3.fromRGB(90, 90, 100), TextStrokeTransparency = 1 })
+
+	local dateChip = new("Frame", { Position = UDim2.fromOffset(10, 178), Size = UDim2.fromOffset(210, 32), BackgroundColor3 = CREAM }, gui)
+	corner(dateChip, 12)
+	stroke(dateChip, INK, 3)
+	local dateLbl = label(dateChip, { Position = UDim2.fromOffset(8, 0), Size = UDim2.new(1, -16, 1, 0), Text = "", TextScaled = true,
+		TextColor3 = INK, TextStrokeTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left })
+	new("UIPadding", { PaddingTop = UDim.new(0, 5), PaddingBottom = UDim.new(0, 5) }, dateChip)
+
+	local function secondsToNewDay(): number
+		return ((6 - Lighting.ClockTime) % 24) * (CAL.dayMinutes * 60 / 24)
+	end
+	function refreshCalendar()
+		local m = state:GetAttribute("Month") or 1
+		local dom = state:GetAttribute("DayOfMonth") or 1
+		local year = state:GetAttribute("Year") or 1
+		local theme = Data.MONTHS[m]
+		local left = math.floor(secondsToNewDay())
+		calMonth.Text = string.upper(CAL.months[m])
+		calYear.Text = ("Year %d"):format(year)
+		calTheme.Text = ("%s %s: %s"):format(theme.icon, theme.name, theme.desc)
+		for i, d in calDays do
+			local bday = m == CAL.birthday.month and i == CAL.birthday.day
+			local today = i == dom
+			d.Text = ("%d%s"):format(i, if bday then " 🎂" else "")
+			d.BackgroundColor3 = if today then Color3.fromRGB(255, 225, 120) elseif i < dom then Color3.fromRGB(225, 222, 215) else WHITE
+			d.TextColor3 = if bday then Color3.fromRGB(220, 60, 120) else INK
+		end
+		local bdayIn = ""
+		local bm, bd = CAL.birthday.month, CAL.birthday.day
+		local day = state:GetAttribute("Day") or 0
+		local target = (day // (CAL.daysPerMonth * 12)) * CAL.daysPerMonth * 12 + (bm - 1) * CAL.daysPerMonth + (bd - 1)
+		if target < day then
+			target += CAL.daysPerMonth * 12
+		end
+		if target == day then
+			bdayIn = "🎂 TODAY is Larry's birthday!"
+		else
+			bdayIn = ("🎂 Larry's birthday in %d day%s"):format(target - day, if target - day == 1 then "" else "s")
+		end
+		calFoot.Text = ("1 day = %d minutes. Next day in %d:%02d\n%s"):format(CAL.dayMinutes, left // 60, left % 60, bdayIn)
+		dateLbl.Text = ("📅 %s %d  ·  ☀️ %d:%02d"):format(string.sub(CAL.months[m], 1, 3), dom, left // 60, left % 60)
+		if state:GetAttribute("Birthday") then
+			dateLbl.Text = ("🎂 BIRTHDAY!  ·  %d:%02d"):format(left // 60, left % 60)
+		end
+	end
+end
+
+---------------------------------------------------------------- birthday party, month decorations, the memorial shelf
+local confetti, stepParty, buildMonthDecor
+do
+	local spotsFolder = world:FindFirstChild("Spots")
+	local function spotPos(name: string, fallback: Vector3): Vector3
+		local s = spotsFolder and spotsFolder:FindFirstChild(name)
+		if s and s:IsA("BasePart") then
+			return Vector3.new(s.Position.X, 0, s.Position.Z)
+		end
+		return fallback
+	end
+	local rugPos = spotPos("Rug", Vector3.new(-2, 0, 2))
+	local partyFolder = new("Folder", { Name = "PartyDecor" }, workspace)
+	local hatFolder = new("Folder", { Name = "PartyHat" }, nil)
+	local hatParts = Props.partyHat()
+	for _, p in hatParts do
+		p.Parent = hatFolder
+	end
+	local partyOn = false
+	local balloons: { { m: Model, base: Vector3, ph: number } } = {}
+	local partyBanner: TextLabel? = nil
+	local nextConfetti = 0
+	function confetti(at: Vector3, n: number?)
+		for _ = 1, 3 do
+			burst(at, Color3.fromHSV(math.random(), 0.75, 1), (n or 30) // 3, 14)
+		end
+	end
+	local function setParty(on: boolean)
+		if on == partyOn then
+			return
+		end
+		partyOn = on
+		partyFolder:ClearAllChildren()
+		table.clear(balloons)
+		partyBanner = nil
+		hatFolder.Parent = if on then workspace else nil
+		if not on then
+			return
+		end
+		for i = 1, 9 do
+			local b = Props.balloon(Color3.fromHSV((i * 0.13) % 1, 0.7, 1))
+			b.Parent = partyFolder
+			local a = i / 9 * math.pi * 2
+			table.insert(balloons, { m = b, base = rugPos + Vector3.new(math.cos(a) * 10, 0, math.sin(a) * 8), ph = i * 1.3 })
+		end
+		local holder = new("Part", { Name = "BannerHolder", Size = Vector3.one * 0.2, Transparency = 1, Anchored = true, CanCollide = false,
+			CanQuery = false, CanTouch = false, CFrame = CFrame.new(rugPos + Vector3.new(0, 11.5, 0)) }, partyFolder)
+		local g = new("BillboardGui", { Size = UDim2.new(16, 0, 2.6, 0), MaxDistance = 150, LightInfluence = 0 }, holder)
+		partyBanner = label(g, { Size = UDim2.fromScale(1, 1), Text = "🎉 HAPPY BIRTHDAY LARRY! 🎉", TextScaled = true, TextStrokeTransparency = 0 })
+	end
+	function stepParty(dt: number)
+		setParty(workspace:GetAttribute("Party") == true)
+		if not partyOn then
+			return
+		end
+		local t = os.clock()
+		for _, b in balloons do
+			Props.place(b.m, CFrame.new(b.base + Vector3.new(math.sin(t * 0.7 + b.ph) * 0.4, math.sin(t * 1.3 + b.ph) * 0.5, 0))
+				* CFrame.Angles(0, 0, math.sin(t + b.ph) * 0.08))
+		end
+		if partyBanner then
+			partyBanner.TextColor3 = Color3.fromHSV((t * 0.25) % 1, 0.6, 1)
+		end
+		if t > nextConfetti then
+			nextConfetti = t + 0.7
+			confetti(rugPos + Vector3.new(math.random(-9, 9), 10, math.random(-7, 7)), 18)
+		end
+		-- a party hat on Larry
+		local head = rig.p.Head
+		local hide = state:GetAttribute("Dead") == true
+		local base = head.CFrame * CFrame.new(0.15, head.Size.Y * 0.42, 0.1) * CFrame.Angles(0, 0, 0.25)
+		for i, p in hatParts do
+			p.Transparency = if hide then 1 else 0
+			p.CFrame = base * CFrame.new(0, 0.12 + (i - 1) * 0.26, 0) * CFrame.Angles(0, 0, math.pi / 2)
+		end
+		local _ = dt
+	end
+
+	local monthFolder = new("Folder", { Name = "MonthDecor" }, workspace)
+	local decorMonth = 0
+	local function deco(props: { [string]: any }): BasePart
+		props.Anchored = true
+		props.CanCollide = false
+		props.CanQuery = false
+		props.CanTouch = false
+		return new("Part", props, monthFolder)
+	end
+	function buildMonthDecor(m: number)
+		if m == decorMonth then
+			return
+		end
+		decorMonth = m
+		monthFolder:ClearAllChildren()
+		if m == 12 then
+			-- a holiday tree with lights, and snow outside
+			local base = Vector3.new(28, 0, 8)
+			deco({ Name = "Trunk", Shape = Enum.PartType.Cylinder, Size = Vector3.new(1.4, 0.8, 0.8), Color = Color3.fromRGB(110, 70, 40),
+				CFrame = CFrame.new(base + Vector3.new(0, 0.7, 0)) * CFrame.Angles(0, 0, math.pi / 2) })
+			for i = 1, 5 do
+				local r = 5.2 - i * 0.85
+				deco({ Name = "Leaves", Shape = Enum.PartType.Cylinder, Size = Vector3.new(1.3, r, r), Color = Color3.fromRGB(40, 130, 70),
+					CFrame = CFrame.new(base + Vector3.new(0, 1.2 + i * 1.15, 0)) * CFrame.Angles(0, 0, math.pi / 2) })
+				for k = 1, 4 do
+					local a = k / 4 * math.pi * 2 + i
+					deco({ Name = "Light", Shape = Enum.PartType.Ball, Size = Vector3.one * 0.35, Material = Enum.Material.Neon,
+						Color = Color3.fromHSV((k * 0.25 + i * 0.1) % 1, 0.7, 1),
+						CFrame = CFrame.new(base + Vector3.new(math.cos(a) * r / 2, 1.0 + i * 1.15, math.sin(a) * r / 2)) })
+				end
+			end
+			local star = deco({ Name = "Star", Size = Vector3.new(0.8, 0.8, 0.3), Material = Enum.Material.Neon,
+				Color = Color3.fromRGB(255, 220, 80), CFrame = CFrame.new(base + Vector3.new(0, 7.8, 0)) * CFrame.Angles(0, 0, math.pi / 4) })
+			new("PointLight", { Color = Color3.fromRGB(255, 220, 140), Range = 12, Brightness = 1.2 }, star)
+			local sky = deco({ Name = "SnowCloud", Size = Vector3.new(110, 1, 40), Transparency = 1, CFrame = CFrame.new(0, 34, -52) })
+			new("ParticleEmitter", { Color = ColorSequence.new(WHITE), Size = NumberSequence.new(0.25), Rate = 260, Lifetime = NumberRange.new(7, 9),
+				Speed = NumberRange.new(4, 6), EmissionDirection = Enum.NormalId.Bottom, SpreadAngle = Vector2.new(12, 12), LightEmission = 0.4,
+				Acceleration = Vector3.new(0.6, 0, 0) }, sky)
+		elseif m == 10 then
+			-- pumpkins
+			for i, at in { Vector3.new(-15, 0, 22), Vector3.new(-6, 0, -22), Vector3.new(29, 0, -4), Vector3.new(-29, 0, -14) } do
+				local s = 1.6 + (i % 2) * 0.5
+				local pk = deco({ Name = "Pumpkin", Size = Vector3.new(s * 1.2, s, s * 1.2), Color = Color3.fromRGB(240, 130, 30),
+					CFrame = CFrame.new(at + Vector3.new(0, s / 2, 0)) })
+				new("SpecialMesh", { MeshType = Enum.MeshType.Sphere }, pk)
+				deco({ Name = "Stem", Size = Vector3.new(0.25, 0.5, 0.25), Color = Color3.fromRGB(80, 120, 40),
+					CFrame = CFrame.new(at + Vector3.new(0, s + 0.15, 0)) })
+				new("PointLight", { Color = Color3.fromRGB(255, 150, 50), Range = 7, Brightness = 0.8 }, pk)
+			end
+		elseif m == 2 then
+			-- hearts on the walls
+			for i = 1, 6 do
+				local part = deco({ Name = "Heart", Size = Vector3.one * 0.2, Transparency = 1,
+					CFrame = CFrame.new(-20 + i * 7, 13 + (i % 2), (if i % 2 == 0 then -23.5 else 23.5)) })
+				local g = new("BillboardGui", { Size = UDim2.new(2.5, 0, 2.5, 0), MaxDistance = 90, LightInfluence = 0 }, part)
+				label(g, { Size = UDim2.fromScale(1, 1), Text = "💘", TextScaled = true, TextStrokeTransparency = 1 })
+			end
+		end
+	end
+
+	local urnFolder = new("Folder", { Name = "Urns" }, workspace)
+	local urnShown = ""
+	local function refreshUrns()
+		local s = state:GetAttribute("Urns") or "[]"
+		if s == urnShown then
+			return
+		end
+		urnShown = s
+		urnFolder:ClearAllChildren()
+		local ok, list = pcall(function()
+			return HttpService:JSONDecode(s)
+		end)
+		if not ok or type(list) ~= "table" then
+			return
+		end
+		for k, u in list do
+			local spot = furniture:FindFirstChild("UrnSpot" .. k)
+			if spot and spot:IsA("BasePart") and type(u) == "table" then
+				local m = Props.urn()
+				m.Parent = urnFolder
+				Props.place(m, CFrame.new(spot.Position + Vector3.new(0, 0.05, 0)))
+				local g = new("BillboardGui", { Size = UDim2.fromOffset(90, 34), StudsOffset = Vector3.new(0, 1.3, 0), MaxDistance = 22 },
+					m.PrimaryPart)
+				label(g, { Size = UDim2.fromScale(1, 1), TextScaled = true, Text = ("Larry #%d\n%d days"):format(u.n or k, u.days or 0),
+					TextColor3 = Color3.fromRGB(220, 220, 230) })
+			end
+		end
+	end
+	state:GetAttributeChangedSignal("Urns"):Connect(refreshUrns)
+	refreshUrns()
+end
+
+---------------------------------------------------------------- starving, exploding, adopting
+local stepStarve, explodeFx, deathPanel, deathInfo, deathText, stepDeath
+do
+	local edges: { Frame } = {}
+	for i, spec in { { UDim2.new(1, 0, 0.22, 0), UDim2.new(), 90 }, { UDim2.new(1, 0, 0.22, 0), UDim2.fromScale(0, 0.78), -90 },
+		{ UDim2.new(0.18, 0, 1, 0), UDim2.new(), 0 }, { UDim2.new(0.18, 0, 1, 0), UDim2.fromScale(0.82, 0), 180 } } do
+		local f = new("Frame", { Size = spec[1], Position = spec[2], BackgroundColor3 = Color3.fromRGB(220, 0, 0), BorderSizePixel = 0,
+			BackgroundTransparency = 1, Visible = false }, gui)
+		new("UIGradient", { Rotation = spec[3], Transparency = NumberSequence.new(0, 1) }, f)
+		edges[i] = f
+	end
+	local starveLbl = label(gui, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.25), Size = UDim2.fromOffset(440, 54),
+		Text = "", TextScaled = true, TextColor3 = Color3.fromRGB(255, 80, 80), TextStrokeTransparency = 0, Visible = false, ZIndex = 30 })
+	local nextBeat = 0
+	function stepStarve()
+		local se = state:GetAttribute("StarveEnd") or 0
+		local on = se > 0 and not state:GetAttribute("Dead")
+		starveLbl.Visible = on
+		for _, e in edges do
+			e.Visible = on
+		end
+		if not on then
+			return
+		end
+		local left = math.max(0, se - now())
+		local k = 1 - math.clamp(left / Data.STARVE.seconds, 0, 1)
+		local rate = 0.9 - 0.6 * k
+		local pulse = (os.clock() % rate) / rate
+		for _, e in edges do
+			e.BackgroundTransparency = 0.35 + 0.5 * pulse * (1 - k * 0.5)
+		end
+		starveLbl.Text = ("⚠️ FEED LARRY! %d:%02d ⚠️"):format(math.ceil(left) // 60, math.ceil(left) % 60)
+		starveLbl.Rotation = math.sin(os.clock() * 20) * (1 + k * 3)
+		if os.clock() > nextBeat then
+			nextBeat = os.clock() + rate
+			playSound("Thud", 0.35 + 0.4 * k, 0.6 + 0.3 * k)
+		end
+	end
+
+	local shakeUntil, shakeAmt = 0, 0
+	RunService:BindToRenderStep("LarryShake", Enum.RenderPriority.Camera.Value + 1, function()
+		local t = os.clock()
+		if t < shakeUntil then
+			local k = (shakeUntil - t) * shakeAmt
+			camera.CFrame *= CFrame.new((math.random() - 0.5) * k, (math.random() - 0.5) * k, 0) * CFrame.Angles(0, 0, (math.random() - 0.5) * k * 0.06)
+		end
+	end)
+	local flash = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = WHITE, BackgroundTransparency = 1, ZIndex = 50 }, gui)
+	local fluffFolder = new("Folder", { Name = "Fluff" }, workspace)
+	function explodeFx(at: Vector3)
+		local c = at + Vector3.new(0, 2, 0)
+		burst(c, Color3.fromRGB(20, 20, 24), 80, 40)
+		burst(c, Color3.fromRGB(70, 70, 78), 50, 26)
+		burst(c, Color3.fromRGB(255, 200, 80), 30, 34)
+		floatText(c + Vector3.new(0, 3, 0), "💥 POP!", Color3.fromRGB(255, 220, 80), 3)
+		playSound("Thud", 1, 0.45, at)
+		playSound("Splat", 1, 0.6, at)
+		playSound("Hiss", 0.5, 0.5, at)
+		playSound("Sting", 0.6, 0.7)
+		flash.BackgroundTransparency = 0.1
+		TweenService:Create(flash, TweenInfo.new(0.8), { BackgroundTransparency = 1 }):Play()
+		shakeUntil, shakeAmt = os.clock() + 1.1, 1.6
+		-- chunks of black fluff fly everywhere (client-only physics)
+		for _ = 1, 18 do
+			local p = new("Part", { Name = "Fluff", Shape = Enum.PartType.Ball, Size = Vector3.one * (0.4 + math.random() * 0.5),
+				Color = Color3.fromRGB(18 + math.random(0, 20), 18, 22), Material = Enum.Material.Fabric, CanCollide = true, CanQuery = false,
+				CanTouch = false, CFrame = CFrame.new(c + Vector3.new(math.random() - 0.5, math.random(), math.random() - 0.5)) }, fluffFolder)
+			p.AssemblyLinearVelocity = Vector3.new(math.random(-30, 30), math.random(20, 45), math.random(-30, 30))
+			Debris:AddItem(p, 10)
+		end
+	end
+
+	deathPanel = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.52), Size = UDim2.new(0.86, 0, 0.8, 0),
+		BackgroundColor3 = Color3.fromRGB(32, 24, 34), Visible = false, ZIndex = 45 }, gui)
+	new("UISizeConstraint", { MaxSize = Vector2.new(440, 320) }, deathPanel)
+	corner(deathPanel, 18)
+	stroke(deathPanel, Color3.fromRGB(220, 60, 60), 4)
+	label(deathPanel, { Position = UDim2.fromOffset(12, 10), Size = UDim2.new(1, -24, 0.2, 0), Text = "💥 LARRY EXPLODED 💥", TextScaled = true,
+		TextColor3 = Color3.fromRGB(255, 90, 90), ZIndex = 46 })
+	deathInfo = label(deathPanel, { Position = UDim2.new(0, 16, 0.24, 0), Size = UDim2.new(1, -32, 0.46, 0), Text = "", TextScaled = true,
+		TextWrapped = true, TextColor3 = Color3.fromRGB(230, 220, 230), Font = Enum.Font.GothamMedium, ZIndex = 46 })
+	local adoptBtn = button(deathPanel, "🐈‍⬛ Adopt Larry again", Color3.fromRGB(90, 70, 130), UDim2.new(0.8, 0, 0.2, 0))
+	adoptBtn.AnchorPoint = Vector2.new(0.5, 1)
+	adoptBtn.Position = UDim2.new(0.5, 0, 1, -14)
+	adoptBtn.ZIndex = 47
+	adoptBtn.Activated:Connect(function()
+		R.Act:FireServer("adopt")
+		pop(adoptBtn)
+	end)
+	deathText = "You forgot to feed him. He swelled up... and popped.\n\nHis urn is on the memorial shelf."
+	function stepDeath()
+		local dead = state:GetAttribute("Dead") == true
+		if dead and not deathPanel.Visible then
+			deathInfo.Text = deathText
+			deathPanel.Visible = true
+			pop(deathPanel, 1.3)
+		elseif not dead and deathPanel.Visible then
+			deathPanel.Visible = false
+		end
+	end
 end
 
 ---------------------------------------------------------------- effects from the server
@@ -1057,8 +2032,6 @@ local cc = Lighting:FindFirstChild("Mood") :: ColorCorrectionEffect?
 local creepy = false
 local flickerUntil = 0
 local outageUntil = 0
-local cookingUntil = 0
-local inBasement = false
 local outside = world:FindFirstChild("Outside")
 local watcher = outside and outside:FindFirstChild("Watcher") :: BasePart?
 local underGlow = door:FindFirstChild("UnderGlow") :: BasePart?
@@ -1176,6 +2149,47 @@ R.Fx.OnClientEvent:Connect(function(kind, a, b, c)
 		end)
 	elseif kind == "kid" or kind == "door" or kind == "package" then
 		playSound("Thud", 0.5, 1.3, a)
+	elseif kind == "take" then
+		playSound("Tap", 0.6, 1.2, a)
+	elseif kind == "grab" then
+		playSound("Boop", 0.4, 1.3, a)
+	elseif kind == "handover" then
+		if c == player.UserId then
+			floatText(a + Vector3.new(0, 5, 0), "🎩 +" .. Data.money(b), Color3.fromRGB(120, 255, 140), 1.1)
+			playSound("Cash", 0.5)
+		end
+	elseif kind == "explode" then
+		explodeFx(a)
+	elseif kind == "adopt" then
+		burst(a + Vector3.new(0, 2, 0), Color3.fromRGB(190, 130, 255), 40, 12)
+		playSound("Mrrp", 0.8, 1.3, a)
+		banner("🐈‍⬛ LARRY IS BACK", Color3.fromRGB(190, 130, 255))
+		deathPanel.Visible = false
+	elseif kind == "birthday" then
+		banner("🎂 HAPPY BIRTHDAY LARRY! 🎂", PINK)
+		confetti(a + Vector3.new(0, 5, 0), 90)
+		playSound("Combo", 0.9, 0.8)
+		task.delay(0.4, function()
+			playSound("Combo", 0.9, 1.0)
+		end)
+	elseif kind == "cake" then
+		confetti(a + Vector3.new(0, 4, 0), 80)
+		floatText(a + Vector3.new(0, 6, 0), "🎂 NOM NOM", PINK, 1.6)
+		playSound("Crunch", 0.8, nil, a)
+		playSound("Combo", 0.8)
+	elseif kind == "gift" then
+		confetti(a + Vector3.new(0, 2, 0), 45)
+		playSound("Cash", 0.7, 1.1, a)
+	elseif kind == "newmonth" then
+		local theme = Data.MONTHS[a]
+		if theme then
+			banner(("%s %s!"):format(theme.icon, string.upper(Data.CALENDAR.months[a])), GOLD)
+		end
+		playSound("Combo", 0.7, 0.9)
+	elseif kind == "newday" then
+		local m, dom = Data.dateOf(a)
+		toast(("☀️ Good morning! It's %s %d."):format(Data.CALENDAR.months[m], dom), Color3.fromRGB(230, 150, 60))
+		playSound("Mrrp", 0.6, 1.1)
 	end
 end)
 
@@ -1191,6 +2205,20 @@ R.Tell.OnClientEvent:Connect(function(kind, a)
 		end
 	elseif kind == "note" then
 		showNote(a)
+	elseif kind == "saved" then
+		showSaved()
+	elseif kind == "dead" and type(a) == "table" then
+		deathText = ("You forgot to feed him. He swelled up... and popped.\n\nHe lived %d day%s and reached level %d.\nThis was Larry #%d. His urn is on the memorial shelf.")
+			:format(a.days or 0, if a.days == 1 then "" else "s", a.level or 1, a.n or 1)
+		deathInfo.Text = deathText
+	elseif kind == "quest" then
+		banner("✅ QUEST DONE!", GREEN)
+		toast(("✅ %s  (+%s)"):format(tostring(a), Data.money(b or 0)), Color3.fromRGB(60, 160, 90))
+		playSound("Combo", 0.8, 1.1)
+		local hrp = myHrp()
+		if hrp then
+			confetti(hrp.Position + Vector3.new(0, 3, 0), 40)
+		end
 	end
 end)
 
@@ -1212,6 +2240,7 @@ local clockFace = clock and clock:FindFirstChild("Face") :: BasePart?
 local tvScreen = furniture:FindFirstChild("TVScreen") :: BasePart?
 local nextTv = 0
 local plantLbl: BillboardGui? = nil
+local nextCal = 0
 
 local function stepRoom(dt: number)
 	local t = os.clock()
@@ -1261,15 +2290,21 @@ local function stepRoom(dt: number)
 	doorPrompt.Enabled = bell ~= ""
 	doorPrompt.ActionText = if bell == "kid" then "Let them in" elseif bell == "package" then "Open package" else "Open door"
 	collarPrompt.Enabled = not decode("Secrets").collar
+	stepPrompts()
 	if waterPrompt then
 		local wet = (state:GetAttribute("PlantWater") or 0) > now()
-		waterPrompt.Enabled = not wet
 		if not plantLbl then
 			plantLbl = new("BillboardGui", { Size = UDim2.fromOffset(110, 30), StudsOffset = Vector3.new(0, 6.5, 0), AlwaysOnTop = true,
 				MaxDistance = 70 }, waterPrompt.Parent)
 			label(plantLbl :: any, { Size = UDim2.fromScale(1, 1), Text = "💧 thirsty", TextScaled = true })
 		end
 		(plantLbl :: BillboardGui).Enabled = not wet
+	end
+	stepDeath()
+	buildMonthDecor(state:GetAttribute("Month") or 1)
+	if t > nextCal then
+		nextCal = t + 0.5
+		refreshCalendar()
 	end
 	-- purring while he's content
 	local action = state:GetAttribute("Action")
@@ -1328,35 +2363,42 @@ local function stepHud(dt: number)
 	end
 end
 
-RunService.RenderStepped:Connect(function(dt)
-	local ok, err = pcall(stepCat, larry, dt)
+local warned: { [string]: boolean } = {}
+local function run(where: string, f: (number) -> (), dt: number)
+	local ok, err = pcall(f, dt)
 	if not ok then
-		warn("[Larry] " .. tostring(err))
-	end
-	if gerald.rig.model.Parent then
-		ok, err = pcall(stepCat, gerald, dt)
-		if not ok then
-			warn("[Larry] gerald " .. tostring(err))
+		local msg = where .. ": " .. tostring(err)
+		if not warned[msg] then
+			warned[msg] = true
+			warn("[Larry] " .. msg)
 		end
 	end
-	ok, err = pcall(stepBills, dt)
-	if not ok then
-		warn("[Larry] bills " .. tostring(err))
+end
+RunService.RenderStepped:Connect(function(dt)
+	run("larry", function(d)
+		stepCat(larry, d)
+	end, dt)
+	if gerald.rig.model.Parent then
+		run("gerald", function(d)
+			stepCat(gerald, d)
+		end, dt)
 	end
-	ok, err = pcall(stepHud, dt)
-	if not ok then
-		warn("[Larry] hud " .. tostring(err))
-	end
+	run("bills", stepBills, dt)
+	run("helpers", stepHelpers, dt)
+	run("held", stepHeld, dt)
+	run("party", stepParty, dt)
+	run("guide", stepGuide, dt)
+	run("starve", stepStarve, dt)
+	run("hud", stepHud, dt)
 end)
 RunService.Heartbeat:Connect(function(dt)
-	local ok, err = pcall(stepRoom, dt)
-	if not ok then
-		warn("[Larry] room " .. tostring(err))
-	end
+	run("room", stepRoom, dt)
 end)
 
 task.delay(2, function()
 	toast("This is Larry. Tap him and he drops cash! 💵 Walk over it to grab it.", Color3.fromRGB(60, 160, 90))
 	task.wait(4.5)
-	toast("Shop on the COMPUTER (by the TV). Cook on the STOVE. Keep him fed, clean and happy...", Color3.fromRGB(70, 60, 110))
+	toast("Not sure what to do? Check the QUEST (top right) and follow the glowing dots ✨", Color3.fromRGB(70, 60, 110))
+	task.wait(4.5)
+	toast("Keep Larry FED. If he starves for too long... he explodes. 💥", Color3.fromRGB(160, 50, 60))
 end)

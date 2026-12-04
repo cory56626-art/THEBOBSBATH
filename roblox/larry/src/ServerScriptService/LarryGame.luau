@@ -25,6 +25,7 @@ G.messes = {} :: { [BasePart]: string }
 G.rand = Random.new()
 G.notify = function(_player, _text: string, _sound: string?) end
 G.fx = function(_kind: string, ...) end
+G.tell = function(_player, _kind: string, ...) end
 G.night = function(): boolean
 	return false
 end
@@ -68,8 +69,20 @@ local L = {
 	zoomUntil = 0,
 	nextLitter = 0,
 	reactCooldown = 0,
-	owned = {},
+	owned = {}, -- furniture placed in the room
+	tiers = {} :: { [string]: number }, -- upgrade levels (Collar, Bowl, Bed, MoneyPlant, LarryCam, Magnet)
+	staff = {} :: { [string]: number }, -- helpers hired and their level
 }
+
+-- an upgrade's current level (0 = not bought) and that level's settings
+function G.tier(name: string): (number, any)
+	local n = L.tiers[name] or 0
+	local up = Data.UPGRADES[name]
+	return n, if up and n > 0 then up.tiers[n] else nil
+end
+function G.staffLevel(name: string): number
+	return L.staff[name] or 0
+end
 G.L = L
 
 local function isPlayer(p): boolean
@@ -156,6 +169,8 @@ function G.publishStats()
 	end
 	table.sort(owned)
 	state:SetAttribute("Owned", table.concat(owned, ","))
+	state:SetAttribute("Tiers", HttpService:JSONEncode(L.tiers))
+	state:SetAttribute("Staff", HttpService:JSONEncode(L.staff))
 end
 
 ---------------------------------------------------------------- moving and acting
@@ -324,6 +339,9 @@ function G.scoop(player): boolean
 		end
 	end
 	G.fx("scoop", G.spot("Litter"))
+	if G.quest then
+		G.quest(player, "scoop", 1)
+	end
 	G.drop(C.scoopPay, G.spot("Litter") + Vector3.new(-4, 0, -3), G.spot("Litter"))
 	G.addXp(Data.LEVEL.xp.scoop)
 	-- the litter makes fertilizer for the money plant
@@ -354,6 +372,18 @@ local function pick(weights: { { any } }): string
 end
 
 function G.choose()
+	if L.dead then
+		return
+	end
+	if L.starving then
+		-- starving: he'll run to any food; otherwise he just sits there, swelling up
+		if L.bowl > 3 then
+			G.goTo(G.spot("Bowl"), Data.SPEED.run, "eat", 8, G.spotYaw("Bowl"))
+		else
+			G.doAction("starving", 3)
+		end
+		return
+	end
 	local t = G.now()
 	local pos = G.larryPos(t)
 	L.pos = pos
@@ -462,7 +492,8 @@ local function finish(action: string)
 			G.spawnMess("Litter", G.spot("Litter") + Vector3.new(-4, 0, -2))
 		end
 	elseif action == "sleep" then
-		G.addHappy(if L.owned.Bed then 16 else 6)
+		local _, bed = G.tier("Bed")
+		G.addHappy(if bed then bed.nap else 6)
 	elseif action == "play" then
 		G.addHappy(12)
 	elseif action == "perch" then
@@ -472,6 +503,9 @@ local function finish(action: string)
 end
 
 function G.stepLarry(t: number, dt: number)
+	if L.dead then
+		return
+	end
 	if L.moving then
 		if t >= L.actionEnd then
 			L.pos = L.to
@@ -532,12 +566,11 @@ end
 function G.clickValue(player): number
 	local P = G.players[player]
 	local v = Data.CLICK.base
-	for name, item in Data.ITEMS do
-		if item.click and L.owned[name] then
-			v += item.click
-		end
+	local _, collar = G.tier("Collar")
+	if collar then
+		v += collar.click
 	end
-	v *= Data.levelMult(L.level or 1)
+	v *= Data.levelMult(L.level or 1) * (G.monthBonus and G.monthBonus("bills") or 1)
 	if L.ancient then
 		v *= 2
 	end
@@ -565,7 +598,9 @@ end
 local function defaultProfile()
 	return { money = Data.START.money, hunger = Data.START.hunger, happy = Data.START.happy, litter = Data.START.litter,
 		bowl = Data.START.bowl, inv = table.clone(Data.START.inv), owned = {}, clicks = 0, pets = 0, feeds = 0,
-		messes = 0, secrets = {}, playTime = 0, last = os.time(), level = 1, xp = 0, recipes = {}, searches = 0 }
+		messes = 0, secrets = {}, playTime = 0, last = os.time(), level = 1, xp = 0, recipes = {}, searches = 0, tiers = {},
+		staff = {}, day = Data.CALENDAR.start, born = Data.CALENDAR.start, deaths = 0, urns = {}, birthdays = 0, lastBirthday = -1,
+		quest = 1, qprog = 0, collected = 0 }
 end
 
 function G.loadProfile(player)
@@ -598,12 +633,62 @@ function G.saveProfile(player)
 		for k in L.owned do
 			P.d.owned[k] = true
 		end
+		P.d.tiers = table.clone(L.tiers)
+		P.d.staff = table.clone(L.staff)
 	end
 	P.d.last = os.time()
 	local copy = table.clone(P.d)
-	pcall(function()
+	local ok = pcall(function()
 		store:SetAsync("u" .. player.UserId, copy)
 	end)
+	if ok and G.tell then
+		G.tell(player, "saved")
+	end
+end
+
+-- old saves: items that became upgrade levels and helpers
+local MIGRATE = { RedCollar = { "Collar", 1 }, GoldCollar = { "Collar", 2 }, MoneyPlant = { "MoneyPlant", 1 },
+	LarryCam = { "LarryCam", 1 }, MoneyMagnet = { "Magnet", 1 }, GoldenBowl = { "Bowl", 2 }, Bed = { "Bed", 1 } }
+local function migrate(d)
+	for old, to in MIGRATE do
+		if d.owned[old] then
+			d.tiers[to[1]] = math.max(d.tiers[to[1]] or 0, to[2])
+		end
+	end
+	if d.owned.AutoFeeder then
+		d.staff.Grandma = math.max(d.staff.Grandma or 0, 1)
+	end
+	if d.owned.RoboVac then
+		d.staff.MopBot = math.max(d.staff.MopBot or 0, 1)
+	end
+	for _, k in { "RedCollar", "GoldCollar", "MoneyMagnet", "GoldenBowl", "AutoFeeder", "RoboVac" } do
+		d.owned[k] = nil
+	end
+end
+
+-- furniture that comes with upgrades and helpers
+function G.syncDecor()
+	if L.tiers.Bed and L.tiers.Bed > 0 then
+		L.owned.Bed = true
+	end
+	if L.tiers.MoneyPlant and L.tiers.MoneyPlant > 0 then
+		L.owned.MoneyPlant = true
+	end
+	if L.tiers.LarryCam and L.tiers.LarryCam > 0 then
+		L.owned.LarryCam = true
+	end
+	if L.tiers.Bowl and L.tiers.Bowl >= 2 then
+		L.owned.GoldenBowl = true
+	end
+	if (L.staff.Grandma or 0) > 0 then
+		L.owned.GrandmaChair = true
+	end
+	if (L.staff.MopBot or 0) > 0 then
+		L.owned.MopBotDock = true
+	end
+	for k in L.owned do
+		G.placeDecor(k)
+	end
 end
 
 function G.addPlayer(player)
@@ -620,11 +705,14 @@ function G.addPlayer(player)
 		L.bowl = d.bowl
 		L.level, L.xp = d.level, d.xp
 		L.ancient = d.secrets.collar == true
+		migrate(d)
 		L.owned = {}
 		for k in d.owned do
 			L.owned[k] = true
-			G.placeDecor(k)
 		end
+		L.tiers = table.clone(d.tiers)
+		L.staff = table.clone(d.staff)
+		G.syncDecor()
 		for _ = 1, math.min(d.messes, 4) do
 			G.spawnMess(({ "Hairball", "Dirt", "Fluff" })[G.rand:NextInteger(1, 3)], randomPoint())
 		end
@@ -651,7 +739,7 @@ end
 ---------------------------------------------------------------- what players do
 function G.click(player): number
 	local P = G.players[player]
-	if not P then
+	if not P or L.dead then
 		return 0
 	end
 	local t = os.clock()
@@ -673,6 +761,9 @@ function G.click(player): number
 	local lp = G.larryPos()
 	G.drop(value, lp, lp + Vector3.new(0, 3, 0))
 	G.addXp(Data.LEVEL.xp.click)
+	if G.quest then
+		G.quest(player, "click", 1)
+	end
 	-- combos
 	if t - P.lastClick <= Data.CLICK.comboGap then
 		P.combo += 1
@@ -715,7 +806,10 @@ function G.pet(player): boolean
 	end
 	P.lastPet = t
 	P.d.pets += 1
-	G.addHappy(if L.creepy then C.petHappy * 2 else C.petHappy)
+	G.addHappy((if L.creepy then C.petHappy * 2 else C.petHappy) * (if G.monthBonus then G.monthBonus("pet") else 1))
+	if G.quest then
+		G.quest(player, "pet", 1)
+	end
 	react("purr", 3.5, yawToward(G.larryPos(), hrp.Position))
 	G.fx("pet", G.larryPos())
 	G.addXp(Data.LEVEL.xp.pet)
@@ -726,6 +820,16 @@ end
 function G.feed(player, name: string): boolean
 	local P = G.players[player]
 	local item = Data.ITEMS[name]
+	-- you feed what you're holding: food goes in the bowl (stand by it), treats and dishes go to Larry
+	if not P or P.holding ~= name then
+		return false
+	end
+	local hrp = hrpOf(player)
+	local where = if item and item.kind == "food" then G.spot("Bowl") else G.larryPos()
+	if not hrp or (Vector3.new(hrp.Position.X, 0, hrp.Position.Z) - where).Magnitude > 16 then
+		G.notify(player, if item and item.kind == "food" then "Walk to Larry's bowl to pour it." else "Walk up to Larry to feed him.", "Error")
+		return false
+	end
 	if not P or not item or (item.kind ~= "food" and item.kind ~= "treat" and item.kind ~= "dish") or (P.d.inv[name] or 0) <= 0 then
 		return false
 	end
@@ -742,8 +846,12 @@ function G.feed(player, name: string): boolean
 		return true
 	end
 	if item.kind == "dish" then
-		-- home cooking goes straight into Larry
-		L.hunger = math.min(100, L.hunger + (item.food or 0))
+		-- home cooking goes straight into Larry (twice as good in Feast Month)
+		local dm = if G.monthBonus then G.monthBonus("dish") else 1
+		L.hunger = math.min(100, L.hunger + (item.food or 0) * dm)
+		if item.happy and item.happy > 0 then
+			G.addHappy(item.happy * (dm - 1))
+		end
 		G.fx("eat", G.larryPos())
 		G.say(({ "CHEF'S KISS", "you made this? for me?", "5 stars", "more. MORE." })[G.rand:NextInteger(1, 4)])
 		if item.buff then
@@ -751,7 +859,7 @@ function G.feed(player, name: string): boolean
 			G.notify(player, ("%s: bills are worth double for %ds!"):format(item.name, item.buff), "Meow")
 		end
 		if item.zoomies then
-			L.zoomUntil = G.now() + item.zoomies
+			L.zoomUntil = G.now() + item.zoomies * (if G.monthBonus then G.monthBonus("zoomies") else 1)
 			G.fx("zoomies", G.larryPos())
 			if not L.creepy then
 				G.choose()
@@ -765,10 +873,11 @@ function G.feed(player, name: string): boolean
 			G.notify(player, "The bowl is already full!", "Error")
 			return false
 		end
-		L.bowl = math.min(100, L.bowl + item.food * (if L.owned.GoldenBowl then 2 else 1))
+		local _, bowl = G.tier("Bowl")
+		L.bowl = math.min(100, L.bowl + item.food * (if bowl then bowl.mult else 1))
 		G.fx("pour", G.spot("Bowl"))
 	else
-		L.zoomUntil = G.now() + (item.zoomies or 0)
+		L.zoomUntil = G.now() + (item.zoomies or 0) * (if G.monthBonus then G.monthBonus("zoomies") else 1)
 		G.fx("zoomies", G.larryPos())
 		G.notify(player, "ZOOMIES! Clicks pay double!", "Meow")
 		if not L.creepy then
@@ -783,6 +892,11 @@ function G.feed(player, name: string): boolean
 		P.d.inv[name] = nil
 	end
 	P.d.feeds += 1
+	P.holding = nil
+	player:SetAttribute("Holding", "")
+	if G.quest then
+		G.quest(player, "pour", 1)
+	end
 	G.addXp(Data.LEVEL.xp.feed)
 	G.syncPlayer(player)
 	G.publishStats()
@@ -799,8 +913,7 @@ end
 
 function G.buy(player, name: string): boolean
 	local P = G.players[player]
-	local item = Data.ITEMS[name]
-	if not P or not item or not item.price then
+	if not P then
 		return false
 	end
 	local hrp = hrpOf(player)
@@ -808,32 +921,86 @@ function G.buy(player, name: string): boolean
 		G.notify(player, "Use the computer to shop.", "Error")
 		return false
 	end
-	local permanent = item.kind == "upgrade" or item.kind == "decor"
-	if permanent and L.owned[name] then
-		G.notify(player, "Larry already has that.", "Error")
-		return false
+	local function pay(price: number): boolean
+		if P.d.money < price then
+			G.notify(player, ("You need %s."):format(Data.money(price)), "Error")
+			return false
+		end
+		G.give(player, -price)
+		return true
 	end
-	if item.needs and not L.owned[item.needs] then
-		G.notify(player, ("Buy the %s first."):format(Data.ITEMS[item.needs].name), "Error")
-		return false
-	end
-	if P.d.money < item.price then
-		G.notify(player, ("You need %s."):format(Data.money(item.price)), "Error")
-		return false
-	end
-	G.give(player, -item.price)
-	if permanent then
-		L.owned[name] = true
-		G.placeDecor(name)
-		G.notify(player, ("Larry got a %s!"):format(item.name), "Buy")
+	local up = Data.UPGRADES[name]
+	local staff = Data.STAFF[name]
+	local item = Data.ITEMS[name]
+	if up then
+		local n = L.tiers[name] or 0
+		local nextTier = up.tiers[n + 1]
+		if not nextTier then
+			G.notify(player, "That's already maxed out!", "Error")
+			return false
+		end
+		if not pay(nextTier.price) then
+			return false
+		end
+		L.tiers[name] = n + 1
+		G.syncDecor()
+		G.notify(player, ("%s! %s"):format(nextTier.name, nextTier.desc), "Buy")
+		if G.quest then
+			if name == "Collar" then
+				G.quest(player, "collar", 1)
+			elseif name == "MoneyPlant" then
+				G.quest(player, "plantBought", 1)
+			end
+		end
+	elseif staff then
+		local n = L.staff[name] or 0
+		if n >= #staff.speed then
+			G.notify(player, ("%s is already level %d!"):format(staff.name, n), "Error")
+			return false
+		end
+		local price = if n == 0 then staff.hire else staff.upgrade[n]
+		if not pay(price) then
+			return false
+		end
+		L.staff[name] = n + 1
+		G.syncDecor()
+		G.notify(player, if n == 0 then ("You hired %s! %s."):format(staff.name, staff.does[1])
+			else ("%s is now level %d: %s"):format(staff.name, n + 1, staff.does[n + 1]), "Buy")
+		if G.quest then
+			G.quest(player, if n == 0 then "hire" else "upgradeStaff", 1)
+		end
+		if G.onStaffChanged then
+			G.onStaffChanged(name)
+		end
+	elseif item and item.price then
+		local permanent = item.kind == "decor"
+		if permanent and L.owned[name] then
+			G.notify(player, "Larry already has that.", "Error")
+			return false
+		end
+		if not pay(item.price) then
+			return false
+		end
+		if permanent then
+			L.owned[name] = true
+			G.placeDecor(name)
+			G.notify(player, ("Larry got a %s!"):format(item.name), "Buy")
+		else
+			P.d.inv[name] = (P.d.inv[name] or 0) + 1
+			G.notify(player, ("+1 %s. It's in the PANTRY (kitchen shelf)."):format(item.name), "Buy")
+			if G.quest and item.kind == "food" then
+				G.quest(player, "buyFood", 1)
+			end
+		end
 	else
-		P.d.inv[name] = (P.d.inv[name] or 0) + 1
-		G.notify(player, if item.kind == "ingredient" then ("+1 %s. Cook it on the stove."):format(item.name)
-			else ("+1 %s. Tap it below to give it to Larry."):format(item.name), "Buy")
+		return false
 	end
 	G.fx("buy", name)
 	G.syncPlayer(player)
 	G.publishStats()
+	if G.requestSave then
+		G.requestSave(player)
+	end
 	return true
 end
 
@@ -896,8 +1063,13 @@ end
 function G.second(dt: number)
 	local t = G.now()
 	-- needs drift
-	L.hunger = math.max(0, L.hunger - C.hungerDecay * dt)
-	L.happy = math.max(0, L.happy - C.happyDecay * dt * (if L.owned.Yarn then C.yarnSlows else 1))
+	local mb = G.monthBonus or function()
+		return 1
+	end
+	if not L.dead then
+		L.hunger = math.max(0, L.hunger - C.hungerDecay * dt * mb("hunger"))
+		L.happy = math.max(0, L.happy - C.happyDecay * dt * (if L.owned.Yarn then C.yarnSlows else 1) * mb("happyDecay"))
+	end
 	if L.owned.AutoLitter then
 		L.litter = math.max(0, L.litter - 2 * dt)
 	else
@@ -932,22 +1104,29 @@ function G.second(dt: number)
 	G.incomeTimer = (G.incomeTimer or 0) + dt
 	if G.incomeTimer >= Data.INCOME_EVERY then
 		G.incomeTimer = 0
-		local income = 0
+		local sources = {}
 		for name, item in Data.ITEMS do
 			if item.income and L.owned[name] then
-				income += item.income
+				table.insert(sources, { name, item.income })
 			end
 		end
-		if income > 0 and mood >= Data.INCOME_MOOD and G.owner then
-			for name, item in Data.ITEMS do
-				if item.income and L.owned[name] then
-					local src = decorFolder and decorFolder:FindFirstChild(name)
-					local at = if src then src:GetPivot().Position else G.larryPos()
-					G.drop(math.floor(item.income * Data.levelMult(L.level or 1) + 0.5), Vector3.new(at.X, 0, at.Z) + Vector3.new(
-						G.rand:NextNumber(-3, 3), 0, G.rand:NextNumber(-3, 3)), at + Vector3.new(0, 4, 0))
-				end
+		for _, name in { "LarryCam", "Bed" } do
+			local _, tr = G.tier(name)
+			if tr and tr.income then
+				table.insert(sources, { name, tr.income })
 			end
-			G.fx("income", income)
+		end
+		if #sources > 0 and mood >= Data.INCOME_MOOD and G.owner and not L.dead then
+			local total = 0
+			for _, src in sources do
+				local model = decorFolder and decorFolder:FindFirstChild(src[1])
+				local at = if model then model:GetPivot().Position else G.larryPos()
+				local value = src[2] * Data.levelMult(L.level or 1)
+				total += value
+				G.drop(value, Vector3.new(at.X, 0, at.Z) + Vector3.new(G.rand:NextNumber(-3, 3), 0, G.rand:NextNumber(-3, 3)),
+					at + Vector3.new(0, 4, 0))
+			end
+			G.fx("income", total)
 		end
 	end
 	-- the night has its own events
@@ -1029,5 +1208,7 @@ G.react = react
 
 -- the rest of the house: money on the floor, helpers, the stove, visitors and rivals, secrets
 require(script.Parent:WaitForChild("LarryWorld"))(G)
+require(script.Parent:WaitForChild("LarryLife"))(G)
+require(script.Parent:WaitForChild("LarryStaff"))(G)
 
 return G

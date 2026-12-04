@@ -148,8 +148,29 @@ local acts = {
 	collar = function(player)
 		return G.takeCollar(player)
 	end,
+	take = function(player, name)
+		return type(name) == "string" and G.take(player, name)
+	end,
+	putBack = function(player)
+		return G.putBack(player)
+	end,
+	addPot = function(player)
+		return G.addToPot(player)
+	end,
+	cookPot = function(player)
+		return G.cookPot(player)
+	end,
+	adopt = function(player)
+		return G.adopt(player)
+	end,
+	cake = function(player)
+		return G.giveCake(player)
+	end,
+	gift = function(player, gift)
+		return G.openGift(player, gift)
+	end,
 }
-local GAPS = { bill = 0.03, mouse = 0.05, shoo = 0.1 }
+local GAPS = { bill = 0.03, mouse = 0.05, shoo = 0.1, take = 0.2, putBack = 0.2 }
 Act.OnServerEvent:Connect(function(player, name, a)
 	local f = type(name) == "string" and acts[name]
 	if f and throttle(player, name, GAPS[name] or 0.4) then
@@ -188,7 +209,7 @@ task.spawn(function()
 		if not ok then
 			report("second", err)
 		end
-		if tick % 60 == 0 then
+		if tick % 30 == 0 then
 			for player in G.players do
 				task.spawn(G.saveProfile, player)
 			end

@@ -85,6 +85,9 @@ return function(G)
 		G.give(player, b.value)
 		G.fx("collect", (part :: BasePart).Position, b.value, player.UserId)
 		part:Destroy()
+		if G.quest then
+			G.quest(player, "collect", 1)
+		end
 		return true
 	end
 
@@ -103,7 +106,8 @@ return function(G)
 		for player in G.players do
 			local hrp = G.hrpOf(player)
 			if hrp then
-				local r = if L.owned.MoneyMagnet then B.magnet else B.pickup
+				local _, mag = G.tier("Magnet")
+				local r = if mag then mag.radius else B.pickup
 				for part in G.bills do
 					local d = flat(part.Position - hrp.Position).Magnitude
 					if d <= r and math.abs(part.Position.Y - hrp.Position.Y) < 10 then
@@ -133,6 +137,7 @@ return function(G)
 	G.publishLevel = publishLevel
 
 	G.addXp = function(n: number)
+		n *= if G.monthBonus then G.monthBonus("xp") else 1
 		L.level = L.level or 1
 		L.xp = (L.xp or 0) + n
 		local leveled = false
@@ -180,113 +185,20 @@ return function(G)
 	end
 
 	---------------------------------------------------------------- helpers
-	-- the auto feeder pours food from the owner's inventory when the bowl runs low
-	local function autoFeed()
-		if not L.owned.AutoFeeder or L.bowl > 25 or not G.owner then
-			return
-		end
-		local P = G.players[G.owner]
-		if not P then
-			return
-		end
-		for _, name in { "Kibble", "Tuna", "Salmon" } do
-			if (P.d.inv[name] or 0) > 0 then
-				P.d.inv[name] -= 1
-				if P.d.inv[name] <= 0 then
-					P.d.inv[name] = nil
-				end
-				L.bowl = math.min(100, L.bowl + Data.ITEMS[name].food * (if L.owned.GoldenBowl then 2 else 1))
-				G.fx("pour", G.spot("Bowl"))
-				G.syncPlayer(G.owner)
-				return
-			end
-		end
-	end
-
-	-- the robo vac: drives to messes and sucks them up
-	local vac = nil :: { part: BasePart, pos: Vector3, heading: number, target: BasePart?, moving: boolean }?
-	local function ensureVac()
-		if not L.owned.RoboVac or vac then
-			return
-		end
-		local p = Instance.new("Part")
-		p.Name = "Vac"
-		p.Shape = Enum.PartType.Cylinder
-		p.Size = Vector3.new(0.6, 2.8, 2.8)
-		p.Color = Color3.fromRGB(45, 45, 50)
-		p.Material = Enum.Material.SmoothPlastic
-		p.Anchored = true
-		p.CanCollide = false
-		p.CanQuery = false
-		local led = Instance.new("Part")
-		led.Name = "Led"
-		led.Size = Vector3.new(0.3, 0.3, 0.3)
-		led.Color = Color3.fromRGB(60, 200, 255)
-		led.Material = Enum.Material.Neon
-		led.CanCollide = false
-		led.CanQuery = false
-		led.Anchored = false
-		led.Massless = true
-		local dock = G.spot("VacDock")
-		p.CFrame = CFrame.new(dock + Vector3.new(0, 0.3, 0)) * CFrame.Angles(0, 0, math.pi / 2)
-		led.CFrame = p.CFrame * CFrame.new(0.32, 0, -1.0)
-		local w = Instance.new("WeldConstraint")
-		w.Part0 = p
-		w.Part1 = led
-		w.Parent = led
-		led.Parent = p
-		p.Parent = workspace
-		vac = { part = p, pos = dock, heading = 0, target = nil, moving = false }
-	end
 	function G.vacPos(): Vector3?
-		return vac and vac.pos
-	end
-	local function stepVac(dt: number)
-		if not vac then
-			return
-		end
-		if vac.target and not G.messes[vac.target] then
-			vac.target = nil
-		end
-		if not vac.target then
-			local best, bestD = nil, math.huge
-			for m in G.messes do
-				local d = (flat(m.Position) - vac.pos).Magnitude
-				if d < bestD then
-					best, bestD = m, d
-				end
-			end
-			vac.target = best
-		end
-		local goal = if vac.target then flat(vac.target.Position) else G.spot("VacDock")
-		local to = goal - vac.pos
-		local d = to.Magnitude
-		vac.moving = d > 0.6
-		if d < 1.6 and vac.target then
-			local m = vac.target
-			G.messes[m] = nil
-			G.fx("clean", m.Position)
-			m:Destroy()
-			vac.target = nil
-			G.publishStats()
-		elseif vac.moving then
-			local step = math.min(d, 7 * dt)
-			vac.pos += to.Unit * step
-			vac.heading = math.atan2(-to.X, -to.Z)
-		end
-		vac.part.CFrame = CFrame.new(vac.pos + Vector3.new(0, 0.3, 0)) * CFrame.Angles(0, vac.heading, 0)
-			* CFrame.Angles(0, 0, math.pi / 2)
+		return G.staffPos and G.staffPos("MopBot")
 	end
 	-- Larry riding the vac
 	local rideNext = 0
 	G.rideFollow = function(l)
-		if not vac then
+		local vp = G.vacPos()
+		if not vp then
 			l.actionEnd = 0
 			return
 		end
-		l.pos = vac.pos
-		l.from, l.to = vac.pos, vac.pos
-		l.yaw = vac.heading
+		l.pos = vp
+		l.from, l.to = vp, vp
+		l.yaw = G.staffYaw and G.staffYaw("MopBot") or l.yaw
 		local t = os.clock()
 		if t >= rideNext then
 			rideNext = t + 0.1
@@ -301,8 +213,11 @@ return function(G)
 		return if m then m:GetPivot().Position else Vector3.new(-29.3, 0, -15)
 	end
 	function G.water(player): boolean
-		if not L.owned.MoneyPlant or not near(player, plantPos(), 14) then
+		if not L.owned.MoneyPlant or (player and not near(player, plantPos(), 14)) then
 			return false
+		end
+		if player and G.quest then
+			G.quest(player, "plant", 1)
 		end
 		plant.waterUntil = os.clock() + Data.PLANT.waterFor
 		plant.nextBill = math.min(plant.nextBill, os.clock() + 8)
@@ -315,6 +230,12 @@ return function(G)
 		if not P or not L.owned.MoneyPlant or (P.d.inv.Fertilizer or 0) <= 0 or not near(player, plantPos(), 14) then
 			return false
 		end
+		if P.holding ~= "Fertilizer" then
+			G.notify(player, "Take the Litter Fertilizer from the PANTRY first.", "Error")
+			return false
+		end
+		P.holding = nil
+		player:SetAttribute("Holding", "")
 		P.d.inv.Fertilizer -= 1
 		if P.d.inv.Fertilizer <= 0 then
 			P.d.inv.Fertilizer = nil
@@ -331,13 +252,17 @@ return function(G)
 		end
 		local t = os.clock()
 		if t < plant.waterUntil and t >= plant.nextBill then
-			plant.nextBill = t + Data.PLANT.every / (if t < plant.fertUntil then Data.PLANT.fertilized else 1)
+			local _, tr = G.tier("MoneyPlant")
+			tr = tr or Data.UPGRADES.MoneyPlant.tiers[1]
+			local speed = (if t < plant.fertUntil then Data.PLANT.fertilized else 1) * (if G.monthBonus then G.monthBonus("plant") else 1)
+			plant.nextBill = t + tr.every / speed
 			local at = plantPos()
-			G.drop(Data.PLANT.value * mult(), flat(at) + Vector3.new(4, 0, 0), at + Vector3.new(0, 5, 0))
+			G.drop(tr.value * mult(), flat(at) + Vector3.new(4, 0, 0), at + Vector3.new(0, 5, 0))
 			G.fx("grow", at)
 		end
 	end
 	G.plant = plant
+	G.plantPos = plantPos
 
 	---------------------------------------------------------------- the stove
 	function G.cook(player, list: { string }): boolean
@@ -369,6 +294,56 @@ return function(G)
 			end
 		end
 		G.syncPlayer(player)
+		return G.cookNow(player, list)
+	end
+
+	-- the pot on the stove: hold an ingredient and add it; then cook what's in it
+	G.pot = {} :: { string }
+	local function publishPot()
+		workspace:SetAttribute("Pot", table.concat(G.pot, ","))
+	end
+	function G.addToPot(player): boolean
+		local P = G.players[player]
+		local stove = G.world:FindFirstChild("Stove")
+		local name = P and P.holding
+		local item = name and Data.ITEMS[name]
+		if not P or not item or stoveBusy or not stove or not near(player, stove:GetPivot().Position, 16) then
+			return false
+		end
+		if item.kind ~= "ingredient" and name ~= "Catnip" then
+			G.notify(player, "That doesn't go in the pot.", "Error")
+			return false
+		end
+		if #G.pot >= 3 then
+			G.notify(player, "The pot is full (3 things). Cook it!", "Error")
+			return false
+		end
+		P.d.inv[name] -= 1
+		if P.d.inv[name] <= 0 then
+			P.d.inv[name] = nil
+		end
+		P.holding = nil
+		player:SetAttribute("Holding", "")
+		table.insert(G.pot, name)
+		publishPot()
+		G.fx("pour", stove:GetPivot().Position + Vector3.new(0, 4, 0))
+		G.syncPlayer(player)
+		return true
+	end
+	function G.cookPot(player): boolean
+		local stove = G.world:FindFirstChild("Stove")
+		if #G.pot == 0 or stoveBusy or not stove or not near(player, stove:GetPivot().Position, 16) then
+			return false
+		end
+		local list = G.pot
+		G.pot = {}
+		publishPot()
+		return G.cookNow(player, list)
+	end
+
+	function G.cookNow(player, list: { string }): boolean
+		local P = G.players[player]
+		local stove = G.world:FindFirstChild("Stove")
 		local dish = Data.RECIPES[Data.recipeKey(list)]
 		if dish == "MidnightStew" and not G.night() then
 			dish = "WeirdSoup"
@@ -389,8 +364,12 @@ return function(G)
 			if dish == "BurntMush" then
 				G.notify(player, "...that's Burnt Mush. Larry will NOT eat that.", "Error")
 			else
-				G.notify(player, ("%s %s! Tap it below to feed Larry."):format(if first then "NEW RECIPE:" else "You made", item.name), "Level")
+				G.notify(player, ("%s %s! It's on the PANTRY's top shelf. Take it to Larry."):format(
+					if first then "NEW RECIPE:" else "You made", item.name), "Level")
 				G.addXp(Data.LEVEL.xp.cook)
+			end
+			if G.quest then
+				G.quest(player, "cook", 1)
 			end
 			G.fx("cooked", dish, player.UserId)
 		end
@@ -722,8 +701,8 @@ return function(G)
 			end
 		end
 	end
-	function G.letIn(player): boolean
-		if workspace:GetAttribute("Doorbell") ~= "kid" or kid or not near(player, G.spot("DoorInside"), 16) then
+	function G.letIn(player, force: boolean?): boolean
+		if workspace:GetAttribute("Doorbell") ~= "kid" or kid or (not force and not near(player, G.spot("DoorInside"), 16)) then
 			return false
 		end
 		setDoorbell("")
@@ -732,9 +711,9 @@ return function(G)
 	end
 
 	-- packages at the door
-	function G.openPackage(player): boolean
+	function G.openPackage(player, force: boolean?): boolean
 		local P = G.players[player]
-		if not P or workspace:GetAttribute("Doorbell") ~= "package" or not near(player, G.spot("DoorInside"), 16) then
+		if not P or workspace:GetAttribute("Doorbell") ~= "package" or (not force and not near(player, G.spot("DoorInside"), 16)) then
 			return false
 		end
 		setDoorbell("")
@@ -823,8 +802,9 @@ return function(G)
 			return true
 		end
 		-- ride the robo vac
-		if vac and vac.moving and L.happy > 40 and G.rand:NextNumber() < 0.12 then
-			G.goTo(vac.pos, Data.SPEED.walk, "ride", G.rand:NextNumber(8, 14), vac.heading)
+		local vp = G.vacPos()
+		if vp and G.staffMoving and G.staffMoving("MopBot") and L.happy > 40 and G.rand:NextNumber() < 0.12 then
+			G.goTo(vp, Data.SPEED.walk, "ride", G.rand:NextNumber(8, 14), nil)
 			G.say(({ "i am the captain now", "vroom", "this is my car" })[G.rand:NextInteger(1, 3)])
 			return true
 		end
@@ -985,7 +965,7 @@ return function(G)
 
 	-- for tests
 	G.debug = function()
-		return { gerald = gerald, kid = kid, vac = vac, ev = ev }
+		return { gerald = gerald, kid = kid, ev = ev }
 	end
 
 	---------------------------------------------------------------- loops
@@ -996,15 +976,12 @@ return function(G)
 			local step = acc
 			acc = 0
 			pickups()
-			stepVac(step)
 			stepMice(os.clock(), step)
 			stepGerald(t)
 		end
 	end)
 	table.insert(G.onSecond, function(_t: number, _dt: number)
 		local t = os.clock()
-		ensureVac()
-		autoFeed()
 		stepPlant()
 		stepKid()
 		chatter(t)
@@ -1020,8 +997,12 @@ return function(G)
 			end
 		end
 		if not ev and not gerald and not kid and G.owner and t >= nextEvent then
-			nextEvent = t + G.rand:NextNumber(E.every[1], E.every[2])
+			nextEvent = t + G.rand:NextNumber(E.every[1], E.every[2]) / (if G.month and G.month() == 7 then 1.5 else 1)
 			local options = { "mice", "mice", "gerald", "gerald", "kid", "kid", "package" }
+			if G.month and G.month() == 4 then
+				table.insert(options, "gerald")
+				table.insert(options, "gerald")
+			end
 			if G.night() then
 				table.insert(options, "outage")
 			end
