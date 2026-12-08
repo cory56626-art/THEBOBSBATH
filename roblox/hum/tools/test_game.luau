@@ -48,7 +48,7 @@ end
 for _, cls in { "UnreliableRemoteEvent", "WorldModel", "UIStroke", "BillboardGui", "SurfaceGui", "BlurEffect" } do
 	check(pcall(Instance.new, cls), "Instance.new " .. cls)
 end
-for _, f in { "BuilderSans", "BuilderSansBold", "SpecialElite", "GothamBlack", "GothamBold", "Gotham", "Code" } do
+for _, f in { "BuilderSans", "BuilderSansBold", "SpecialElite", "GothamBlack", "GothamBold", "GothamMedium", "Gotham", "Code" } do
 	check(pcall(function()
 		return (Enum.Font :: any)[f]
 	end), "font " .. f)
@@ -133,7 +133,69 @@ local okSim, errSim = pcall(function()
 end)
 check(okSim, "sim: " .. tostring(errSim))
 
--- 7. bot snapshots round-trip
+-- 7. player characters: a real R6 avatar body, animated by Poser, becomes each entity and turns back
+local okChar, errChar = pcall(function()
+	local Players = game:GetService("Players")
+	local Characters = require(SSS:FindFirstChild("Characters"))
+	local model = Players:CreateHumanoidModelFromDescriptionAsync(Instance.new("HumanoidDescription"),
+		Enum.HumanoidRigType.R6)
+	model.Parent = workspace
+	model:PivotTo(CFrame.new(0, 3.2, 0))
+	local R = mods.Poser.attach(model)
+	assert(R, "Poser.attach on an R6 avatar")
+	model:SetAttribute("Crouching", true)
+	model:SetAttribute("Aiming", true)
+	for _ = 1, 30 do
+		mods.Poser.step(R, 1 / 30)
+	end
+	assert(mods.Poser.status(R):find("joints=6"), "all six R6 joints: " .. mods.Poser.status(R))
+	local fake: any = { Character = model, Name = "Test", DisplayName = "Test", UserId = -1 }
+	for _, kind in { "Pose", "Listener", "Pacer" } do
+		Characters.makeEntity(fake, kind, 20, 30)
+		local body = model:FindFirstChild("EntityBody")
+		assert(body, kind .. ": entity body welded on")
+		assert(model:GetAttribute("Entity") == kind, kind .. ": Entity attribute")
+		assert(type(model:GetAttribute("EyeY")) == "number", kind .. ": EyeY")
+		local er = EntityRig.attach(body)
+		assert(er, kind .. ": the client can attach to the welded body")
+		EntityRig.step(er, 1 / 30, { speed = 10 })
+		assert((model:GetPivot().Position - Vector3.new(20, 3.2, 30)).Magnitude < 0.5, kind .. ": teleported")
+		local head = model:FindFirstChild("Head") :: BasePart
+		assert(head.Transparency == 1, kind .. ": avatar hidden")
+		Characters.makeSurvivor(fake, -10, 5)
+		assert(not model:FindFirstChild("EntityBody"), kind .. ": body removed")
+		assert(head.Transparency == 0 and model:GetAttribute("EyeY") == nil, kind .. ": avatar back")
+	end
+	model:Destroy()
+	log("characters: R6 avatar -> Pose/Listener/Pacer -> explorer ok")
+end)
+check(okChar, "characters: " .. tostring(errChar))
+
+-- 8. the logbook (a stand-in player: guests aren't saved, so no DataStore writes)
+local okBook, errBook = pcall(function()
+	local Logbook = require(SSS:FindFirstChild("Logbook"))
+	local attrs = {}
+	local fake: any = { UserId = -1, Parent = game, SetAttribute = function(_, k, v)
+		attrs[k] = v
+	end }
+	Logbook.load(fake)
+	local d = Logbook.get(fake)
+	assert(d and d.photos == 0, "blank book")
+	local isNew, improved, best = Logbook.recordPlace(fake, "vending", 1)
+	assert(isNew and not improved and best == 1, "first photo is new")
+	isNew, improved, best = Logbook.recordPlace(fake, "vending", 3)
+	assert(not isNew and improved and best == 3, "a better shot improves it")
+	isNew, improved, best = Logbook.recordPlace(fake, "vending", 2)
+	assert(not isNew and not improved and best == 3, "a worse shot keeps the best")
+	assert(Logbook.recordEntity(fake, "Pose") == true and Logbook.recordEntity(fake, "Pose") == false, "sightings")
+	Logbook.bump(fake, "caught")
+	assert(d.caught == 1 and d.photos == 3, "counts")
+	assert(attrs.Found == 1 and attrs.Stars == 3, "roster mirror")
+	log("logbook ok")
+end)
+check(okBook, "logbook: " .. tostring(errBook))
+
+-- 9. bot snapshots round-trip
 local BotNet = mods.BotNet
 local _, back = BotNet.unpack(BotNet.pack(5, { { id = 3, x = 10.5, z = -20.25, yaw = 1, look = 1.5, speed = 13, flags = 5 } }))
 check(back[1].id == 3 and math.abs(back[1].x - 10.5) < 0.02, "botnet")

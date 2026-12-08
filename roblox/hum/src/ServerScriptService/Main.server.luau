@@ -274,6 +274,13 @@ Action.OnServerEvent:Connect(function(p: Player, what: any, a: any, b2: any, c3:
 				light.Enabled = c3 == true and (not b or b.role == "survivor")
 			end
 		end
+	elseif what == "hello" then
+		-- a client's scripts are ready: send what it may have missed while loading
+		local d = Logbook.get(p)
+		if d then
+			Event:FireClient(p, "logbook", d)
+		end
+		sendRole(p)
 	elseif what == "aim" then
 		if c then
 			c:SetAttribute("Aiming", a == true)

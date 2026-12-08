@@ -26,7 +26,7 @@ type Snap = BotNet.Snap & { t: number }
 type Bot = {
 	id: number, cfg: Instance, name: string, role: string, entity: string, model: Model?, rig: any, er: any,
 	snaps: { Snap }, gap: number, x: number, z: number, yaw: number, look: number, speed: number, flags: number,
-	frame: number, shown: boolean, head: BasePart?, light: SpotLight?,
+	frame: number, shown: boolean, head: BasePart?, light: SpotLight?, errored: boolean?,
 }
 local bots: { [number]: Bot } = {}
 
@@ -215,6 +215,66 @@ local STEPS = { walk = { "Walk1", "Walk2", "Walk3", "Walk4" }, run = { "Run1", "
 	crouch = { "Crouch1", "Crouch2" } }
 local frameN = 0
 
+local function stepBot(b: Bot, dt: number, now: number, camPos: Vector3)
+	-- play back a little in the past: further for bots we hear from less often
+	local delay = math.clamp(b.gap * 1.25 + 0.05, 0.12, 1.4)
+	sample(b, now - delay)
+	local d = (Vector3.new(b.x, 3, b.z) - camPos).Magnitude
+	local show = d < 175
+	if show ~= b.shown then
+		b.shown = show
+		b.model.Parent = if show then container else nil
+	end
+	if not show then
+		return
+	end
+	-- far away: animate every few frames
+	local every = if d < 70 then 1 elseif d < 120 then 3 else 6
+	if (frameN + b.frame) % every ~= 0 then
+		return
+	end
+	local adt = dt * every
+	local f = b.flags
+	local function has(bit: number): boolean
+		return bit32.band(f, bit) ~= 0
+	end
+	if b.er then
+		b.er.root.CFrame = CFrame.new(b.x, 0, b.z) * CFrame.Angles(0, b.yaw, 0)
+		local kind = b.entity
+		local landed = EntityRig.step(b.er, adt, {
+			speed = b.speed, sprint = has(F.SPRINT), frozen = has(F.FROZEN), exhausted = has(F.EXHAUSTED),
+			hush = has(F.CROUCH), lunge = kind == "Listener" and has(F.SPRINT),
+			attack = if has(F.ACTION) and kind ~= "Listener" then 0.1 else nil,
+			click = if has(F.ACTION) and kind == "Listener" then 0.05 else nil,
+			headYaw = b.look - b.yaw,
+		})
+		if landed and d < 80 then
+			if kind == "Pacer" then
+				Sfx.any("Entity", { "Thump1", "Thump2" }, b.er.root, { volume = if b.speed > 20 then 0.9 else 0.5, range = 90 })
+			elseif kind == "Listener" and not has(F.CROUCH) then
+				Sfx.any("Entity", { "SoftStep1", "SoftStep2" }, b.er.root, { volume = 0.35, range = 40 })
+			end
+		end
+	elseif b.rig then
+		local root = b.rig.root :: BasePart
+		root.CFrame = CFrame.new(b.x, 3, b.z) * CFrame.Angles(0, b.yaw, 0)
+		local foot, gait = Poser.step(b.rig, adt, {
+			speed = b.speed, crouch = has(F.CROUCH), aim = has(F.AIM), scared = has(F.SCARED),
+			headYaw = math.clamp((b.look - b.yaw + math.pi) % (2 * math.pi) - math.pi, -1.1, 1.1),
+		})
+		if foot and gait and d < 70 then
+			Sfx.any("Steps", STEPS[gait], foot, {
+				volume = if gait == "crouch" then 0.2 elseif gait == "run" then 0.8 else 0.5,
+				pitch = 0.92 + math.random() * 0.16,
+				range = if gait == "crouch" then 20 elseif gait == "run" then 85 else 55,
+			})
+		end
+		if b.light then
+			b.light.Enabled = has(F.LIGHT)
+		end
+	end
+end
+
 RunService.PreSimulation:Connect(function(dt)
 	dt = math.min(dt, 0.1)
 	frameN += 1
@@ -225,62 +285,10 @@ RunService.PreSimulation:Connect(function(dt)
 		if not b.model or #b.snaps == 0 then
 			continue
 		end
-		-- play back a little in the past: further for bots we hear from less often
-		local delay = math.clamp(b.gap * 1.25 + 0.05, 0.12, 1.4)
-		sample(b, now - delay)
-		local d = (Vector3.new(b.x, 3, b.z) - camPos).Magnitude
-		local show = d < 175
-		if show ~= b.shown then
-			b.shown = show
-			b.model.Parent = if show then container else nil
-		end
-		if not show then
-			continue
-		end
-		-- far away: animate every few frames
-		local every = if d < 70 then 1 elseif d < 120 then 3 else 6
-		if (frameN + b.frame) % every ~= 0 then
-			continue
-		end
-		local adt = dt * every
-		local f = b.flags
-		local function has(bit: number): boolean
-			return bit32.band(f, bit) ~= 0
-		end
-		if b.er then
-			b.er.root.CFrame = CFrame.new(b.x, 0, b.z) * CFrame.Angles(0, b.yaw, 0)
-			local kind = b.entity
-			local landed = EntityRig.step(b.er, adt, {
-				speed = b.speed, sprint = has(F.SPRINT), frozen = has(F.FROZEN), exhausted = has(F.EXHAUSTED),
-				hush = has(F.CROUCH), lunge = kind == "Listener" and has(F.SPRINT),
-				attack = if has(F.ACTION) and kind ~= "Listener" then 0.1 else nil,
-				click = if has(F.ACTION) and kind == "Listener" then 0.05 else nil,
-				headYaw = b.look - b.yaw,
-			})
-			if landed and d < 80 then
-				if kind == "Pacer" then
-					Sfx.any("Entity", { "Thump1", "Thump2" }, b.er.root, { volume = if b.speed > 20 then 0.9 else 0.5, range = 90 })
-				elseif kind == "Listener" and not has(F.CROUCH) then
-					Sfx.any("Entity", { "SoftStep1", "SoftStep2" }, b.er.root, { volume = 0.35, range = 40 })
-				end
-			end
-		elseif b.rig then
-			local root = b.rig.root :: BasePart
-			root.CFrame = CFrame.new(b.x, 3, b.z) * CFrame.Angles(0, b.yaw, 0)
-			local foot, gait = Poser.step(b.rig, adt, {
-				speed = b.speed, crouch = has(F.CROUCH), aim = has(F.AIM), scared = has(F.SCARED),
-				headYaw = math.clamp((b.look - b.yaw + math.pi) % (2 * math.pi) - math.pi, -1.1, 1.1),
-			})
-			if foot and gait and d < 70 then
-				Sfx.any("Steps", STEPS[gait], foot, {
-					volume = if gait == "crouch" then 0.2 elseif gait == "run" then 0.8 else 0.5,
-					pitch = 0.92 + math.random() * 0.16,
-					range = if gait == "crouch" then 20 elseif gait == "run" then 85 else 55,
-				})
-			end
-			if b.light then
-				b.light.Enabled = has(F.LIGHT)
-			end
+		local ok, err = pcall(stepBot, b, dt, now, camPos)
+		if not ok and not b.errored then
+			b.errored = true
+			warn("[Bots] " .. tostring(err))
 		end
 	end
 end)

@@ -33,14 +33,12 @@ task.spawn(function()
 	end
 end)
 
-local CROUCH_HIP = 0.55
+local CROUCH_EYE = -1.4 -- studs the view drops when crouching
 local BATTERY_DRAIN, BATTERY_RECHARGE = 0.45, 0.35
 
 local sprintHeld, sprintToggled = false, false
 local sinceSprint = 99
 local crouching = false
-local baseHip: number? = nil
-local lastHipSet: number? = nil
 local panting: Sound? = nil
 local sentState = ""
 
@@ -282,14 +280,12 @@ RunService.RenderStepped:Connect(function(dt)
 				elseif State.aiming then C.CROUCH + 1
 				elseif State.winded then C.WINDED
 				else C.WALK
-			if baseHip == nil or (lastHipSet ~= nil and math.abs(hum.HipHeight - lastHipSet) > 1e-3) then
-				baseHip = if crouching then hum.HipHeight / CROUCH_HIP else hum.HipHeight
+			-- crouching lowers the view (an R6 body has no hip height to lower; Poser bends the body for everyone else)
+			local off = hum.CameraOffset
+			local wantY = if crouching then CROUCH_EYE else 0
+			if math.abs(off.Y - wantY) > 0.01 or off.X ~= 0 then
+				hum.CameraOffset = Vector3.new(0, off.Y + (wantY - off.Y) * math.min(1, dt * 10), 0)
 			end
-			local wantHip = (baseHip :: number) * (if crouching then CROUCH_HIP else 1)
-			if math.abs(hum.HipHeight - wantHip) > 0.01 then
-				hum.HipHeight = hum.HipHeight + (wantHip - hum.HipHeight) * math.min(1, dt * 10)
-			end
-			lastHipSet = hum.HipHeight
 		end
 		if State.winded and not panting then
 			panting = Sfx.loop("Ui", "Panting", nil, { volume = 0.4 })
@@ -329,10 +325,8 @@ RunService.RenderStepped:Connect(function(dt)
 			local max = char:GetAttribute("MaxSpeed")
 			hum.WalkSpeed = if type(max) == "number" then max else C.ENTITIES[State.entity or "Pose"].speed
 			hum.AutoRotate = char:GetAttribute("Frozen") ~= true -- a watched Pose can't even turn
-			if hum.HipHeight ~= (baseHip or hum.HipHeight) then
-				hum.HipHeight = baseHip or hum.HipHeight
-			end
 		end
+		local bob = 0
 		if cam and char then
 			local target = 70
 			if State.entity == "Pacer" then
@@ -341,14 +335,21 @@ RunService.RenderStepped:Connect(function(dt)
 				target = 70 + math.clamp((v - 13) / 18, 0, 1) * 22
 				-- winded: the view heaves
 				bobT += dt
-				local h = hum :: Humanoid
-				local bob = if char:GetAttribute("Exhausted") == true then math.sin(bobT * 7) * 0.18 else 0
-				h.CameraOffset = Vector3.new(bob, h.CameraOffset.Y, 0)
+				bob = if char:GetAttribute("Exhausted") == true then math.sin(bobT * 7) * 0.18 else 0
 			elseif State.entity == "Listener" then
 				target = 78
 			end
 			fovKick += (target - fovKick) * math.min(1, dt * 5)
 			cam.FieldOfView = fovKick
+		end
+		-- the eye sits where the entity's head is (the server works it out: EyeY). This client owns CameraOffset
+		-- in both roles, so a value the server set can't be lost to a local write.
+		if hum and char then
+			local eye = char:GetAttribute("EyeY")
+			local want = Vector3.new(bob, if type(eye) == "number" then eye else 0, 0)
+			if (hum.CameraOffset - want).Magnitude > 1e-3 then
+				hum.CameraOffset = want
+			end
 		end
 		beamPart.Parent = nil
 	end
@@ -381,8 +382,6 @@ player.CharacterAdded:Connect(function(char)
 	State.set("winded", false)
 	sprintToggled = false
 	crouching = false
-	baseHip = nil
-	lastHipSet = nil
 	sentState = ""
 	sendState()
 	applyCamera()

@@ -520,6 +520,7 @@ local function jumpscare(kind: string)
 end
 
 -------------------------------------------------------------------------------- events
+local shownRole = "survivornil"
 Event.OnClientEvent:Connect(function(what: string, a: any, b: any, c: any)
 	if what == "logbook" then
 		State.set("logbook", a)
@@ -529,12 +530,18 @@ Event.OnClientEvent:Connect(function(what: string, a: any, b: any, c: any)
 	elseif what == "notice" then
 		notice(a)
 	elseif what == "role" then
-		if a == "entity" then
-			local def = C.ENTITIES[b]
-			notice("You are " .. def.name .. ". " .. def.blurb, AMBER)
-			closeAll(nil)
-		elseif State.role == "entity" then
-			notice("You're an explorer again.")
+		local now = a .. tostring(b)
+		if now ~= shownRole then
+			if a == "entity" then
+				local def = C.ENTITIES[b]
+				if def then
+					notice("You are " .. def.name .. ". " .. def.blurb, AMBER)
+				end
+				closeAll(nil)
+			elseif shownRole ~= "survivornil" then
+				notice("You're an explorer again.")
+			end
+			shownRole = now
 		end
 	elseif what == "caught" then
 		jumpscare(a)
@@ -594,3 +601,6 @@ RunService.RenderStepped:Connect(function()
 		end
 	end
 end)
+
+-- events fired while this client was still loading went to whichever script listened first: ask again
+Action:FireServer("hello")

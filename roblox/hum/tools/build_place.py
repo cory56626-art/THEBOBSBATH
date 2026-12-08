@@ -104,6 +104,7 @@ def main():
     sp.set("CharacterWalkSpeed", "float", 13)
     sp.set("CameraMaxZoomDistance", "float", 14)
     sp.set("CameraMinZoomDistance", "float", 0.5)
+    sp.set("EnableMouseLockOption", "bool", False)  # Shift is sprint, not shift-lock
     sps = Inst("StarterPlayerScripts", "StarterPlayerScripts")
     client = scripts_in("StarterPlayerScripts")
     for cls, name, rel in client:

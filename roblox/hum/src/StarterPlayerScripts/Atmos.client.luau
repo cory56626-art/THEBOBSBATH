@@ -186,6 +186,9 @@ edge.Parent = gui
 local stroke = Instance.new("UIStroke")
 stroke.Color = Color3.fromRGB(170, 20, 10)
 stroke.Thickness = 0
+pcall(function()
+	stroke.BorderStrokePosition = Enum.BorderStrokePosition.Inner -- a full-screen frame's outer border is off screen
+end)
 stroke.Parent = edge
 
 local grade = Lighting:FindFirstChild("Grade") :: ColorCorrectionEffect?

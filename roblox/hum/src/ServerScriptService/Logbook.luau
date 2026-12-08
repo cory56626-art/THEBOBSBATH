@@ -69,6 +69,9 @@ function Logbook.load(player: Player)
 			task.wait(attempt)
 		end
 	end
+	if not player.Parent then
+		return -- left while loading
+	end
 	data[player] = d
 	mirror(player)
 end

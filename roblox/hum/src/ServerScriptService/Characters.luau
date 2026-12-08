@@ -108,9 +108,13 @@ local function spawnCharacter(player: Player)
 	local model = build(player)
 	if not model then
 		spawning[player] = false
-		pcall(function()
+		local ok = pcall(function()
 			player:LoadCharacterAsync() -- the default spawn, so nobody is stuck without a body
 		end)
+		local fallback = player.Character
+		if ok and fallback and onSpawned then
+			task.spawn(onSpawned, player, fallback)
+		end
 		return
 	end
 	dress(player, model)
@@ -233,6 +237,7 @@ function Characters.makeEntity(player: Player, kind: string, x: number, z: numbe
 	local eye = spec.legLen + spec.pelvis + spec.chest + spec.neck + spec.head.Y * 0.6
 	hum.CameraOffset = Vector3.new(0, eye - 4.5, 0)
 	hum.JumpPower = 0
+	c:SetAttribute("EyeY", eye - 4.5) -- the owner's client keeps its camera there (Controls)
 	c:SetAttribute("Entity", kind)
 	Characters.teleport(player, x, z)
 end
@@ -250,6 +255,7 @@ function Characters.makeSurvivor(player: Player, x: number, z: number)
 	setAvatarHidden(c, false)
 	hum.CameraOffset = Vector3.zero
 	hum.JumpPower = 32
+	c:SetAttribute("EyeY", nil)
 	c:SetAttribute("Entity", nil)
 	Characters.teleport(player, x, z)
 end
