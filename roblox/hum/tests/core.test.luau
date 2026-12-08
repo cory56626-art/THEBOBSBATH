@@ -5,6 +5,7 @@ local Nav = require("../src/ReplicatedStorage/Nav")
 local Mover = require("../src/ReplicatedStorage/Mover")
 local Rng = require("../src/ReplicatedStorage/Rng")
 local D = require("../build/LevelData")
+local BotNet = require("../src/ReplicatedStorage/BotNet")
 
 local fails = 0
 local function check(c, msg)
@@ -122,5 +123,27 @@ end
 print(("movement: arrived %d/%d, stuck in %d runs, wall crossings %d"):format(arrived, runs, stuckRuns, wallHits))
 check(arrived >= runs * 0.95, "bodies reach their goals")
 check(wallHits == 0, "no wall crossings")
+
+-- bot snapshots survive the wire
+do
+	local list = {}
+	for i = 1, 12 do
+		table.insert(list, { id = i, x = -200 + i * 33.3, z = 190 - i * 31.1, yaw = -3 + i * 0.5, look = -3 + i * 0.5 + 0.7,
+			speed = i * 2.1, flags = i * 17 % 256 })
+	end
+	local t, back = BotNet.unpack(BotNet.pack(123.25, list))
+	check(t == 123.25 and #back == 12, "snapshot header")
+	local worst = 0
+	for i, a in list do
+		local b = back[i]
+		local dyaw = math.abs((a.yaw - b.yaw + math.pi) % (2 * math.pi) - math.pi)
+		local dlook = math.abs((a.look - b.look + math.pi) % (2 * math.pi) - math.pi)
+		worst = math.max(worst, math.abs(a.x - b.x), math.abs(a.z - b.z))
+		check(b.id == a.id and b.flags == a.flags and dyaw < 0.02 and dlook < 0.04 and math.abs(b.speed - a.speed) < 0.13,
+			"snapshot fields " .. i)
+	end
+	check(worst < 0.01, "snapshot positions")
+	print("botnet: 12 bots in", buffer.len(BotNet.pack(0, list)), "bytes")
+end
 
 print(if fails == 0 then "ALL PASSED" else ("%d FAILED"):format(fails))

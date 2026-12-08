@@ -91,6 +91,7 @@ local function newBody(id: any, isBot: boolean, name: string, x: number, z: numb
 		protected = false, protectedUntil = 0, frozen = false, exhausted = false, sprinting = false,
 		stamina = 0, cooldowns = {}, chasedAt = -100, entitySince = 0, catches = 0, caughtTimes = 0, photos = 0,
 		stepAt = 0, gone = false, cam = nil, hush = false, lungeUntil = 0, catchAt = 0, mood = "explore",
+		yaw = 0, attackAt = -100, clickAt = -100, blinkAt = -100,
 	}
 end
 
@@ -121,7 +122,7 @@ function Sim.updatePlayer(self: any, id: any, s: any)
 	if not b then
 		return
 	end
-	b.x, b.z, b.y, b.look = s.x, s.z, s.y or 3, s.look
+	b.x, b.z, b.y, b.look, b.yaw = s.x, s.z, s.y or 3, s.look, s.look
 	b.vx, b.vz = s.vx or 0, s.vz or 0
 	b.speed = math.sqrt(b.vx * b.vx + b.vz * b.vz)
 	b.crouch, b.sprint, b.light = s.crouch == true, s.sprint == true, s.light == true
@@ -451,24 +452,12 @@ function Sim.useAbility(self: any, b: any, ability: string, on: boolean?): (bool
 		elseif self.hooks.teleport then
 			self.hooks.teleport(b.id, tx, tz)
 		end
+		b.blinkAt = self.now
 		self:emit(tx, tz, self.C.NOISE.creak, "creak", b.id)
 	elseif ability == "Lights" then
-		local cx, cz = grid:cellOf(b.x, b.z)
-		local cells = {}
-		for x = cx - 3, cx + 3 do
-			for z = cz - 3, cz + 3 do
-				if grid:inside(x, z) then
-					local idx = grid:index(x, z)
-					grid.outages[idx] = true
-					table.insert(cells, idx)
-				end
-			end
-		end
-		table.insert(self.outages, { cells = cells, ends = self.now + 7 })
-		if self.hooks.lights then
-			self.hooks.lights(b.x, b.z, 3.5 * grid.CELL, 7)
-		end
+		self:outage(b.x, b.z, 3, 7)
 	elseif ability == "Click" then
+		b.clickAt = self.now
 		self:emit(b.x, b.z, self.C.NOISE.click, "click", b.id)
 		local found = {}
 		for _, o in self.bodies do
@@ -490,6 +479,26 @@ function Sim.useAbility(self: any, b: any, ability: string, on: boolean?): (bool
 	end
 	b.cooldowns[ability] = self.now + spec.cooldown
 	return true
+end
+
+-- the lights go out in a square of cells around a point for a while (Lights Out, and the building's brownouts)
+function Sim.outage(self: any, x: number, z: number, rCells: number, seconds: number)
+	local grid = self.grid
+	local cx, cz = grid:cellOf(x, z)
+	local cells = {}
+	for gx = cx - rCells, cx + rCells do
+		for gz = cz - rCells, cz + rCells do
+			if grid:inside(gx, gz) then
+				local idx = grid:index(gx, gz)
+				grid.outages[idx] = true
+				table.insert(cells, idx)
+			end
+		end
+	end
+	table.insert(self.outages, { cells = cells, ends = self.now + seconds })
+	if self.hooks.lights then
+		self.hooks.lights(x, z, rCells, seconds)
+	end
 end
 
 -- what the brains call
@@ -554,6 +563,7 @@ end
 
 function Sim.caught(self: any, s: any, e: any)
 	e.catchAt = self.now + 2
+	e.attackAt = self.now
 	e.catches += 1
 	s.caughtTimes += 1
 	s.protected, s.protectedUntil = true, self.now + self.C.CATCH_PROTECT
@@ -615,13 +625,19 @@ function Sim.entities(self: any, dt: number)
 		end
 	end
 	-- lights come back on
+	local expired = false
 	for i = #self.outages, 1, -1 do
-		local o = self.outages[i]
-		if now >= o.ends then
-			for _, idx in o.cells do
-				grid.outages[idx] = nil
-			end
+		if now >= self.outages[i].ends then
 			table.remove(self.outages, i)
+			expired = true
+		end
+	end
+	if expired then
+		table.clear(grid.outages)
+		for _, o in self.outages do
+			for _, idx in o.cells do
+				grid.outages[idx] = true
+			end
 		end
 	end
 	-- a bot may decide to become an entity when none is around (and give it up later)
@@ -742,7 +758,7 @@ function Sim.tick(self: any, dt: number)
 			bot.brain:tick(dt)
 		end
 		m:step(self.grid, dt)
-		b.x, b.z, b.look = m.x, m.z, m.look
+		b.x, b.z, b.look, b.yaw = m.x, m.z, m.look, m.yaw
 		b.vx, b.vz = m.vx, m.vz
 		b.speed = math.sqrt(m.vx * m.vx + m.vz * m.vz)
 	end
