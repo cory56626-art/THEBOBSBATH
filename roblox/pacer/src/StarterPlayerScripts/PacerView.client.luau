@@ -23,7 +23,23 @@ local player = Players.LocalPlayer
 local STATES = string.split(RS:GetAttribute("PacerStates") or "wander", ",")
 local DELAY = 0.12
 
-local rig = PacerRig.build()
+local rig: any = nil
+local stepCost, stepWorst = 0, 0
+_G.PacerViewStatus = function(): string
+	if not rig then
+		return "pacer: waiting for its model"
+	end
+	local line = ("pacer: %s, rig %.2f ms worst %.2f ms, %d parts"):format(State.pacerState or "?", stepCost * 1000,
+		stepWorst * 1000, #rig.list)
+	stepWorst = 0
+	return line
+end
+local template = RS:WaitForChild("PacerModel", 30)
+if not template then
+	warn("[Pacer] no model after 30 s; still waiting")
+	template = RS:WaitForChild("PacerModel", math.huge)
+end
+rig = PacerRig.build(template :: Model)
 local buf: { any } = {}
 local kill: any = nil -- { id, untilT }
 local check: any = nil -- { pos, untilT }
@@ -155,7 +171,11 @@ RunService.RenderStepped:Connect(function(dt: number)
 			st.check = check.pos
 		end
 	end
+	local t0 = os.clock()
 	local foot = PacerRig.step(rig, math.min(dt, 0.05), st)
+	local took = os.clock() - t0
+	stepCost += (took - stepCost) * 0.05
+	stepWorst = math.max(stepWorst, took)
 
 	-- where it is, for the other scripts
 	local cam = workspace.CurrentCamera
@@ -166,13 +186,13 @@ RunService.RenderStepped:Connect(function(dt: number)
 	State.pacerStage = s.stage
 	State.pacerSilent = s.silent
 	State.pacerLook = s.look
-	State.bulbPos = rig.P.Bulb.Position
+	State.bulbPos = PacerRig.bulbPosition(rig)
 	State.pacerModel = rig.model
 
 	-- footsteps: heavy, loud, a long way; none at all while it's silent
 	if foot and not s.silent and s.speed > 1 then
 		stepN += 1
-		local fp = rig.P[(if foot == "L" then "L" else "R") .. "Foot"].Position
+		local fp = rig.footAt[foot] + Vector3.new(0, 0.3, 0)
 		local run = s.speed > 20
 		local name = if run then "Run" .. (stepN % 3 + 1) else "Step" .. (stepN % 4 + 1)
 		local loud = 2.6 + math.min(s.speed, 54) / 54 * 1.6
@@ -185,7 +205,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 	-- the strings rattle when it runs
 	if s.speed > 26 and now >= chainAt and not s.silent then
 		chainAt = now + 0.45 + math.random() * 0.3
-		Sfx.play("Pacer", if math.random() < 0.5 then "Chain1" else "Chain2", rig.P.LHand, { volume = 0.9, range = 70 })
+		Sfx.play("Pacer", if math.random() < 0.5 then "Chain1" else "Chain2", rig.P.LCap, { volume = 0.9, range = 70 })
 	end
 	if buzz then
 		local b = if s.state == "chase" or s.state == "hunt" then 0.9 + 0.15 * s.stage elseif s.silent then 0.15 else 0.45

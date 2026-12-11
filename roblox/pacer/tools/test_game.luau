@@ -32,7 +32,7 @@ log("compiled scripts: " .. compiled)
 
 -- 2. modules load
 local M = {}
-for _, n in { "PacerConfig", "Level", "Grid", "Nav", "PacerRig", "Sfx", "SoundBank" } do
+for _, n in { "PacerConfig", "Level", "Grid", "Nav", "PacerRig", "Sfx", "SoundBank", "PacerAssets", "PacerModelData" } do
 	local ok, v = pcall(require, RS:FindFirstChild(n))
 	check(ok, "require " .. n .. ": " .. tostring(v))
 	M[n] = v
@@ -83,8 +83,15 @@ local okLevel, errLevel = pcall(function()
 			parts += 1
 		end
 	end
-	log(("level: generate %.0f ms, grid+nav %.0f ms, build %.0f ms; %d parts, %d cabinets, %d panels"):format(
-		(t1 - t0) * 1000, (t2 - t1) * 1000, (t3 - t2) * 1000, parts, #data.cabinets, #built.panels))
+	local zones = {}
+	for _, r in data.rooms do
+		zones[r.kind] = (zones[r.kind] or 0) + 1
+	end
+	log(("level: generate %.0f ms, grid+nav %.0f ms, build %.0f ms; %d parts, %d lockers, %d tubes, %d exit doors,"
+		.. " %d pipes; regions garage %d warehouse %d corridors %d"):format((t1 - t0) * 1000, (t2 - t1) * 1000,
+		(t3 - t2) * 1000, parts, #data.cabinets, #built.panels, #data.doors, #data.pipes, zones.garage or 0,
+		zones.warehouse or 0, zones.corridors or 0))
+	assert(#data.doors >= 4, "exit doors")
 	assert(parts > 500 and parts < 12000, "part count " .. parts)
 	local cab = built.cabinets[data.cabinets[1].idx]
 	assert(cab and cab.prompt and cab.model:GetAttribute("Cell") == data.cabinets[1].idx, "cabinet model")
@@ -96,7 +103,21 @@ check(okLevel, "level: " .. tostring(errLevel))
 -- 5. the Pacer's body, through every state
 local okRig, errRig = pcall(function()
 	local R = M.PacerRig
-	local rig = R.build()
+	-- the model, as the server loads it
+	local t0 = os.clock()
+	local asset = game:GetService("InsertService"):LoadAsset(M.PacerAssets.Model)
+	local template = asset:FindFirstChildWhichIsA("Model")
+	assert(template, "the model asset has a model in it")
+	template.Parent = RS
+	local bones = 0
+	for _, d in template:GetDescendants() do
+		if d:IsA("Bone") then
+			bones += 1
+		end
+	end
+	log(("model %d: loaded in %.0f ms, %d bones"):format(M.PacerAssets.Model, (os.clock() - t0) * 1000, bones))
+	assert(bones >= 11, "bones")
+	local rig = R.build(template)
 	local n = 0
 	for _, d in rig.model:GetDescendants() do
 		if d:IsA("BasePart") then
@@ -105,7 +126,7 @@ local okRig, errRig = pcall(function()
 	end
 	local pos = Vector3.new(40, 0, 40)
 	local feet = 0
-	local t0 = os.clock()
+	t0 = os.clock()
 	local frames = 0
 	for _, st in { "wander", "stalk", "chase", "hunt", "ambush", "search", "check", "kill" } do
 		for i = 1, 60 do
@@ -126,7 +147,16 @@ local okRig, errRig = pcall(function()
 	log(("rig: %d parts, %d footfalls, %.3f ms a frame, bulb at %.1f studs"):format(n, feet, per, bulb.Y))
 	assert(feet > 4, "feet land")
 	assert(bulb.Y > 5 and bulb.Y < 10, "bulb height " .. bulb.Y)
+	-- standing still, upright: its bulb should be about 7.4 studs up (7'9")
+	for _ = 1, 90 do
+		R.step(rig, 1 / 30, { pos = pos, look = 0, head = 0, speed = 0, state = "search", stage = 0 })
+	end
+	local glass = rig.P.Glass
+	log(("standing: bulb top %.2f studs, glass %.2f studs across"):format(glass.Position.Y + glass.Size.Y / 2,
+		math.max(glass.Size.X, glass.Size.Z)))
+	assert(glass.Size.X < 0.4, "a normal-sized bulb")
 	rig.model:Destroy()
+	template:Destroy()
 end)
 check(okRig, "rig: " .. tostring(errRig))
 

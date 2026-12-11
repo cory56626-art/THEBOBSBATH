@@ -60,7 +60,27 @@ RS:SetAttribute("GridW", data.W)
 RS:SetAttribute("Cell", C.CELL)
 net.Parent = RS
 
+-- the Pacer's model (tools/pacer_model.py, uploaded as a Model asset): every client clones and animates it
+task.spawn(function()
+	local id = require(RS:WaitForChild("PacerAssets")).Model
+	for attempt = 1, 6 do
+		local ok, res = pcall(function()
+			return game:GetService("InsertService"):LoadAsset(id)
+		end)
+		local inner = ok and res:FindFirstChildWhichIsA("Model")
+		if inner then
+			inner.Name = "PacerModel"
+			inner.Parent = RS
+			res:Destroy()
+			return
+		end
+		warn(("[Pacer] model %d didn't load (try %d): %s"):format(id, attempt, tostring(res)))
+		task.wait(2 * attempt)
+	end
+end)
+
 local world: any = { C = C, grid = grid, nav = nav, now = os.clock(), targets = {}, noises = {} }
+local stats = { kills = 0, chases = 0, checks = 0, worst = 0, total = 0, frames = 0 } -- for the play-session log
 local function randomFloor(): (number, number)
 	return grid:centerIdx(grid.floors[math.random(1, #grid.floors)])
 end
@@ -234,6 +254,7 @@ world.catch = function(id: any, reason: any)
 	end
 	local b = brain.body
 	local fx, fz = -math.sin(b.look), -math.cos(b.look)
+	stats.kills += 1
 	EventEv:FireAllClients({ kind = "kill", id = id, x = info.target.x, z = info.target.z, cab = cab and cab.data.idx })
 	DeathEv:FireClient(p, reason, knowledge(info.habits, cell))
 	if hrp and hum then
@@ -422,17 +443,26 @@ RunService.Heartbeat:Connect(function(dt: number)
 	end
 	world.noises = keep
 
+	local t0 = os.clock()
 	brain:update(dt)
+	local took = os.clock() - t0
+	stats.frames += 1
+	stats.total += took
+	stats.worst = math.max(stats.worst, took)
 
 	for _, e in brain:pullEvents() do
 		if e.kind == "click" or e.kind == "slam" or e.kind == "spotted" then
 			EventEv:FireAllClients(e)
 		elseif e.kind == "check" then
+			stats.checks += 1
 			EventEv:FireAllClients({ kind = "check", cab = e.cab })
 		end
 	end
 	if brain.state ~= lastState then
 		lastState = brain.state
+		if lastState == "chase" then
+			stats.chases += 1
+		end
 	end
 
 	local b = brain.body
@@ -454,6 +484,39 @@ RunService.Heartbeat:Connect(function(dt: number)
 		end
 	end
 end)
+
+-- ------------------------------------------------------------------------------------------------ blackouts
+-- the lights go out now and then ("Flickering", on the wiki): every tube dies for a few seconds. The clients do
+-- the dark; the Pacer sees in any light, so it changes nothing for it. Its bulb is the only light left.
+task.spawn(function()
+	while true do
+		task.wait(140 + math.random() * 140)
+		if #Players:GetPlayers() > 0 then
+			RS:SetAttribute("Blackout", true)
+			task.wait(7 + math.random() * 7)
+			RS:SetAttribute("Blackout", false)
+		end
+	end
+end)
+
+-- one line of state for the play-session log (Diagnostics.server writes it every 30 s; tools/read_diag.luau)
+_G.PacerStatus = function(): string
+	local alive, hidden = 0, 0
+	for _, info in infos do
+		if info.target.alive then
+			alive += 1
+		end
+		if info.hidden then
+			hidden += 1
+		end
+	end
+	local b = brain.body
+	local line = ("pacer %s stage %d at (%d,%d) %.0f studs/s | players %d alive %d hidden %d | kills %d chases %d checks %d"
+		.. " | brain avg %.2f ms worst %.1f ms"):format(brain.state, brain.stage or 0, b.x, b.z, b.speed, #Players:GetPlayers(),
+		alive, hidden, stats.kills, stats.chases, stats.checks, stats.total / math.max(stats.frames, 1) * 1000, stats.worst * 1000)
+	stats.worst = 0
+	return line
+end
 
 print(("[Pacer] Level 1: %d floor cells, %d cabinets. Memory %s."):format(#grid.floors, #data.cabinets,
 	if Memory.available() then "on" else "off"))

@@ -113,9 +113,9 @@ local deadFacts = label({ Parent = dead, ZIndex = 21, AnchorPoint = Vector2.new(
 local function why(r: any): string
 	local code = r and r.code
 	if code == "habit" then
-		return `You've hidden in that cabinet {r.n} times. It went straight to it.`
+		return `You've hidden in that locker {r.n} times. It went straight to it.`
 	elseif code == "door" then
-		return "It heard the cabinet door close."
+		return "It heard the locker door close."
 	elseif code == "cabinet" then
 		return "It worked out where you'd gone, and opened the door."
 	elseif code == "turn" then
@@ -154,9 +154,9 @@ local function facts(k: any): string
 		end
 	end
 	if k.favHere then
-		table.insert(lines, "That cabinet was your favourite. It knows that.")
+		table.insert(lines, "That locker was your favourite. It knows that.")
 	elseif (k.favN or 0) >= 2 then
-		table.insert(lines, "It knows which cabinet you like best.")
+		table.insert(lines, "It knows which locker you like best.")
 	end
 	if (k.sessions or 0) > 1 then
 		table.insert(lines, `It remembers you from {k.sessions - 1} other visit{if k.sessions > 2 then "s" else ""}.`)

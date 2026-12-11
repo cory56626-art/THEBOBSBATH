@@ -33,23 +33,23 @@ def wrapped(name, src):
 
 
 def lighting() -> Inst:
-    """Level 1: no sky, only the fluorescents (the client pools real lights near you), murky yellow air."""
+    """Level 1: no sky, only the fluorescents (the client pools real lights near you), cold grey air and fog."""
     L = Inst("Lighting", "Lighting")
     L.set("Technology", "token", 4)  # Future
     L.set("TimeOfDay", "string", "00:00:00")
     L.set("Brightness", "float", 0)
-    L.set("Ambient", "Color3", (70, 63, 40))
-    L.set("OutdoorAmbient", "Color3", (40, 36, 24))
+    L.set("Ambient", "Color3", (40, 42, 44))
+    L.set("OutdoorAmbient", "Color3", (22, 24, 26))
     L.set("GlobalShadows", "bool", True)
     L.set("EnvironmentDiffuseScale", "float", 0.2)
-    L.set("EnvironmentSpecularScale", "float", 0.3)
-    L.set("ExposureCompensation", "float", 0.1)
-    L.set("FogStart", "float", 16)
-    L.set("FogEnd", "float", 130)
-    L.set("FogColor", "Color3", (64, 57, 34))
-    L.add(Inst("ColorCorrectionEffect", "Grade", Brightness=("float", 0.0), Contrast=("float", 0.14),
-               Saturation=("float", -0.1), TintColor=("Color3", (255, 244, 218)), Enabled=("bool", True)))
-    L.add(Inst("BloomEffect", "Bloom", Intensity=("float", 0.6), Size=("float", 24), Threshold=("float", 1.4),
+    L.set("EnvironmentSpecularScale", "float", 0.4)
+    L.set("ExposureCompensation", "float", 0.15)
+    L.set("FogStart", "float", 12)
+    L.set("FogEnd", "float", 125)
+    L.set("FogColor", "Color3", (30, 33, 34))
+    L.add(Inst("ColorCorrectionEffect", "Grade", Brightness=("float", 0.0), Contrast=("float", 0.16),
+               Saturation=("float", -0.28), TintColor=("Color3", (228, 240, 234)), Enabled=("bool", True)))
+    L.add(Inst("BloomEffect", "Bloom", Intensity=("float", 0.6), Size=("float", 24), Threshold=("float", 1.3),
                Enabled=("bool", True)))
     return L
 

@@ -86,3 +86,10 @@ RunService.RenderStepped:Connect(function(dt: number)
 	local fov = baseFov + (if sprinting then 8 else 0)
 	cam.FieldOfView += (fov - cam.FieldOfView) * math.min(1, dt * 6)
 end)
+
+_G.ControlsStatus = function(): string
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	return ("controls: stamina %d winded %s hidden %s speed %s touch %s"):format(State.stamina or -1, tostring(State.winded),
+		tostring(State.hidden), if hum then tostring(hum.WalkSpeed) else "-", tostring(UserInputService.TouchEnabled))
+end
