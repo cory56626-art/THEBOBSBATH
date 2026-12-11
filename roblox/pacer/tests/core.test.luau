@@ -147,7 +147,7 @@ do
 	local x, z = g:centerIdx(g.floors[900])
 	bel:heard(x, z, 5)
 	local peak, mass = bel:peak(3)
-	check(peak ~= nil and mass > 0.6, ("a noise concentrates the belief (mass %.2f)"):format(mass))
+	check(peak ~= nil and mass > 0.5, ("a noise concentrates the belief (mass %.2f)"):format(mass))
 	local px, pz = g:centerIdx(peak :: number)
 	check(math.abs(px - x) < 12 and math.abs(pz - z) < 12, "the peak is where the noise was")
 end

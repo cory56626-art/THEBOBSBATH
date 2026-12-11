@@ -1,4 +1,4 @@
--- Saves what the Pacer has learned, between sessions (DataStore "PacerMemory1"):
+-- Saves what the Pacer has learned, between sessions (DataStore "PacerMemory2"):
 --   "u<userId>"  one wanderer's habits
 --   "everyone"   everyone's habits merged (so it already knows what people tend to do when you're new)
 -- Every call is protected: without DataStore access (Studio with API access off) it just doesn't remember.
@@ -9,7 +9,7 @@ local Memory = {}
 
 local store: any = nil
 local ok = pcall(function()
-	store = DataStoreService:GetDataStore("PacerMemory1")
+	store = DataStoreService:GetDataStore("PacerMemory2")
 end)
 if not ok then
 	store = nil

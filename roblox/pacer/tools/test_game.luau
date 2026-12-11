@@ -1,7 +1,8 @@
 -- Runs inside a saved version of the place through Open Cloud Luau Execution: a server with the place loaded and
 -- no players, where the game's own scripts are not running. Checks what the local tests can't:
--- every script compiles, the modules load, the APIs the game uses exist, Level 1 builds out of real parts,
--- the Pacer's body builds and animates through every state, and its mind runs on the real level (with timing).
+-- every script compiles, the modules load, the APIs the game uses exist, Level 0 builds out of real parts (with its
+-- textures), the Pacer's body builds and animates through every state, its mind runs on the real level (with timing),
+-- and the helper bots get real avatars, follow someone about, and run from it.
 --   python3 tools/build_place.py --test && PUBLISHED=false ./tools/publish.sh build/place-test.rbxl
 --   python3 tools/run_luau.py tools/test_game.luau <version>
 local RS = game:GetService("ReplicatedStorage")
@@ -32,12 +33,13 @@ log("compiled scripts: " .. compiled)
 
 -- 2. modules load
 local M = {}
-for _, n in { "PacerConfig", "Level", "Grid", "Nav", "PacerRig", "Sfx", "SoundBank", "PacerAssets", "PacerModelData" } do
+for _, n in { "PacerConfig", "Level", "Grid", "Nav", "PacerRig", "Sfx", "SoundBank", "PacerAssets", "PacerModelData",
+	"LevelTextures" } do
 	local ok, v = pcall(require, RS:FindFirstChild(n))
 	check(ok, "require " .. n .. ": " .. tostring(v))
 	M[n] = v
 end
-for _, n in { "Belief", "Body", "Brain", "Habits", "WorldBuild", "Memory" } do
+for _, n in { "Belief", "Body", "Brain", "Habits", "WorldBuild", "Memory", "Bots", "BotLooks" } do
 	local ok, v = pcall(require, SSS:FindFirstChild(n))
 	check(ok, "require " .. n .. ": " .. tostring(v))
 	M[n] = v
@@ -54,7 +56,8 @@ end
 log("sound sheets: " .. (if #sheets > 0 then table.concat(sheets, " ") else "none (fallbacks)"))
 
 -- 3. APIs and enums
-for _, cls in { "UnreliableRemoteEvent", "SurfaceLight", "UIGradient", "ProximityPrompt", "SpawnLocation" } do
+for _, cls in { "UnreliableRemoteEvent", "SurfaceLight", "UIGradient", "ProximityPrompt", "SpawnLocation", "Texture",
+	"SpotLight", "BlurEffect", "HumanoidDescription", "WeldConstraint" } do
 	check(pcall(Instance.new, cls), "Instance.new " .. cls)
 end
 for _, path in { "Font.SpecialElite", "Material.Fabric", "Material.Concrete", "Material.Plaster", "Material.DiamondPlate",
@@ -66,7 +69,7 @@ for _, path in { "Font.SpecialElite", "Material.Fabric", "Material.Concrete", "M
 end
 check(type(workspace.BulkMoveTo) == "function", "workspace:BulkMoveTo")
 
--- 4. Level 1 out of real parts
+-- 4. Level 0 out of real parts
 local data, grid, nav, built
 local okLevel, errLevel = pcall(function()
 	local t0 = os.clock()
@@ -87,12 +90,27 @@ local okLevel, errLevel = pcall(function()
 	for _, r in data.rooms do
 		zones[r.kind] = (zones[r.kind] or 0) + 1
 	end
-	log(("level: generate %.0f ms, grid+nav %.0f ms, build %.0f ms; %d parts, %d lockers, %d tubes, %d exit doors,"
-		.. " %d pipes; regions garage %d warehouse %d corridors %d"):format((t1 - t0) * 1000, (t2 - t1) * 1000,
-		(t3 - t2) * 1000, parts, #data.cabinets, #built.panels, #data.doors, #data.pipes, zones.garage or 0,
-		zones.warehouse or 0, zones.corridors or 0))
-	assert(#data.doors >= 4, "exit doors")
-	assert(parts > 500 and parts < 12000, "part count " .. parts)
+	local textures = 0
+	for _, d in built.folder:GetDescendants() do
+		if d:IsA("Texture") then
+			textures += 1
+		end
+	end
+	local dark = 0
+	for _, r in data.rooms do
+		if r.dark then
+			dark += 1
+		end
+	end
+	log(("level: generate %.0f ms, grid+nav %.0f ms, build %.0f ms; %d parts (%d walls), %d textures, %d closets,"
+		.. " %d troffers; regions lobby %d pillars %d halls %d, %d dark"):format((t1 - t0) * 1000, (t2 - t1) * 1000,
+		(t3 - t2) * 1000, parts, built.folder:GetAttribute("WallParts") or 0, textures, #data.cabinets, #built.panels,
+		zones.lobby or 0, zones.pillars or 0, zones.halls or 0, dark))
+	for k, id in M.LevelTextures do
+		assert(type(id) == "string" and id:match("^rbxassetid://%d+$"), "texture " .. k)
+	end
+	assert(#data.cabinets >= 60, "closets")
+	assert(parts > 500 and parts < 16000, "part count " .. parts)
 	local cab = built.cabinets[data.cabinets[1].idx]
 	assert(cab and cab.prompt and cab.model:GetAttribute("Cell") == data.cabinets[1].idx, "cabinet model")
 	M.WorldBuild.setDoor(cab, 1)
@@ -301,6 +319,156 @@ local okChase, errChase = pcall(function()
 	assert(trials >= 8 and noticed >= trials - 1 and chased >= trials - 2, "it notices and chases")
 end)
 check(okChase, "chase: " .. tostring(errChase))
+
+-- 8. the helper bots: real avatars that follow someone about, and run (or hide) when they see it
+local okBots, errBots = pcall(function()
+	local Players = game:GetService("Players")
+	local RunService = game:GetService("RunService")
+	local world: any = { C = C, grid = grid, nav = nav, now = os.clock(), targets = {}, noises = {} }
+	-- the Pacer far away to start with
+	local fx, fz = grid:centerIdx(grid.floors[#grid.floors])
+	local brain = M.Brain.new(world, { Body = M.Body, Belief = M.Belief, Habits = M.Habits }, fx, fz)
+	local said = {}
+	local bots
+	world.catch = function(id: any)
+		table.insert(said, "[caught " .. tostring(id) .. "]")
+		bots:caught(id)
+	end
+	world.openCabinet = function(idx: number): any
+		local cab = built.cabinets[idx]
+		return cab and cab.occupant and cab.occupant.UserId or nil
+	end
+	bots = M.Bots.new({
+		world = world, grid = grid, nav = nav, data = data, C = C, brain = brain, cabinets = built.cabinets,
+		clamp = function(x: number, z: number)
+			return x, z
+		end,
+		noise = function(x: number, z: number, r: number, src: any, kind: string)
+			table.insert(world.noises, { x = x, z = z, r = r, t = world.now, src = src, kind = kind })
+		end,
+		swing = function(cab: any, to: number)
+			M.WorldBuild.setDoor(cab, to)
+		end,
+		fire = function() end,
+		chat = function(b: any, text: string)
+			table.insert(said, b.display .. ": " .. text)
+		end,
+	})
+	-- a stand-in for the player who brought them
+	local spawnIdx = grid:idx(data.spawns[1].x, data.spawns[1].z)
+	local sx, sz = grid:centerIdx(spawnIdx)
+	local dummy = Players:CreateHumanoidModelFromDescription(Instance.new("HumanoidDescription"), Enum.HumanoidRigType.R15)
+	dummy:PivotTo(CFrame.new(sx, 3.2, sz))
+	dummy.Parent = workspace;
+	(dummy:FindFirstChild("HumanoidRootPart") :: BasePart).Anchored = true
+	local leader: any = { Character = dummy, UserId = 4242, Parent = game, Name = "Leader" }
+	local t0 = os.clock()
+	local a = bots:spawnOne(leader, "brave")
+	local b = bots:spawnOne(leader, "scared")
+	assert(a and b, "bots spawned")
+	local tracks = 0
+	for _ in a.tracks do
+		tracks += 1
+	end
+	local parts = 0
+	for _, d in a.model:GetDescendants() do
+		if d:IsA("BasePart") then
+			parts += 1
+		end
+	end
+	log(("bots: 2 avatars in %.1f s (%s, %s); %d parts, %d animations, flashlight %s"):format(os.clock() - t0, a.display,
+		b.display, parts, tracks, tostring(a.light ~= nil)))
+	assert(tracks >= 4, "animations")
+	-- run the world in real time for a while. Physics doesn't run in Luau Execution (nothing falls, Humanoids don't
+	-- walk), so a stand-in moves each bot toward the point its Humanoid was told to walk to, at its WalkSpeed
+	local cost, frames = 0, 0
+	local function run(secs: number)
+		local stop = os.clock() + secs
+		while os.clock() < stop do
+			local dt = RunService.Heartbeat:Wait()
+			world.now = os.clock()
+			for _, bt in bots.list do
+				local hrp = bt.hrp
+				if not hrp.Anchored and bt.alive then
+					local to = bt.hum.WalkToPoint
+					local d = Vector3.new(to.X - hrp.Position.X, 0, to.Z - hrp.Position.Z)
+					if d.Magnitude > 0.3 then
+						local step = d.Unit * math.min(d.Magnitude, bt.hum.WalkSpeed * dt)
+						hrp.CFrame = CFrame.lookAt(hrp.Position + step, hrp.Position + step + d.Unit)
+						hrp.AssemblyLinearVelocity = d.Unit * bt.hum.WalkSpeed
+					else
+						hrp.AssemblyLinearVelocity = Vector3.zero
+					end
+				end
+			end
+			local c0 = os.clock()
+			bots:update(math.min(dt, 0.1))
+			cost += os.clock() - c0
+			frames += 1
+			brain:update(math.min(dt, 0.1))
+			for _, e in brain:pullEvents() do
+				bots:onEvent(e)
+			end
+			local keep = {}
+			for _, nz in world.noises do
+				if world.now - nz.t < 3 then
+					table.insert(keep, nz)
+				end
+			end
+			world.noises = keep
+		end
+	end
+	-- the leader walks off: they should follow
+	local field = nav:field(sx, sz, 70)
+	local far
+	for i, d in field do
+		if d > 40 and d < 60 and grid:walkableIdx(i) then
+			far = i
+			break
+		end
+	end
+	assert(far, "somewhere to walk to")
+	local lx, lz = grid:centerIdx(far)
+	dummy:PivotTo(CFrame.new(lx, 3.2, lz))
+	run(9)
+	local da = math.sqrt((a.x - lx) ^ 2 + (a.z - lz) ^ 2)
+	local db = math.sqrt((b.x - lx) ^ 2 + (b.z - lz) ^ 2)
+	log(("bots: leader moved %.0f studs away; 9 s later they're %.0f and %.0f studs from it (%s, %s)"):format(
+		field[far], da, db, a.state, b.state))
+	assert(da < 30 and db < 30, "they follow")
+	-- now the Pacer, right there in front of them
+	local px, pz = a.x, a.z
+	for _, i in grid.floors do
+		local x, z = grid:centerIdx(i)
+		local d = math.sqrt((x - a.x) ^ 2 + (z - a.z) ^ 2)
+		if d > 10 and d < 16 and grid:los(x, z, a.x, a.z) then
+			px, pz = x, z
+			break
+		end
+	end
+	brain.body.x, brain.body.z = px, pz
+	run(10)
+	local states = {}
+	for _, bt in { a, b } do
+		table.insert(states, ("%s %s%s"):format(bt.display, bt.state, if bt.dying then " (caught)" else ""))
+	end
+	log("bots: pacer appeared 10-16 studs away -> " .. table.concat(states, ", ") .. "; pacer " .. brain.state)
+	log(("bots: said %s"):format(table.concat(said, " | ")))
+	log(("bots: update %.3f ms a frame for 2"):format(cost / math.max(frames, 1) * 1000))
+	local reacted = 0
+	for _, bt in { a, b } do
+		if bt.state ~= "follow" or bt.dying then
+			reacted += 1
+		end
+	end
+	assert(reacted >= 1, "they react to it")
+	assert(#said >= 2, "they talk")
+	for _, bt in table.clone(bots.list) do
+		bots:remove(bt)
+	end
+	dummy:Destroy()
+end)
+check(okBots, "bots: " .. tostring(errBots))
 
 -- 7. memory: habits survive a round trip through their saved form
 local okMem, errMem = pcall(function()

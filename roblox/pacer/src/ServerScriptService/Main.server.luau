@@ -1,8 +1,10 @@
--- THE PACER, server: builds Level 1, runs the Pacer's mind, and connects it to the players.
+-- THE PACER, server: builds Level 0, runs the Pacer's mind, and connects it to the players (and their bots).
 --   targets   each player's position and movement, fed to the Pacer every frame (it decides what it can see)
 --   noises    footsteps (walking quiet, sprinting loud), landings and cabinet doors
 --   cabinets  hide inside (the prompt), leave (the LEAVE button or jump); the Pacer can pull them open
 --   death     the strings take you; you're told what it knew about you
+--   joining   you choose on the title screen: alone, or with helper bots (Bots.luau)
+--   light     a flashlight each (F, or the LIGHT button): everyone sees your beam; its battery runs down
 --   memory    each player's habits load when they join and save as they go (DataStore)
 -- The Pacer itself is drawn by every client from the state sent here 15 times a second.
 
@@ -20,6 +22,7 @@ local Habits = require(script.Parent:WaitForChild("Habits"))
 local Brain = require(script.Parent:WaitForChild("Brain"))
 local WorldBuild = require(script.Parent:WaitForChild("WorldBuild"))
 local Memory = require(script.Parent:WaitForChild("Memory"))
+local Bots = require(script.Parent:WaitForChild("Bots"))
 
 Players.RespawnTime = C.RESPAWN
 
@@ -37,6 +40,9 @@ local EventEv = remote("RemoteEvent", "Event") -- clicks, slams, checks, kills
 local DeathEv = remote("RemoteEvent", "Death") -- to the one who died: why
 local MindEv = remote("RemoteEvent", "Mind") -- the owner's view into its head
 local LeaveEv = remote("RemoteEvent", "Leave") -- get out of the cabinet
+local JoinEv = remote("RemoteEvent", "Join") -- from the title screen: how many bots to bring
+local LightEv = remote("RemoteEvent", "Light") -- flashlight on/off
+local BotChatEv = remote("RemoteEvent", "BotChat") -- a bot says something (the clients show it in the chat)
 
 -- ------------------------------------------------------------------------------------------------ the level
 local data = Level.generate(C.SEED, C)
@@ -80,7 +86,32 @@ task.spawn(function()
 end)
 
 local world: any = { C = C, grid = grid, nav = nav, now = os.clock(), targets = {}, noises = {} }
-local stats = { kills = 0, chases = 0, checks = 0, worst = 0, total = 0, frames = 0 } -- for the play-session log
+local stats = { kills = 0, botKills = 0, chases = 0, checks = 0, worst = 0, total = 0, frames = 0 } -- for the play-session log
+-- where a body is, for the Pacer: thin walls let you press a little into a wall's cell, so that counts as the
+-- floor cell next to it
+local function clamp(x: number, z: number): (number, number)
+	local cx, cz = grid:cellOf(x, z)
+	if grid:walkable(cx, cz) then
+		return x, z
+	end
+	local s = C.CELL
+	local best, bd = nil, math.huge
+	for _, d in { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 }, { 1, 1 }, { -1, 1 }, { 1, -1 }, { -1, -1 } } do
+		local nx, nz = cx + d[1], cz + d[2]
+		if grid:walkable(nx, nz) then
+			local mx, mz = (nx + 0.5) * s, (nz + 0.5) * s
+			local dd = (mx - x) ^ 2 + (mz - z) ^ 2
+			if dd < bd then
+				best, bd = { nx, nz }, dd
+			end
+		end
+	end
+	if not best then
+		return x, z
+	end
+	return math.clamp(x, best[1] * s + 0.2, (best[1] + 1) * s - 0.2), math.clamp(z, best[2] * s + 0.2, (best[2] + 1) * s - 0.2)
+end
+
 local function randomFloor(): (number, number)
 	return grid:centerIdx(grid.floors[math.random(1, #grid.floors)])
 end
@@ -104,7 +135,7 @@ RS:SetAttribute("PacerStates", table.concat(STATES, ","))
 
 -- ------------------------------------------------------------------------------------------------ players
 type Info = { player: Player, target: any, habits: any?, base: any?, hidden: any?, dying: boolean, mindOn: boolean,
-	stepAt: number, vy: number, saveAt: number }
+	stepAt: number, vy: number, saveAt: number, joined: boolean }
 local infos: { [Player]: Info } = {}
 
 local function noise(x: number, z: number, r: number, src: any, kind: string)
@@ -209,6 +240,19 @@ world.openCabinet = function(idx: number): any
 	return cab.occupant and cab.occupant.UserId or nil
 end
 
+-- the helper bots
+local bots = Bots.new({
+	world = world, grid = grid, nav = nav, data = data, C = C, brain = brain, cabinets = built.cabinets, clamp = clamp,
+	noise = noise, swing = swing,
+	fire = function(e: any)
+		EventEv:FireAllClients(e)
+	end,
+	chat = function(b: any, text: string)
+		BotChatEv:FireAllClients(b.id, b.display, text, b.color)
+	end,
+})
+_G.PacerBots = bots
+
 -- what it knows about you, for the death screen
 local function knowledge(h: any, cell: number?): any
 	local k = {}
@@ -230,6 +274,15 @@ local function knowledge(h: any, cell: number?): any
 end
 
 world.catch = function(id: any, reason: any)
+	if type(id) == "number" and id < 0 then
+		stats.kills += 1
+		stats.botKills += 1
+		local b = brain.body
+		EventEv:FireAllClients({ kind = "kill", id = id, x = b.x, z = b.z })
+		bots:caught(id)
+		return
+	end
+	bots:onEvent({ kind = "kill", id = id })
 	local player = Players:GetPlayerByUserId(id)
 	local info = player and infos[player]
 	if not info then
@@ -315,11 +368,26 @@ local function onCharacter(info: Info, char: Model)
 	hum.JumpPower = 38
 	task.defer(function()
 		char:PivotTo(spawnPoint())
+		-- on the title screen until you choose (the Pacer doesn't know you're here yet)
+		hrp.Anchored = not info.joined
 	end)
+	for _, p in char:GetDescendants() do
+		if p:IsA("BasePart") then
+			p.CollisionGroup = "Players"
+		end
+	end
+	char.DescendantAdded:Connect(function(p)
+		if p:IsA("BasePart") then
+			p.CollisionGroup = "Players"
+		end
+	end)
+	char:WaitForChild("Head", 5)
+	Bots.flashlight(char)
+	char:SetAttribute("Battery", 100)
 	info.dying = false
 	info.hidden = nil
 	local t = info.target
-	t.alive, t.hidden, t.safeUntil = true, nil, world.now + 3
+	t.alive, t.hidden, t.safeUntil = true, nil, if info.joined then world.now + 3 else math.huge
 	t.x, t.z = hrp.Position.X, hrp.Position.Z
 	brain:respawned(t.id)
 	hum.Died:Connect(function()
@@ -336,7 +404,7 @@ end
 
 local function onPlayer(player: Player)
 	local info: Info = {
-		player = player, dying = false, mindOn = false, stepAt = 0, vy = 0, saveAt = os.clock() + C.SAVE_EVERY,
+		player = player, dying = false, mindOn = false, stepAt = 0, vy = 0, saveAt = os.clock() + C.SAVE_EVERY, joined = false,
 		target = { id = player.UserId, x = 0, z = 0, vx = 0, vz = 0, alive = false, hidden = nil, safeUntil = 0 },
 	}
 	infos[player] = info
@@ -356,6 +424,21 @@ local function onPlayer(player: Player)
 	end)
 	player.CharacterAdded:Connect(function(char)
 		onCharacter(info, char)
+	end)
+	player.Chatted:Connect(function(text)
+		bots:heard(player, text)
+	end)
+	-- if the title screen never answers (it should), let them in after a while anyway
+	task.delay(150, function()
+		if infos[player] == info and not info.joined then
+			info.joined = true
+			local char = player.Character
+			local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+			if hrp then
+				hrp.Anchored = false
+			end
+			info.target.safeUntil = world.now + 4
+		end
 	end)
 	if player.Character then
 		onCharacter(info, player.Character)
@@ -377,12 +460,77 @@ Players.PlayerRemoving:Connect(function(player)
 	end
 	infos[player] = nil
 	world.targets[player.UserId] = nil
+	bots:removeFor(player)
 	brain:forget(player.UserId)
 	saveHabits(info, true)
 end)
 game:BindToClose(function()
 	for _, info in infos do
 		saveHabits(info, true)
+	end
+end)
+
+-- the title screen: in you go, alone or with up to four bots
+JoinEv.OnServerEvent:Connect(function(player: Player, n: any)
+	local info = infos[player]
+	if not info or info.joined then
+		return
+	end
+	info.joined = true
+	local char = player.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if hrp then
+		hrp.Anchored = false
+	end
+	info.target.safeUntil = world.now + 4
+	local want = if type(n) == "number" then math.clamp(math.floor(n), 0, 4) else 0
+	if want > 0 then
+		task.spawn(bots.spawnFor, bots, player, want)
+	end
+end)
+
+-- the flashlight: everyone sees your beam (the server's light); the battery drains while it's on
+local function setLight(char: Model, on: boolean)
+	local head = char:FindFirstChild("Head")
+	local l = head and head:FindFirstChild("Flashlight") :: SpotLight?
+	if l then
+		l.Enabled = on
+	end
+	local lens = char:FindFirstChild("Lens") :: BasePart?
+	if lens then
+		lens.Material = if on then Enum.Material.Neon else Enum.Material.SmoothPlastic
+	end
+	char:SetAttribute("Light", on)
+end
+LightEv.OnServerEvent:Connect(function(player: Player, on: any)
+	local char = player.Character
+	if not char then
+		return
+	end
+	local want = if type(on) == "boolean" then on else not char:GetAttribute("Light")
+	if want and (char:GetAttribute("Battery") or 0) < 1 then
+		want = false
+	end
+	setLight(char, want)
+end)
+task.spawn(function()
+	while true do
+		task.wait(0.5)
+		for _, p in Players:GetPlayers() do
+			local char = p.Character
+			if char then
+				local bat = char:GetAttribute("Battery") or 100
+				if char:GetAttribute("Light") then
+					bat = math.max(0, bat - 0.5 * 0.45)
+					if bat <= 0 then
+						setLight(char, false)
+					end
+				else
+					bat = math.min(100, bat + 0.5 * 0.3)
+				end
+				char:SetAttribute("Battery", math.floor(bat * 10 + 0.5) / 10)
+			end
+		end
 	end
 end)
 
@@ -408,7 +556,7 @@ RunService.Heartbeat:Connect(function(dt: number)
 		if hrp and hum then
 			local p = hrp.Position
 			local v = hrp.AssemblyLinearVelocity
-			t.x, t.z = p.X, p.Z
+			t.x, t.z = clamp(p.X, p.Z)
 			t.vx, t.vz = v.X, v.Z
 			t.alive = hum.Health > 0 and not info.dying
 			local s = math.sqrt(v.X * v.X + v.Z * v.Z)
@@ -442,6 +590,7 @@ RunService.Heartbeat:Connect(function(dt: number)
 		end
 	end
 	world.noises = keep
+	bots:update(dt)
 
 	local t0 = os.clock()
 	brain:update(dt)
@@ -453,6 +602,7 @@ RunService.Heartbeat:Connect(function(dt: number)
 	for _, e in brain:pullEvents() do
 		if e.kind == "click" or e.kind == "slam" or e.kind == "spotted" then
 			EventEv:FireAllClients(e)
+			bots:onEvent(e)
 		elseif e.kind == "check" then
 			stats.checks += 1
 			EventEv:FireAllClients({ kind = "check", cab = e.cab })
@@ -477,8 +627,8 @@ RunService.Heartbeat:Connect(function(dt: number)
 		for _, info in infos do
 			if info.mindOn then
 				snap = snap or brain:snapshot()
-				local focus = snap.focus and Players:GetPlayerByUserId(snap.focus)
-				snap.focusName = focus and focus.DisplayName or nil
+				local focus = snap.focus and snap.focus > 0 and Players:GetPlayerByUserId(snap.focus)
+				snap.focusName = if focus then focus.DisplayName elseif snap.focus then bots:nameOf(snap.focus) else nil
 				MindEv:FireClient(info.player, snap)
 			end
 		end
@@ -511,12 +661,13 @@ _G.PacerStatus = function(): string
 		end
 	end
 	local b = brain.body
-	local line = ("pacer %s stage %d at (%d,%d) %.0f studs/s | players %d alive %d hidden %d | kills %d chases %d checks %d"
-		.. " | brain avg %.2f ms worst %.1f ms"):format(brain.state, brain.stage or 0, b.x, b.z, b.speed, #Players:GetPlayers(),
-		alive, hidden, stats.kills, stats.chases, stats.checks, stats.total / math.max(stats.frames, 1) * 1000, stats.worst * 1000)
+	local line = ("pacer %s stage %d at (%d,%d) %.0f studs/s | players %d alive %d hidden %d bots %d | kills %d (bots %d)"
+		.. " chases %d checks %d | brain avg %.2f ms worst %.1f ms"):format(brain.state, brain.stage or 0, b.x, b.z, b.speed,
+		#Players:GetPlayers(), alive, hidden, bots:count(), stats.kills, stats.botKills, stats.chases, stats.checks,
+		stats.total / math.max(stats.frames, 1) * 1000, stats.worst * 1000)
 	stats.worst = 0
 	return line
 end
 
-print(("[Pacer] Level 1: %d floor cells, %d cabinets. Memory %s."):format(#grid.floors, #data.cabinets,
+print(("[Pacer] Level 0: %d floor cells, %d closets. Memory %s."):format(#grid.floors, #data.cabinets,
 	if Memory.available() then "on" else "off"))

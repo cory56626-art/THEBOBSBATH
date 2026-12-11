@@ -1,8 +1,8 @@
--- Level 1's light and noise. There are hundreds of fluorescent tubes; real lights go in the 16 nearest you,
--- moved as you walk. Some flicker, some are dead. When the Pacer is near, the tubes round it stutter and go out:
--- its own warm light doesn't match the cold fluorescents, and that's how you know.
+-- Level 0's light and noise. There are hundreds of fluorescent troffers; real lights go in the 16 nearest you,
+-- moved as you walk. A few flicker, a few are dead, and in the dark patches most of them are (the air goes dark
+-- there too). When the Pacer is near, the tubes round it stutter and go out: its bulb pulls the power.
 -- Blackouts (the server's Blackout attribute): every tube dies for a few seconds, then they stutter back on.
--- Low fog drifts along the floor round you.
+-- Over it all, the hum.
 
 local Players = game:GetService("Players")
 local RS = game:GetService("ReplicatedStorage")
@@ -10,17 +10,27 @@ local RunService = game:GetService("RunService")
 local Lighting = game:GetService("Lighting")
 
 local Sfx = require(RS:WaitForChild("Sfx"))
+local C = require(RS:WaitForChild("PacerConfig"))
+local Level = require(RS:WaitForChild("Level"))
 local State = require(script.Parent:WaitForChild("ClientState"))
 
 local player = Players.LocalPlayer
-local level = workspace:WaitForChild("Level1")
+local level = workspace:WaitForChild("Level")
 local lightsFolder = level:WaitForChild("Lights")
 task.wait(0.5) -- let the panels arrive
 
-local PANEL_ON = Color3.fromRGB(236, 244, 255) -- as WorldBuild makes them
-local PANEL_OFF = Color3.fromRGB(120, 122, 120)
-local CORRIDORS = 3
+local PANEL_ON = Color3.fromRGB(255, 249, 230) -- as WorldBuild makes them
+local PANEL_OFF = Color3.fromRGB(150, 146, 128)
 local POOL = 16
+-- the same layout the server built (same seed): which regions are the dark patches
+local data = Level.generate(C.SEED, C)
+local function darkAt(p: Vector3): boolean
+	local n = C.ROOMS
+	local i = math.clamp(math.floor(p.X / C.CELL) // data.pitch, 0, n - 1)
+	local j = math.clamp(math.floor(p.Z / C.CELL) // data.pitch, 0, n - 1)
+	local r = data.rooms[j * n + i + 1]
+	return r ~= nil and r.dark
+end
 
 type Panel = { part: BasePart, pos: Vector3, state: string, off: boolean, nextFlick: number, corridor: boolean }
 local panels: { Panel } = {}
@@ -28,7 +38,7 @@ local function addPanel(p: Instance)
 	if p:IsA("BasePart") then
 		local st = p:GetAttribute("State") or "on"
 		table.insert(panels, { part = p, pos = p.Position, state = st, off = st == "dead", nextFlick = 0,
-			corridor = p:GetAttribute("Zone") == CORRIDORS })
+			corridor = p:GetAttribute("Dark") == true })
 	end
 end
 for _, p in lightsFolder:GetChildren() do
@@ -52,10 +62,10 @@ for k = 1, POOL do
 	a.Parent = holder
 	local l = Instance.new("SurfaceLight")
 	l.Face = Enum.NormalId.Bottom
-	l.Angle = 150
-	l.Range = 20
-	l.Brightness = 1.6
-	l.Color = Color3.fromRGB(226, 238, 255)
+	l.Angle = 160
+	l.Range = 22
+	l.Brightness = 1.8
+	l.Color = Color3.fromRGB(255, 243, 214)
 	l.Shadows = true
 	l.Parent = a
 	pool[k] = { part = a, light = l, panel = nil :: Panel? }
@@ -88,46 +98,22 @@ local function onBlackout()
 		for _, pn in panels do
 			setOff(pn, true)
 		end
-		Lighting.Ambient = Color3.fromRGB(7, 8, 9)
+		Lighting.Ambient = Color3.fromRGB(6, 6, 5)
 		Sfx.play("World", "Flicker", nil, { volume = 1.4, pitch = 0.55 })
 	else
 		for _, pn in panels do
 			backAt[pn] = now + 0.3 + math.random() * 2.2
 		end
-		Lighting.Ambient = AMBIENT
 		Sfx.play("World", "Flicker", nil, { volume = 0.9, pitch = 0.8 })
 	end
 end
 RS:GetAttributeChangedSignal("Blackout"):Connect(onBlackout)
 onBlackout()
 
--- low fog along the floor: big, faint puffs that drift, in a box that follows you
-local fogPart = Instance.new("Part")
-fogPart.Name = "FloorFog"
-fogPart.Anchored = true
-fogPart.CanCollide = false
-fogPart.CanQuery = false
-fogPart.CanTouch = false
-fogPart.Transparency = 1
-fogPart.Size = Vector3.new(90, 1.2, 90)
-fogPart.Parent = holder
-local fog = Instance.new("ParticleEmitter")
-fog.Texture = "rbxasset://textures/particles/smoke_main.dds"
-fog.Shape = Enum.ParticleEmitterShape.Box
-fog.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
-fog.Color = ColorSequence.new(Color3.fromRGB(150, 156, 158))
-fog.LightInfluence = 1
-fog.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 7), NumberSequenceKeypoint.new(1, 12) })
-fog.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.3, 0.9),
-	NumberSequenceKeypoint.new(0.7, 0.92), NumberSequenceKeypoint.new(1, 1) })
-fog.Lifetime = NumberRange.new(9, 14)
-fog.Rate = 14
-fog.Speed = NumberRange.new(0.3, 1)
-fog.SpreadAngle = Vector2.new(180, 10)
-fog.Rotation = NumberRange.new(0, 360)
-fog.RotSpeed = NumberRange.new(-6, 6)
-fog.Parent = fogPart
-local fogAt = 0
+-- the air: bright and flat in the lit rooms, dark in the dead patches, black in a blackout
+local DARK_AMBIENT = Color3.fromRGB(16, 14, 10)
+local ambient = AMBIENT
+local inDark = false
 
 RunService.Heartbeat:Connect(function()
 	local now = os.clock()
@@ -163,10 +149,10 @@ RunService.Heartbeat:Connect(function()
 		end
 	end
 
-	if now >= fogAt then
-		fogAt = now + 0.5
-		fogPart.Position = Vector3.new(me.X, 0.8, me.Z)
-	end
+	inDark = darkAt(me)
+	local wantAmb = if blackout then Color3.fromRGB(6, 6, 5) elseif inDark then DARK_AMBIENT else AMBIENT
+	ambient = ambient:Lerp(wantAmb, if blackout then 1 else 0.04)
+	Lighting.Ambient = ambient
 
 	-- after a blackout the tubes come back one by one (the near ones stutter first)
 	for pn, back in backAt do
@@ -213,8 +199,8 @@ RunService.Heartbeat:Connect(function()
 		local pn = slot.panel
 		slot.light.Enabled = pn ~= nil and not pn.off and not blackout
 		if pn then
-			-- the Corridors are dimmer
-			slot.light.Brightness = if pn.corridor then 0.9 else 1.6
+			-- the last few tubes in a dead patch are tired
+			slot.light.Brightness = if pn.corridor then 1.1 else 1.8
 		end
 	end
 	if hum then
@@ -235,5 +221,5 @@ _G.AtmosStatus = function(): string
 			lit += 1
 		end
 	end
-	return ("atmos: %d tubes, %d lit near, blackout %s"):format(#panels, lit, tostring(blackout))
+	return ("atmos: %d tubes, %d lit near, blackout %s, dark %s"):format(#panels, lit, tostring(blackout), tostring(inDark))
 end

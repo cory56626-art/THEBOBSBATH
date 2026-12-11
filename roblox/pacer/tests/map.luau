@@ -1,4 +1,4 @@
--- Prints Level 1 as text: # wall, . floor, : Corridors floor, O pillar, = shelf, L locker, x crates, D exit door.
+-- Prints the level as text: # wall, . floor, , dark floor, : hallway floor, O pillar, L closet.
 --   luau tests/map.luau
 local C = require("../src/ReplicatedStorage/PacerConfig")
 local Level = require("../src/ReplicatedStorage/Level")
@@ -21,7 +21,8 @@ for z = 0, d.H - 1 do
 		local i = z * d.W + x + 1
 		local c = chars[d.tiles[i]]
 		if doorAt[i] then c = "D" end
-		if c == "." and d.zone[i] == 3 then c = ":" end
+		local rm = d.rooms[math.min(10, z // 7) * 11 + math.min(10, x // 7) + 1]
+		if c == "." and rm.dark then c = "," elseif c == "." and d.zone[i] == 3 then c = ":" end
 		table.insert(row, c)
 	end
 	print(table.concat(row))

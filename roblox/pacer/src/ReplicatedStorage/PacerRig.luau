@@ -10,9 +10,10 @@
 --           two-bone IK puts the knees where they have to go
 --   spine   hunched, leaning into a chase, crouched low and craning when it stalks, twitching
 --   head    snaps to new angles and drifts back; turns further than a neck should when it stands still
---   arms    simulated ball chains with "muscles": they hang and curl like tentacles, rise into a hook when it
---           stalks, stream back and lash in a chase, whip to a cabinet handle, and coil round whoever it catches
---   bulb    the only warm light in Level 1: bright in a chase, dim and stuttering when it stalks
+--   arms    a bunch of simulated ball chains from each shoulder, with "muscles": they hang and curl like
+--           tentacles, each its own way; the long ones rise into hooks when it stalks while the short ones writhe;
+--           they stream back and lash in a chase, whip to a closet handle, and coil round whoever it catches
+--   bulb    a warmer light than Level 0's tubes: bright in a chase, dim and stuttering when it stalks
 -- Model space is the model's own: y up, it faces -z, its left is -x. Bones keep their rest offsets (Bone.CFrame);
 -- every frame sets Bone.Transform, and moves the anchored parts with one BulkMoveTo.
 
@@ -23,8 +24,11 @@ local Data = require(script.Parent:WaitForChild("PacerModelData"))
 local BRASS = Color3.fromRGB(184, 148, 84)
 local CHAIN = Color3.fromRGB(200, 194, 178)
 local FILAMENT = Color3.fromRGB(255, 200, 135)
-local N, SEG = 26, 0.2 -- points in each arm-string and the gap between them: 5.2 studs of chain
-local BEAD = 0.12
+-- each arm is a bunch of pull-chain strings, not one: PER_SIDE of them from each shoulder, of ragged lengths (the
+-- two longest do the reaching), NPTS points each
+local PER_SIDE, NPTS = 5, 16
+local LENGTHS = { 5.6, 4.8, 4.1, 3.5, 2.9 }
+local BEAD = 0.11
 
 local function A(x: number, y: number, z: number): CFrame
 	return CFrame.Angles(x, y, z)
@@ -138,7 +142,7 @@ function PacerRig.build(template: Model): any
 	for _, n in { "LCap", "RCap" } do
 		table.insert(carried, { P[n], "chest", chestW0:ToObjectSpace(P[n].CFrame) })
 	end
-	-- a small glow inside the glass, and the light: warm, the wrong colour for Level 1
+	-- a small glow inside the glass, and the light: warm, the wrong colour for Level 0
 	local glow = newPart(m, "Glow", Enum.PartType.Ball, Vector3.new(0.12, 0.12, 0.12), FILAMENT, Enum.Material.Neon)
 	glow.Transparency = 0.3
 	table.insert(carried, { glow, "head", headW0:ToObjectSpace(P.Glass.CFrame) })
@@ -149,29 +153,31 @@ function PacerRig.build(template: Model): any
 	light.Shadows = true
 	light.Parent = glow
 
-	-- the arm-strings: ball chain (a bead at each point and one between) with thin rods to read as one string,
-	-- and a brass pull knob on the end
+	-- the arm-strings: from each shoulder a bunch of ball chains (a bead at each point, thin rods between to read as
+	-- one string), spread round the shoulder cap, each with a brass pull knob on the end
 	local knobTemplate = P.Knob
 	local chains = {}
 	for _, side in { "L", "R" } do
-		local ch = { side = side, pts = {}, old = {}, beads = {}, rods = {}, curl = 0, curlWant = 0, curlAt = 0,
-			sway = math.random() * 10 }
-		for k = 1, N do
-			table.insert(ch.beads, newPart(m, side .. "Bead", Enum.PartType.Ball, Vector3.new(BEAD, BEAD, BEAD), CHAIN,
-				Enum.Material.Metal))
-			table.insert(ch.beads, newPart(m, side .. "Bead", Enum.PartType.Ball, Vector3.new(BEAD, BEAD, BEAD), CHAIN,
-				Enum.Material.Metal))
-			table.insert(ch.rods, newPart(m, side .. "Rod", Enum.PartType.Cylinder, Vector3.new(SEG, 0.035, 0.035), CHAIN,
-				Enum.Material.Metal))
+		for j = 1, PER_SIDE do
+			local len = LENGTHS[j] * (0.94 + math.random() * 0.12)
+			local a = (j - 1) / PER_SIDE * math.pi * 2 + (if side == "L" then 0.3 else 0)
+			local ch = { side = side, j = j, n = NPTS, seg = len / NPTS, pts = {}, old = {}, beads = {}, rods = {}, curl = 0,
+				curlWant = 0, curlAt = math.random() * 3, sway = math.random() * 10, phase = math.random() * math.pi * 2,
+				plane = a, off = Vector3.new(0, math.cos(a) * 0.13 - 0.04, math.sin(a) * 0.13) }
+			for _ = 1, NPTS do
+				local b = newPart(m, side .. "Bead", Enum.PartType.Ball, Vector3.new(BEAD, BEAD, BEAD), CHAIN, Enum.Material.Metal)
+				b.Reflectance = 0.15
+				table.insert(ch.beads, b)
+				table.insert(ch.rods, newPart(m, side .. "Rod", Enum.PartType.Cylinder, Vector3.new(ch.seg, 0.035, 0.035), CHAIN,
+					Enum.Material.Metal))
+			end
+			local knob = knobTemplate:Clone()
+			knob.Name = side .. "Knob"
+			knob.Size *= 0.8
+			knob.Parent = m
+			ch.knob = knob
+			table.insert(chains, ch)
 		end
-		for _, b in ch.beads do
-			b.Reflectance = 0.15
-		end
-		local knob = knobTemplate:Clone()
-		knob.Name = side .. "Knob"
-		knob.Parent = m
-		ch.knob = knob
-		table.insert(chains, ch)
 	end
 	knobTemplate:Destroy()
 	P.Knob = nil
@@ -408,7 +414,9 @@ function PacerRig.step(rig: any, dt: number, st: any): string?
 	local right = rootW.RightVector
 	for ci, ch in rig.chains do
 		local sgn = if ch.side == "L" then -1 else 1
-		local anchor = (chestW * CFrame.new(Data[ch.side .. "StringFromChest"])).Position
+		local N, SEG, j = ch.n, ch.seg, ch.j
+		local long = j <= 2 -- the two longest of the bunch do the reaching
+		local anchor = (chestW * CFrame.new(Data[ch.side .. "StringFromChest"] + ch.off)).Position
 		local pts, old = ch.pts, ch.old
 		if not rig.settled then
 			for k = 0, N do
@@ -416,59 +424,71 @@ function PacerRig.step(rig: any, dt: number, st: any): string?
 				old[k] = pts[k]
 			end
 		end
-		-- the muscles: a shape the string is drawn towards, and how hard
+		-- the muscles: a shape each string is drawn towards, and how hard. Every string has a mind of its own.
 		if t >= ch.curlAt then
-			ch.curlAt = t + 2 + math.random() * 5
-			ch.curlWant = if math.random() < 0.55 then 0.35 + math.random() * 0.65 else 0
+			ch.curlAt = t + 1.5 + math.random() * 4.5
+			ch.curlWant = if math.random() < 0.6 then 0.3 + math.random() * 0.7 else 0
 		end
 		ch.curl += (ch.curlWant - ch.curl) * smooth(1.6, dt)
 		local out = right * sgn
+		local fan = (j - (PER_SIDE + 1) / 2) / PER_SIDE -- -0.4 .. 0.4 across the bunch
 		local shape: { Vector3 }? = nil
 		local stiff = 0
-		if killing then
-			shape = nil
-		elseif stalk then
-			-- raised into a hook, reaching forward: held still, trembling
+		local function curlShape(amount: number, swayRate: number)
 			shape = {}
 			local p = anchor
+			local swayA = math.sin(t * swayRate + ch.sway) * 0.35 + ch.plane
+			local plane = (out * math.cos(swayA) + fwd * math.sin(swayA) * 0.8).Unit
+			for k = 1, N do
+				local f = k / N
+				local th = amount * 3.6 * math.pi * f ^ 1.6
+				local sdir = (-Vector3.yAxis * math.cos(th) + plane * math.sin(th)).Unit
+				p += sdir * SEG
+				shape[k] = p
+			end
+		end
+		if killing then
+			shape = nil
+		elseif stalk and long then
+			-- raised into hooks, reaching forward and fanned apart: held still, trembling
+			shape = {}
+			local p = anchor
+			local spread = out * (0.35 + fan * 0.6) + Vector3.yAxis * fan * 0.4
 			for k = 1, N do
 				local f = k / N
 				local e = math.clamp(f / 0.7, 0, 1)
 				-- out and forward, rising to head height, then the last stretch hooks down like a claw
 				local th = 0.7 + 1.45 * e * e * (3 - 2 * e) - 2.1 * math.max(0, (f - 0.72) / 0.28) ^ 2
-				local sdir = (-Vector3.yAxis * math.cos(th) + fwd * math.sin(th) + out * 0.5 * (1 - f)).Unit
+				local sdir = (-Vector3.yAxis * math.cos(th) + fwd * math.sin(th) + spread * (1 - f)).Unit
 				p += sdir * SEG
-				shape[k] = p + Vector3.new(0, math.sin(t * 23 + k) * 0.01, 0)
+				shape[k] = p + Vector3.new(0, math.sin(t * 23 + k + ch.phase) * 0.012, 0)
 			end
 			stiff = 0.22
+		elseif stalk then
+			-- the short ones writhe, tight, round the shoulder
+			curlShape(0.75 + 0.2 * math.sin(t * 2.3 + ch.phase), 2.1)
+			stiff = 0.1
 		elseif chase then
-			-- streaming back, lashing side to side
+			-- streaming back, lashing, each out of step with the next
 			shape = {}
 			local p = anchor
+			local ph = ch.phase
 			for k = 1, N do
 				local f = k / N
-				local sdir = (-fwd * (0.55 + 0.4 * run) - Vector3.yAxis * (0.75 - 0.35 * run) + out * 0.3
-					+ right * math.sin(t * 13 - f * 7 + ci) * (0.6 * f + 0.1)
-					+ Vector3.yAxis * math.sin(t * 9 - f * 6 + ci * 2) * (0.7 * f)).Unit
+				local sdir = (-fwd * (0.55 + 0.4 * run) - Vector3.yAxis * (0.75 - 0.35 * run) + out * (0.3 + fan * 0.5)
+					+ right * math.sin(t * 13 - f * 7 + ph) * (0.6 * f + 0.1)
+					+ Vector3.yAxis * (math.sin(t * 9 - f * 6 + ph * 2) * (0.7 * f) + fan * 0.5)).Unit
 				p += sdir * SEG
 				shape[k] = p
 			end
 			stiff = 0.08
 		elseif ch.curl > 0.05 then
-			-- alive even when it's calm: a slow tentacle curl from the tip
-			shape = {}
-			local p = anchor
-			local swayA = math.sin(t * 0.7 + ch.sway) * 0.25
-			for k = 1, N do
-				local f = k / N
-				local th = ch.curl * 3.4 * math.pi * f ^ 1.7
-				local plane = (out * math.cos(swayA) + fwd * math.sin(swayA)).Unit
-				local sdir = (-Vector3.yAxis * math.cos(th) + plane * math.sin(th)).Unit
-				p += sdir * SEG
-				shape[k] = p
-			end
+			-- alive even when it's calm: slow tentacle curls from the tips, each string its own way
+			curlShape(ch.curl, 0.7)
 			stiff = 0.06 * ch.curl
 		end
+		-- whipped out to the closet handle (the long ones), or wound round whoever it caught (all of them)
+		local coilHere = coilT and rig.coil > 0.05 and (st.kill or long)
 		for _ = 1, steps do
 			pts[0] = anchor
 			for k = 1, N do
@@ -479,18 +499,17 @@ function PacerRig.step(rig: any, dt: number, st: any): string?
 				if shape then
 					np = np:Lerp(shape[k], stiff)
 				end
-				if coilT and rig.coil > 0.05 then
+				if coilHere then
 					local f = k / N
 					local target
 					if st.kill then
-						-- wound round the victim, tighter towards the tip
-						local ang = t * 6 + ci * math.pi + f * 11
-						local r = 1.0 - f * 0.45
-						target = coilT + Vector3.new(math.cos(ang) * r, 1.0 - f * 2.6 + ci * 0.2, math.sin(ang) * r)
-						target = anchor:Lerp(target, math.clamp(f * 1.5, 0, 1))
+						-- wound round the victim at different heights, tighter towards the tips
+						local ang = t * 6 + ch.phase + f * 11 * (if j % 2 == 0 then -1 else 1)
+						local r = 1.05 - f * 0.45 + (j % 2) * 0.12
+						target = coilT + Vector3.new(math.cos(ang) * r, 1.3 - f * 2.4 + fan * 1.6, math.sin(ang) * r)
+						target = anchor:Lerp(target, math.clamp(f * 1.6, 0, 1))
 					else
-						-- whipped out to the cabinet handle (both strings)
-						local bow = math.sin(math.pi * f) * 0.6
+						local bow = math.sin(math.pi * f) * (0.5 + fan)
 						target = anchor:Lerp(coilT, f) + Vector3.new(0, bow, 0)
 					end
 					np = np:Lerp(target, rig.coil * 0.45)
@@ -501,7 +520,7 @@ function PacerRig.step(rig: any, dt: number, st: any): string?
 				end
 				pts[k] = np
 			end
-			for _ = 1, 6 do
+			for _ = 1, 5 do
 				for k = 1, N do
 					local a, bb = pts[k - 1], pts[k]
 					local d = bb - a
@@ -522,8 +541,7 @@ function PacerRig.step(rig: any, dt: number, st: any): string?
 		local beads, rods = ch.beads, ch.rods
 		for k = 1, N do
 			local a, bb = pts[k - 1], pts[k]
-			cfs[beads[2 * k - 1]] = CFrame.new((a + bb) / 2)
-			cfs[beads[2 * k]] = CFrame.new(bb)
+			cfs[beads[k]] = CFrame.new(bb)
 			cfs[rods[k]] = along(a, bb)
 		end
 		local tip, prev = pts[N], pts[N - 1]

@@ -1,33 +1,28 @@
--- Builds Level 1 out of parts from the generated layout (Level.generate). The floor's top is y = 0 and cell (x, z)
+-- Builds Level 0 out of parts from the generated layout (Level.generate). The floor's top is y = 0 and cell (x, z)
 -- covers [x * CELL, (x + 1) * CELL) on both axes, so the parts line up exactly with the grid the AI uses.
---   WorldBuild.build(data, C) -> { folder, cabinets = { [idx] = cabinet }, panels = { Part } }
--- cabinet = { model, door, hinge, closedCF, openCF, inside: CFrame, out: CFrame, data, occupant }
--- What it looks like (the Backrooms wiki's Level 1): bare grey concrete, huge pillars with hazard-striped feet and
--- painted bay numbers, faded parking bays, a waffle of beams under the slab, pipes that leak into puddles,
--- fluorescent tubes on drop rods, metal shelving and stacks of crates, steel lockers, and the Corridors: white
--- concrete behind metal double doors under EXIT signs.
+--   WorldBuild.build(data, C) -> { folder, cabinets = { [cell idx] = closet }, panels = { Part } }
+-- closet = { model, door, parts, rel, hinge, hingeCF, prompt, data, inside: CFrame, out: CFrame, occupant, open }
+-- What it looks like (the Backrooms wiki's Level 0): mono-yellow wallpaper, stained and damp near the floor, over a
+-- yellowed baseboard; old moist carpet with darker damp patches; a drop ceiling of stained tiles in a T-bar grid with
+-- fluorescent troffers set into it; doorways with no doors; the odd wall socket. Nothing else. The textures are
+-- painted by tools/level0_textures.py and uploaded by tools/upload_textures.py.
+-- Each wall cell is drawn as a thin wall down its middle (walls run along even rows and columns; see Level.luau).
 
-local Level = require(game:GetService("ReplicatedStorage"):WaitForChild("Level"))
+local RS = game:GetService("ReplicatedStorage")
+local Tex = require(RS:WaitForChild("LevelTextures"))
 
 local WorldBuild = {}
 
-local CONCRETE = Color3.fromRGB(146, 145, 140)
-local CONCRETE_DARK = Color3.fromRGB(84, 83, 80)
-local GRIME = Color3.fromRGB(62, 60, 54)
-local WHITE_CONCRETE = Color3.fromRGB(206, 204, 196)
-local FLOOR = Color3.fromRGB(104, 104, 101)
-local FLOOR_CORRIDOR = Color3.fromRGB(150, 148, 140)
-local SLAB = Color3.fromRGB(78, 78, 76)
-local PAINT = Color3.fromRGB(214, 176, 52) -- parking-garage yellow
-local TUBE = Color3.fromRGB(236, 244, 255)
-local TUBE_DEAD = Color3.fromRGB(120, 122, 120)
-local METAL = Color3.fromRGB(120, 124, 120)
-local METAL_DARK = Color3.fromRGB(70, 73, 72)
-local RACK_POST = Color3.fromRGB(52, 74, 118)
-local RACK_BEAM = Color3.fromRGB(196, 98, 38)
-local LOCKERS = { Color3.fromRGB(82, 98, 104), Color3.fromRGB(92, 104, 88), Color3.fromRGB(104, 104, 98) }
-local DOOR_GREEN = Color3.fromRGB(70, 88, 78)
-local PIPES = { Color3.fromRGB(116, 74, 50), Color3.fromRGB(118, 120, 116), Color3.fromRGB(86, 100, 90) }
+local T = 1.0 -- wall thickness
+local WALLPAPER = Color3.fromRGB(206, 184, 104)
+local CARPET = Color3.fromRGB(150, 128, 76)
+local CEILING = Color3.fromRGB(222, 215, 186)
+local TRIM = Color3.fromRGB(214, 204, 166)
+local TUBE = Color3.fromRGB(255, 249, 230)
+local TUBE_DEAD = Color3.fromRGB(150, 146, 128)
+local FRAME = Color3.fromRGB(196, 194, 184)
+local BRASS = Color3.fromRGB(176, 146, 78)
+local WALL_TILE_U = 8.2 -- studs across the wallpaper image (its height is the wall's)
 
 local function part(parent: Instance, name: string, size: Vector3, cf: CFrame, color: Color3, mat: Enum.Material,
 	collide: boolean?): Part
@@ -47,120 +42,96 @@ local function part(parent: Instance, name: string, size: Vector3, cf: CFrame, c
 	return p
 end
 
-local function label(p: BasePart, face: Enum.NormalId, text: string, color: Color3, glow: boolean?)
-	local g = Instance.new("SurfaceGui")
-	g.Face = face
-	g.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-	g.PixelsPerStud = 40
-	g.LightInfluence = if glow then 0 else 1
-	g.Brightness = if glow then 2 else 1
-	g.Parent = p
-	local t = Instance.new("TextLabel")
-	t.Size = UDim2.fromScale(1, 1)
-	t.BackgroundTransparency = 1
-	t.Text = text
-	t.TextColor3 = color
-	t.TextScaled = true
-	t.Font = Enum.Font.GothamBlack
-	t.Parent = g
+local function texture(p: BasePart, face: Enum.NormalId, image: string, u: number, v: number, offU: number?,
+	offV: number?): Texture
+	local t = Instance.new("Texture")
+	t.Texture = image
+	t.Face = face
+	t.StudsPerTileU = u
+	t.StudsPerTileV = v
+	t.OffsetStudsU = offU or 0
+	t.OffsetStudsV = offV or 0
+	t.Parent = p
+	return t
 end
 
--- merge cells that pass a test into as few rectangles as possible (rows, then stacked rows)
-local function rects(data: any, want: (number) -> boolean): { { number } }
-	local W, H = data.W, data.H
-	local used = {}
-	local out = {}
-	local function solid(x: number, z: number): boolean
-		local i = z * W + x + 1
-		return x >= 0 and z >= 0 and x < W and z < H and want(i) and not used[i]
+-- wallpaper on the given faces of a part that stands on the floor and reaches the ceiling (the image spans the
+-- full wall height, baseboard included); `along` offsets the pattern so it runs on from part to part
+local function paper(p: BasePart, faces: { Enum.NormalId }, H: number, along: number?)
+	for _, f in faces do
+		texture(p, f, Tex.wallpaper, WALL_TILE_U, H, along or 0, 0)
 	end
-	for z = 0, H - 1 do
-		local x = 0
-		while x < W do
-			if solid(x, z) then
-				local x1 = x
-				while solid(x1 + 1, z) do
-					x1 += 1
-				end
-				local z1 = z
-				local grow = true
-				while grow do
-					for xx = x, x1 do
-						if not solid(xx, z1 + 1) then
-							grow = false
-							break
-						end
-					end
-					if grow then
-						z1 += 1
-					end
-				end
-				for xx = x, x1 do
-					for zz = z, z1 do
-						used[zz * W + xx + 1] = true
-					end
-				end
-				table.insert(out, { x, z, x1, z1 })
-				x = x1 + 1
-			else
-				x += 1
-			end
+end
+local SIDES = { Enum.NormalId.Front, Enum.NormalId.Back, Enum.NormalId.Left, Enum.NormalId.Right }
+
+-- a closet built into the wall: hide inside (you can just see out through the louvres; the Pacer can't see in)
+local function closet(parent: Instance, data: any, cab: any, C: any): any
+	local s, H = C.CELL, C.WALL_H
+	local W = data.W
+	local function tile(x: number, z: number): number
+		if x < 0 or z < 0 or x >= W or z >= data.H then
+			return 0
 		end
+		return data.tiles[z * W + x + 1]
 	end
-	return out
-end
-
--- a steel locker: hide inside (the door is louvred, so you can see out; the Pacer can't see in)
-local function cabinet(parent: Instance, data: any, cab: any, C: any, color: Color3): any
-	local s = C.CELL
 	local cx, cz = (cab.x + 0.5) * s, (cab.z + 0.5) * s
-	-- local frame: facing (fx, fz) out of the wall
+	-- local frame: -z points out of the wall into the room, +z back to the wall it stands against
 	local look = CFrame.lookAt(Vector3.new(cx, 0, cz), Vector3.new(cx + cab.fx, 0, cz + cab.fz))
-	local m = Instance.new("Model")
-	m.Name = "Cabinet"
-	m:SetAttribute("Cell", cab.idx)
-	local w, h, d = 3.4, 7.4, 3.2
-	local back = -s / 2 + 0.25 -- against the wall
 	local function at(x: number, y: number, z: number): CFrame
 		return look * CFrame.new(x, y, z)
 	end
-	-- in this frame -z points out into the room, so the wall is at +z
-	part(m, "Back", Vector3.new(w, h, 0.2), at(0, h / 2, -back), color, Enum.Material.Metal)
-	local zc = -back - d / 2 -- the box's centre depth
-	part(m, "SideL", Vector3.new(0.18, h, d), at(-w / 2 + 0.09, h / 2, zc), color, Enum.Material.Metal)
-	part(m, "SideR", Vector3.new(0.18, h, d), at(w / 2 - 0.09, h / 2, zc), color, Enum.Material.Metal)
-	part(m, "Top", Vector3.new(w, 0.2, d), at(0, h - 0.1, zc), color, Enum.Material.Metal)
-	part(m, "Base", Vector3.new(w, 0.3, d), at(0, 0.15, zc), METAL_DARK, Enum.Material.Metal)
-	-- the door: hinged on the left; a solid panel with louvres at eye height and at the foot
-	local frontZ = zc - d / 2 - 0.08
-	local hingeCF = at(-w / 2 + 0.05, h / 2, frontZ)
-	local hinge = part(m, "Hinge", Vector3.new(0.1, 0.1, 0.1), hingeCF, METAL, Enum.Material.Metal, false)
+	-- which sides have a wall next to them (the box then reaches over to it, so there's no gap)
+	local rx, rz = math.round(look.RightVector.X), math.round(look.RightVector.Z)
+	local wallR = tile(cab.x + rx, cab.z + rz) ~= 1
+	local wallL = tile(cab.x - rx, cab.z - rz) ~= 1
+	local m = Instance.new("Model")
+	m.Name = "Closet"
+	m:SetAttribute("Cell", cab.idx)
+	local front, back = -s / 2, s - T / 2
+	local left, right = if wallL then -(s - T / 2) else -s / 2, if wallR then s - T / 2 else s / 2
+	local depth = back - front
+	local zc = (front + back) / 2
+	local th = 0.3
+	local dw, dh = 2.7, 7.2 -- the doorway
+	-- the box: wallpapered sides, a front with the doorway in it
+	local sideL = part(m, "SideL", Vector3.new(th, H, depth), at(left + th / 2, H / 2, zc), WALLPAPER, Enum.Material.SmoothPlastic)
+	paper(sideL, { Enum.NormalId.Left, Enum.NormalId.Right }, H)
+	local sideR = part(m, "SideR", Vector3.new(th, H, depth), at(right - th / 2, H / 2, zc), WALLPAPER, Enum.Material.SmoothPlastic)
+	paper(sideR, { Enum.NormalId.Left, Enum.NormalId.Right }, H)
+	local fz = front + th / 2
+	local lw = (-dw / 2) - left
+	local rw = right - dw / 2
+	local fl = part(m, "FrontL", Vector3.new(lw, H, th), at(left + lw / 2, H / 2, fz), WALLPAPER, Enum.Material.SmoothPlastic)
+	paper(fl, { Enum.NormalId.Front, Enum.NormalId.Back, Enum.NormalId.Right }, H)
+	local fr = part(m, "FrontR", Vector3.new(rw, H, th), at(dw / 2 + rw / 2, H / 2, fz), WALLPAPER, Enum.Material.SmoothPlastic)
+	paper(fr, { Enum.NormalId.Front, Enum.NormalId.Back, Enum.NormalId.Left }, H)
+	local hd = part(m, "Header", Vector3.new(dw, H - dh, th), at(0, (dh + H) / 2, fz), WALLPAPER, Enum.Material.SmoothPlastic)
+	paper(hd, { Enum.NormalId.Front, Enum.NormalId.Back }, H)
+	-- the casing round the doorway
+	for _, sx in { -1, 1 } do
+		part(m, "Casing", Vector3.new(0.32, dh + 0.3, 0.12), at(sx * (dw / 2 + 0.12), (dh + 0.3) / 2, front - 0.05), TRIM,
+			Enum.Material.Wood, false)
+	end
+	part(m, "Casing", Vector3.new(dw + 0.56, 0.32, 0.12), at(0, dh + 0.14, front - 0.05), TRIM, Enum.Material.Wood, false)
+	-- a dark inside (the light from the room doesn't reach)
+	local shadow = part(m, "Dark", Vector3.new(right - left - 2 * th, 0.05, depth - th), at((left + right) / 2, 0.03, zc + th / 2),
+		Color3.fromRGB(46, 38, 22), Enum.Material.Fabric, false)
+	shadow.CastShadow = false
+	-- the door: louvered, hinged on the left
+	local hingeCF = at(-dw / 2 + 0.04, dh / 2, fz - 0.02)
+	local hinge = part(m, "Hinge", Vector3.new(0.1, 0.1, 0.1), hingeCF, TRIM, Enum.Material.Wood, false)
 	hinge.Transparency = 1
 	local door = Instance.new("Model")
 	door.Name = "Door"
 	door.Parent = m
-	local parts = {}
-	local function dp(name: string, size: Vector3, y: number, z: number?, c: Color3?): Part
-		local p = part(door, name, size, at(0, y, frontZ + (z or 0)), c or color, Enum.Material.Metal)
-		table.insert(parts, p)
-		return p
-	end
-	-- solid below the louvres, louvres from 3.6 to 6.4 (eye height inside), a band over them
-	dp("Panel", Vector3.new(w - 0.1, 3.3, 0.12), 0.3 + 3.3 / 2)
-	for k = 0, 5 do
-		local slat = dp("Slat", Vector3.new(w - 0.5, 0.26, 0.1), 3.75 + k * 0.48)
-		slat.CFrame *= CFrame.Angles(math.rad(-30), 0, 0)
-	end
-	dp("Band", Vector3.new(w - 0.1, h - 6.55, 0.12), (6.55 + h - 0.05) / 2)
-	for _, sx in { -1, 1 } do
-		local rail = part(door, "Rail", Vector3.new(0.24, h - 0.4, 0.16), at(sx * (w / 2 - 0.17), h / 2, frontZ - 0.01),
-			color, Enum.Material.Metal)
-		table.insert(parts, rail)
-	end
-	local handle = part(door, "Handle", Vector3.new(0.16, 0.8, 0.22), at(w / 2 - 0.45, h * 0.45, frontZ - 0.15),
-		Color3.fromRGB(46, 46, 44), Enum.Material.Metal)
-	table.insert(parts, handle)
-	-- each door part remembered relative to the hinge, so the door can swing
+	local leaf = part(door, "Leaf", Vector3.new(dw - 0.1, dh - 0.08, 0.16), at(0, (dh - 0.08) / 2 + 0.04, fz - 0.02), TRIM,
+		Enum.Material.SmoothPlastic)
+	texture(leaf, Enum.NormalId.Front, Tex.door, dw - 0.1, dh - 0.08)
+	texture(leaf, Enum.NormalId.Back, Tex.door, dw - 0.1, dh - 0.08)
+	local handle = part(door, "Handle", Vector3.new(0.24, 0.24, 0.24), at(dw / 2 - 0.35, 3.2, fz - 0.2), BRASS,
+		Enum.Material.Metal, false)
+	handle.Shape = Enum.PartType.Ball
+	local parts = { leaf, handle }
 	local rel = {}
 	for _, p in parts do
 		rel[p] = hingeCF:ToObjectSpace(p.CFrame)
@@ -168,7 +139,7 @@ local function cabinet(parent: Instance, data: any, cab: any, C: any, color: Col
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = "HidePrompt"
 	prompt.ActionText = "Hide"
-	prompt.ObjectText = "Locker"
+	prompt.ObjectText = "Closet"
 	prompt.KeyboardKeyCode = Enum.KeyCode.E
 	prompt.MaxActivationDistance = 6
 	prompt.HoldDuration = 0
@@ -177,14 +148,15 @@ local function cabinet(parent: Instance, data: any, cab: any, C: any, color: Col
 	m.Parent = parent
 	return {
 		model = m, door = door, parts = parts, rel = rel, hinge = hinge, hingeCF = hingeCF, prompt = prompt, data = cab,
-		inside = at(0, 3.0, zc + 0.15),
+		-- inside, facing the door
+		inside = at(0, 3.0, zc + 0.5),
 		out = CFrame.lookAt(Vector3.new((cab.x + cab.fx + 0.5) * s, 3, (cab.z + cab.fz + 0.5) * s),
 			Vector3.new((cab.x + cab.fx * 2 + 0.5) * s, 3, (cab.z + cab.fz * 2 + 0.5) * s)),
 		occupant = nil, open = 0,
 	}
 end
 
--- swing a cabinet's door: 0 shut, 1 wide open
+-- swing a closet's door: 0 shut, 1 wide open
 function WorldBuild.setDoor(cab: any, t: number)
 	cab.open = t
 	local cf = cab.hingeCF * CFrame.Angles(0, t * math.rad(105), 0)
@@ -193,294 +165,203 @@ function WorldBuild.setDoor(cab: any, t: number)
 	end
 end
 
--- an exit door: the doorway out of a Corridors sector, two metal leaves pushed open, EXIT signs both sides
-local function exitDoor(parent: Instance, d: any, s: number, H: number)
-	local c = Vector3.new((d.x + 0.5) * s, 0, (d.z + 0.5) * s)
-	local along = Vector3.new(-d.dz, 0, d.dx)
-	local F = CFrame.fromMatrix(c, along, Vector3.yAxis) -- local -z points out of the Corridors
-	local m = Instance.new("Model")
-	m.Name = "ExitDoor"
-	local top = 7.6
-	part(m, "Lintel", Vector3.new(s, H - top, s), F * CFrame.new(0, (top + H) / 2, 0), WHITE_CONCRETE, Enum.Material.Concrete)
-	for _, sx in { -1, 1 } do
-		part(m, "Jamb", Vector3.new(0.4, top, 0.5), F * CFrame.new(sx * (s / 2 - 0.2), top / 2, -(s / 2 - 0.25)), METAL_DARK,
-			Enum.Material.Metal)
-	end
-	part(m, "Head", Vector3.new(s, 0.4, 0.5), F * CFrame.new(0, top - 0.2, -(s / 2 - 0.25)), METAL_DARK, Enum.Material.Metal)
-	local lw = s / 2 - 0.4
-	for _, sx in { -1, 1 } do
-		-- hinged at the jamb, pushed open out of the Corridors
-		local leaf = F * CFrame.new(sx * (s / 2 - 0.4), 3.7, -(s / 2) - 0.1) * CFrame.Angles(0, sx * math.rad(-100), 0)
-			* CFrame.new(-sx * lw / 2, 0, 0)
-		part(m, "Leaf", Vector3.new(lw, 7.2, 0.18), leaf, DOOR_GREEN, Enum.Material.Metal, false)
-		part(m, "PushBar", Vector3.new(lw * 0.8, 0.18, 0.2), leaf * CFrame.new(0, -0.3, 0.17), METAL, Enum.Material.Metal, false)
-		part(m, "Window", Vector3.new(0.6, 1.2, 0.2), leaf * CFrame.new(0, 1.9, 0), Color3.fromRGB(40, 44, 46),
-			Enum.Material.Glass, false)
-	end
-	for _, side in { -1, 1 } do
-		local sign = part(m, "ExitSign", Vector3.new(2.0, 0.7, 0.28), F * CFrame.new(0, top + 0.75, side * (s / 2 + 0.14)),
-			Color3.fromRGB(30, 24, 22), Enum.Material.SmoothPlastic, false)
-		label(sign, if side < 0 then Enum.NormalId.Front else Enum.NormalId.Back, "EXIT", Color3.fromRGB(255, 52, 40), true)
-		local l = Instance.new("SurfaceLight")
-		l.Face = if side < 0 then Enum.NormalId.Front else Enum.NormalId.Back
-		l.Color = Color3.fromRGB(255, 60, 44)
-		l.Brightness = 0.6
-		l.Range = 9
-		l.Angle = 120
-		l.Shadows = false
-		l.Parent = sign
-	end
-	m.Parent = parent
-end
-
 function WorldBuild.build(data: any, C: any): any
 	local s = C.CELL
 	local H = C.WALL_H
-	local W, Wc = data.W * s, data.W
-	local tiles, zone = data.tiles, data.zone
-	local CORR = Level.CORRIDORS
+	local Wc, Hc = data.W, data.H
+	local W = Wc * s
+	local tiles = data.tiles
 	local folder = Instance.new("Folder")
-	folder.Name = "Level1"
+	folder.Name = "Level"
 	local seed = 3
 	local function rnd(): number
 		seed = (seed * 1103515245 + 12345) % 2147483648
 		return seed / 2147483648
 	end
-	local function cellCF(x: number, z: number, y: number): CFrame
-		return CFrame.new((x + 0.5) * s, y, (z + 0.5) * s)
-	end
-	local function rectCF(r: { number }, y: number): (CFrame, number, number)
-		local x0, z0, x1, z1 = r[1], r[2], r[3], r[4]
-		return CFrame.new((x0 + x1 + 1) * s / 2, y, (z0 + z1 + 1) * s / 2), (x1 - x0 + 1) * s, (z1 - z0 + 1) * s
-	end
-
-	-- floor, the slab overhead, and the waffle of beams under it
-	part(folder, "Floor", Vector3.new(W, 2, W), CFrame.new(W / 2, -1, W / 2), FLOOR, Enum.Material.Concrete)
-	local slab = part(folder, "Ceiling", Vector3.new(W, 1, W), CFrame.new(W / 2, H + 0.5, W / 2), SLAB, Enum.Material.Concrete)
-	slab.CastShadow = false
-	local beams = Instance.new("Folder")
-	beams.Name = "Beams"
-	beams.Parent = folder
-	-- (not over the Corridors: they have their own low, plain ceiling)
-	for k = 2, Wc - 2, 4 do
-		for _, alongZ in { true, false } do
-			local a = 0
-			while a < Wc do
-				local function open(t: number): boolean
-					local x, z = if alongZ then k else t, if alongZ then t else k
-					return zone[z * Wc + x + 1] ~= CORR
-				end
-				if open(a) then
-					local b = a
-					while b + 1 < Wc and open(b + 1) do
-						b += 1
-					end
-					local len, mid = (b - a + 1) * s, (a + b + 1) * s / 2
-					local beam = part(beams, "Beam", if alongZ then Vector3.new(2.2, 1.1, len) else Vector3.new(len, 1.1, 2.2),
-						if alongZ then CFrame.new((k + 0.5) * s, H - 0.55, mid) else CFrame.new(mid, H - 0.55, (k + 0.5) * s),
-						CONCRETE_DARK, Enum.Material.Concrete, false)
-					beam.CastShadow = false
-					a = b + 1
-				else
-					a += 1
-				end
-			end
+	local function tile(x: number, z: number): number
+		if x < 0 or z < 0 or x >= Wc or z >= Hc then
+			return -1
 		end
+		return tiles[z * Wc + x + 1]
 	end
-	-- the Corridors' floor is paler, smoother concrete
-	for _, r in rects(data, function(i)
-		return zone[i] == CORR and tiles[i] ~= 0
-	end) do
-		local cf, sx, sz = rectCF(r, 0.01)
-		part(folder, "CorridorFloor", Vector3.new(sx, 0.02, sz), cf, FLOOR_CORRIDOR, Enum.Material.Concrete, false)
+	local function isWall(x: number, z: number): boolean
+		return tile(x, z) == 0
 	end
 
-	-- walls: grey concrete with a grimy foot and a yellow band in the open zones, white in the Corridors
+	-- the carpet, with two much larger layers of damp patches over it so it never looks tiled
+	local floor = part(folder, "Floor", Vector3.new(W, 2, W), CFrame.new(W / 2, -1, W / 2), CARPET, Enum.Material.Fabric)
+	texture(floor, Enum.NormalId.Top, Tex.carpet, 8, 8)
+	texture(floor, Enum.NormalId.Top, Tex.damp, 48, 48, 13, 29)
+	texture(floor, Enum.NormalId.Top, Tex.damp, 71, 71, 40, 7).Transparency = 0.35
+	-- the drop ceiling
+	local ceil = part(folder, "Ceiling", Vector3.new(W, 1, W), CFrame.new(W / 2, H + 0.5, W / 2), CEILING,
+		Enum.Material.SmoothPlastic)
+	ceil.CastShadow = false
+	texture(ceil, Enum.NormalId.Bottom, Tex.ceiling, 8.8, 8.8)
+
+	-- walls: runs of wall cells along each row and each column, drawn as thin walls down the cells' middles. A run
+	-- reaches the far edge of its end cell (so doorways are a cell wide), unless a wall meets it there from the side.
 	local walls = Instance.new("Folder")
 	walls.Name = "Walls"
 	walls.Parent = folder
-	for _, corr in { false, true } do
-		for _, r in rects(data, function(i)
-			return tiles[i] == 0 and (zone[i] == CORR) == corr
-		end) do
-			local cf, sx, sz = rectCF(r, H / 2)
-			part(walls, "Wall", Vector3.new(sx, H, sz), cf, if corr then WHITE_CONCRETE else CONCRETE, Enum.Material.Concrete)
-			part(walls, "Skirt", Vector3.new(sx + 0.1, 0.8, sz + 0.1), cf * CFrame.new(0, -H / 2 + 0.4, 0),
-				if corr then Color3.fromRGB(150, 146, 136) else GRIME, Enum.Material.Concrete, false)
-			if not corr then
-				part(walls, "Band", Vector3.new(sx + 0.08, 0.7, sz + 0.08), cf * CFrame.new(0, -H / 2 + 3.4, 0), PAINT,
-					Enum.Material.Concrete, false)
+	local covered: { [number]: boolean } = {}
+	local wallParts = 0
+	local function run(alongX: boolean, line: number, a0: number, a1: number)
+		local function cell(a: number): (number, number)
+			if alongX then
+				return a, line
+			end
+			return line, a
+		end
+		local function junction(a: number): boolean
+			local x, z = cell(a)
+			if alongX then
+				return isWall(x, z - 1) or isWall(x, z + 1)
+			end
+			return isWall(x - 1, z) or isWall(x + 1, z)
+		end
+		local lo = if junction(a0) then (a0 + 0.5) * s - T / 2 else a0 * s
+		local hi = if junction(a1) then (a1 + 0.5) * s + T / 2 else (a1 + 1) * s
+		local mid, len = (lo + hi) / 2, hi - lo
+		local c = (line + 0.5) * s
+		local p
+		if alongX then
+			p = part(walls, "Wall", Vector3.new(len, H, T), CFrame.new(mid, H / 2, c), WALLPAPER, Enum.Material.SmoothPlastic)
+		else
+			p = part(walls, "Wall", Vector3.new(T, H, len), CFrame.new(c, H / 2, mid), WALLPAPER, Enum.Material.SmoothPlastic)
+		end
+		paper(p, SIDES, H, lo % WALL_TILE_U)
+		wallParts += 1
+		for a = a0, a1 do
+			local x, z = cell(a)
+			covered[z * Wc + x + 1] = true
+		end
+	end
+	for z = 0, Hc - 1 do
+		local x = 0
+		while x < Wc do
+			if isWall(x, z) then
+				local x1 = x
+				while isWall(x1 + 1, z) do
+					x1 += 1
+				end
+				if x1 > x then
+					run(true, z, x, x1)
+				end
+				x = x1 + 1
+			else
+				x += 1
+			end
+		end
+	end
+	for x = 0, Wc - 1 do
+		local z = 0
+		while z < Hc do
+			if isWall(x, z) then
+				local z1 = z
+				while isWall(x, z1 + 1) do
+					z1 += 1
+				end
+				if z1 > z then
+					run(false, x, z, z1)
+				end
+				z = z1 + 1
+			else
+				z += 1
+			end
+		end
+	end
+	-- lone wall cells: a stub of wall a cell long, along the line it sits on; pillars: square, papered all round
+	for z = 0, Hc - 1 do
+		for x = 0, Wc - 1 do
+			local t = tile(x, z)
+			local cf = CFrame.new((x + 0.5) * s, H / 2, (z + 0.5) * s)
+			if t == 0 and not covered[z * Wc + x + 1] then
+				local alongX = z % 2 == 0
+				local p = part(walls, "Wall", if alongX then Vector3.new(s, H, T) else Vector3.new(T, H, s), cf, WALLPAPER,
+					Enum.Material.SmoothPlastic)
+				paper(p, SIDES, H, rnd() * WALL_TILE_U)
+				wallParts += 1
+			elseif t == 2 then
+				local p = part(walls, "Pillar", Vector3.new(2.6, H, 2.6), cf, WALLPAPER, Enum.Material.SmoothPlastic)
+				paper(p, SIDES, H, rnd() * WALL_TILE_U)
+				wallParts += 1
 			end
 		end
 	end
 
-	-- pillars: hazard-striped feet, bay codes painted on
-	local pillarFolder = Instance.new("Folder")
-	pillarFolder.Name = "Pillars"
-	pillarFolder.Parent = folder
-	for i = 1, #tiles do
-		if tiles[i] == 2 then
-			local x, z = (i - 1) % Wc, (i - 1) // Wc
-			local p = part(pillarFolder, "Pillar", Vector3.new(s - 0.4, H, s - 0.4), cellCF(x, z, H / 2), CONCRETE,
-				Enum.Material.Concrete)
-			part(pillarFolder, "Hazard", Vector3.new(s - 0.3, 1.3, s - 0.3), cellCF(x, z, 0.65), PAINT, Enum.Material.Concrete, false)
-			part(pillarFolder, "HazardTop", Vector3.new(s - 0.3, 0.22, s - 0.3), cellCF(x, z, 1.41), Color3.fromRGB(24, 24, 22),
-				Enum.Material.Concrete, false)
-			local code = string.char(65 + (z // 4) % 26) .. tostring(x // 4 + 1)
-			local tag = part(pillarFolder, "Code", Vector3.new(1.6, 0.9, 0.05), cellCF(x, z, 5.2) * CFrame.new(0, 0, -(s - 0.4) / 2 - 0.03),
-				Color3.fromRGB(28, 28, 26), Enum.Material.SmoothPlastic, false)
-			label(tag, Enum.NormalId.Front, code, PAINT)
-			p:SetAttribute("Code", code)
-		end
-	end
-
-	-- faded parking bays between the garage pillars
-	local paint = Instance.new("Folder")
-	paint.Name = "Paint"
-	paint.Parent = folder
-	for i = 1, #tiles do
-		local x, z = (i - 1) % Wc, (i - 1) // Wc
-		if zone[i] == Level.GARAGE and tiles[i] == 1 and x % 4 == 0 and z % 4 == 2 then
-			local line = part(paint, "BayLine", Vector3.new(0.25, 0.02, s * 1.6), cellCF(x, z, 0.01), PAINT,
-				Enum.Material.SmoothPlastic, false)
-			line.Transparency = 0.45
-		end
-	end
-
-	-- shelving: blue uprights, orange beams, three levels of boxes and crates (solid to the eye, as to the Pacer)
-	local shelfFolder = Instance.new("Folder")
-	shelfFolder.Name = "Shelves"
-	shelfFolder.Parent = folder
-	for _, r in rects(data, function(i)
-		return tiles[i] == 3
-	end) do
-		local cf, sx, sz = rectCF(r, 0)
-		sx, sz = sx - 0.4, sz - 0.4
-		local sh = H - 1.6
-		for _, y in { 0.2, sh * 0.34, sh * 0.67, sh } do
-			part(shelfFolder, "Beam", Vector3.new(sx, 0.25, sz), cf * CFrame.new(0, y, 0), RACK_BEAM, Enum.Material.Metal)
-		end
-		local long = math.max(sx, sz)
-		local alongX = sx > sz
-		local posts = math.max(2, math.floor(long / 8) + 1)
-		for k = 0, posts - 1 do
-			local a = -long / 2 + 0.15 + k * (long - 0.3) / (posts - 1)
-			for _, side in { -1, 1 } do
-				local off = if alongX then Vector3.new(a, sh / 2, side * (sz / 2 - 0.15)) else Vector3.new(side * (sx / 2 - 0.15), sh / 2, a)
-				part(shelfFolder, "Upright", Vector3.new(0.25, sh, 0.25), cf * CFrame.new(off), RACK_POST, Enum.Material.Metal)
-			end
-		end
-		for lvl = 0, 2 do
-			local y0 = 0.35 + lvl * sh * 0.335
-			local room = sh * 0.33 - 0.5
-			-- a run of boxes along the shelf: a few long blocks of differing heights
-			local n = math.max(1, math.floor(long / 5))
-			for k = 0, n - 1 do
-				local seg = long / n
-				local bh = room * (0.55 + rnd() * 0.45)
-				local isCrate = rnd() < 0.3
-				local size = if alongX then Vector3.new(seg - 0.5, bh, sz - 0.3) else Vector3.new(sx - 0.3, bh, seg - 0.5)
-				local a = -long / 2 + seg * (k + 0.5)
-				local off = if alongX then Vector3.new(a, y0 + bh / 2, 0) else Vector3.new(0, y0 + bh / 2, a)
-				part(shelfFolder, if isCrate then "Crate" else "Boxes", size, cf * CFrame.new(off),
-					if isCrate then Color3.fromRGB(122 + math.floor(rnd() * 20), 92, 58)
-						else Color3.fromRGB(150 + math.floor(rnd() * 30), 118 + math.floor(rnd() * 20), 78),
-					if isCrate then Enum.Material.WoodPlanks else Enum.Material.Cardboard)
+	-- lintels over about half the one-cell doorways (the rest go all the way up)
+	local trims = Instance.new("Folder")
+	trims.Name = "Trim"
+	trims.Parent = folder
+	for z = 1, Hc - 2 do
+		for x = 1, Wc - 2 do
+			if tile(x, z) == 1 then
+				local ew = isWall(x - 1, z) and isWall(x + 1, z) and tile(x, z - 1) == 1 and tile(x, z + 1) == 1
+				local ns = isWall(x, z - 1) and isWall(x, z + 1) and tile(x - 1, z) == 1 and tile(x + 1, z) == 1
+				if (ew or ns) and rnd() < 0.5 then
+					local top = 7.8 + rnd() * 0.6
+					local cf = CFrame.new((x + 0.5) * s, (top + H) / 2, (z + 0.5) * s)
+					local p = part(trims, "Lintel", if ew then Vector3.new(s, H - top, T) else Vector3.new(T, H - top, s), cf,
+						WALLPAPER, Enum.Material.SmoothPlastic)
+					paper(p, SIDES, H)
+				end
 			end
 		end
 	end
 
-	-- crates: stacks of two or three, slightly askew, up past eye height
-	local crateFolder = Instance.new("Folder")
-	crateFolder.Name = "Crates"
-	crateFolder.Parent = folder
-	for i = 1, #tiles do
-		if tiles[i] == 5 then
-			local x, z = (i - 1) % Wc, (i - 1) // Wc
-			local y = 0
-			local sizes = if rnd() < 0.5 then { 3.6, 3.2, 2.6 } else { 3.6, 3.3 }
-			for k, c in sizes do
-				local cf = cellCF(x, z, y + c / 2) * CFrame.Angles(0, (rnd() - 0.5) * (if k == 1 then 0.1 else 0.5), 0)
-					* CFrame.new((rnd() - 0.5) * 0.3, 0, (rnd() - 0.5) * 0.3)
-				part(crateFolder, "Crate", Vector3.new(c, c, c), cf, Color3.fromRGB(118 + math.floor(rnd() * 30), 90 + math.floor(rnd() * 16), 56),
-					Enum.Material.WoodPlanks)
-				y += c
+	-- wall sockets, here and there along the walls just above the baseboard
+	local sockets = 0
+	for _ = 1, 400 do
+		if sockets >= 130 then
+			break
+		end
+		local x, z = math.floor(rnd() * Wc), math.floor(rnd() * Hc)
+		if isWall(x, z) then
+			for _, d in { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } } do
+				-- a straight bit of wall (wall on both sides along it) with floor in front
+				local along = isWall(x + d[2], z + d[1]) and isWall(x - d[2], z - d[1])
+				if along and tile(x + d[1], z + d[2]) == 1 then
+					local n = Vector3.new(d[1], 0, d[2])
+					local pos = Vector3.new((x + 0.5) * s, 1.15, (z + 0.5) * s) + n * (T / 2 + 0.03)
+					local plate = part(trims, "Socket", Vector3.new(0.42, 0.66, 0.06), CFrame.lookAt(pos, pos + n), TRIM,
+						Enum.Material.SmoothPlastic, false)
+					for _, oy in { 0.14, -0.14 } do
+						part(trims, "Outlet", Vector3.new(0.16, 0.12, 0.04), plate.CFrame * CFrame.new(0, oy, -0.04),
+							Color3.fromRGB(60, 56, 46), Enum.Material.SmoothPlastic, false)
+					end
+					sockets += 1
+					break
+				end
 			end
 		end
 	end
 
-	-- lockers
+	-- closets
 	local cabFolder = Instance.new("Folder")
 	cabFolder.Name = "Cabinets"
 	cabFolder.Parent = folder
 	local cabinets = {}
-	for _, c in data.cabinets do
-		cabinets[c.idx] = cabinet(cabFolder, data, c, C, LOCKERS[math.floor(rnd() * #LOCKERS) + 1])
+	for _, cab in data.cabinets do
+		cabinets[cab.idx] = closet(cabFolder, data, cab, C)
 	end
 
-	-- exit doors into the Corridors
-	local doorFolder = Instance.new("Folder")
-	doorFolder.Name = "Doors"
-	doorFolder.Parent = folder
-	for _, d in data.doors or {} do
-		exitDoor(doorFolder, d, s, H)
-	end
-
-	-- pipes under the slab, leaking
-	local pipeFolder = Instance.new("Folder")
-	pipeFolder.Name = "Pipes"
-	pipeFolder.Parent = folder
-	for pi, p in data.pipes or {} do
-		local len = (p.to - p.from + 1) * s
-		for k = 0, p.n - 1 do
-			local dia = 0.5 + ((pi + k) % 3) * 0.25
-			local y = H - 1.7 - k * 0.15
-			local off = (k - (p.n - 1) / 2) * 1.1
-			local mid = (p.from + p.to + 1) * s / 2
-			local cf = if p.alongX then CFrame.new(mid, y, p.line * s + off)
-				else CFrame.new(p.line * s + off, y, mid) * CFrame.Angles(0, math.pi / 2, 0)
-			local pipe = part(pipeFolder, "Pipe", Vector3.new(len, dia, dia), cf, PIPES[(pi + k) % 3 + 1],
-				Enum.Material.Metal, false)
-			pipe.Shape = Enum.PartType.Cylinder
-			pipe.CastShadow = true
-		end
-		for a = p.from, p.to, 4 do -- hangers
-			local pos = if p.alongX then Vector3.new((a + 0.5) * s, H - 0.9, p.line * s)
-				else Vector3.new(p.line * s, H - 0.9, (a + 0.5) * s)
-			part(pipeFolder, "Hanger", Vector3.new(0.12, 1.6, 0.12), CFrame.new(pos), METAL_DARK, Enum.Material.Metal, false)
-		end
-		for _, a in p.drips do
-			local pos = if p.alongX then Vector3.new((a + 0.5) * s, H - 2.1, p.line * s)
-				else Vector3.new(p.line * s, H - 2.1, (a + 0.5) * s)
-			local drip = part(pipeFolder, "Leak", Vector3.new(0.2, 0.2, 0.2), CFrame.new(pos), METAL_DARK, Enum.Material.Metal, false)
-			drip.Transparency = 1
-			local e = Instance.new("ParticleEmitter")
-			e.Texture = "rbxasset://textures/particles/sparkles_main.dds"
-			e.Color = ColorSequence.new(Color3.fromRGB(170, 190, 200))
-			e.LightEmission = 0.2
-			e.Size = NumberSequence.new(0.09)
-			e.Transparency = NumberSequence.new(0.25)
-			e.Lifetime = NumberRange.new(0.5, 0.55)
-			e.Rate = 2.5
-			e.Speed = NumberRange.new(0)
-			e.Acceleration = Vector3.new(0, -60, 0)
-			e.EmissionDirection = Enum.NormalId.Bottom
-			e.Parent = drip
-		end
-	end
-
-	-- puddles: dark, still, reflecting the tubes
+	-- wet spots in the carpet
 	for _, pd in data.puddles or {} do
 		local r = pd.r
-		local puddle = part(folder, "Puddle", Vector3.new(0.04, r * 2, r * 2),
-			cellCF(pd.x, pd.z, 0.02) * CFrame.Angles(0, rnd() * 3, math.pi / 2), Color3.fromRGB(36, 40, 42), Enum.Material.Glass, false)
-		puddle.Shape = Enum.PartType.Cylinder
-		puddle.Transparency = 0.25
-		puddle.Reflectance = 0.3
-		puddle.CastShadow = false
+		local spot = part(folder, "Wet", Vector3.new(r * 2, 0.02, r * 2),
+			CFrame.new((pd.x + 0.5) * s, 0.012, (pd.z + 0.5) * s) * CFrame.Angles(0, math.rad(pd.rot or 0), 0), CARPET,
+			Enum.Material.SmoothPlastic, false)
+		spot.Transparency = 1
+		spot.CanQuery = false
+		spot.CastShadow = false
+		local d = Instance.new("Decal")
+		d.Texture = Tex.wet
+		d.Face = Enum.NormalId.Top
+		d.Parent = spot
 	end
 
-	-- fluorescent tubes on drop rods (the client lights the ones near you)
+	-- fluorescent troffers set into the ceiling grid (the client lights the ones near you)
 	local lightFolder = Instance.new("Folder")
 	lightFolder.Name = "Lights"
 	lightFolder.Parent = folder
@@ -489,23 +370,22 @@ function WorldBuild.build(data: any, C: any): any
 	fixtures.Parent = folder
 	local panels = {}
 	for _, l in data.lights do
-		local corr = l.zone == CORR
-		local y = if corr then H - 0.35 else H - 1.45
 		local rot = if l.alongX then CFrame.identity else CFrame.Angles(0, math.pi / 2, 0)
-		local base = cellCF(l.x, l.z, y) * rot
-		local len = if corr then 2.4 else 3.6
-		part(fixtures, "Housing", Vector3.new(len + 0.2, 0.22, 0.7), base * CFrame.new(0, 0.16, 0), METAL, Enum.Material.Metal, false)
-		if not corr then
-			part(fixtures, "Rod", Vector3.new(0.08, 1.3, 0.08), base * CFrame.new(0, 0.9, 0), METAL_DARK, Enum.Material.Metal, false)
-		end
-		local p = part(lightFolder, "Panel", Vector3.new(len, 0.14, 0.42), base,
-			if l.state == "dead" then TUBE_DEAD else TUBE, if l.state == "dead" then Enum.Material.SmoothPlastic else Enum.Material.Neon,
-			false)
+		local base = CFrame.new((l.x + 0.5) * s, H - 0.05, (l.z + 0.5) * s) * rot
+		local fr = part(fixtures, "Troffer", Vector3.new(4.5, 0.1, 2.3), base * CFrame.new(0, 0.02, 0), FRAME,
+			Enum.Material.Metal, false)
+		fr.CastShadow = false
+		local p = part(lightFolder, "Panel", Vector3.new(4.1, 0.1, 1.9), base * CFrame.new(0, -0.01, 0),
+			if l.state == "dead" then TUBE_DEAD else TUBE,
+			if l.state == "dead" then Enum.Material.SmoothPlastic else Enum.Material.Neon, false)
+		p.CastShadow = false
 		p:SetAttribute("State", l.state)
 		p:SetAttribute("Zone", l.zone)
+		p:SetAttribute("Dark", l.dark)
 		table.insert(panels, p)
 	end
 
+	folder:SetAttribute("WallParts", wallParts)
 	folder.Parent = workspace
 	return { folder = folder, cabinets = cabinets, panels = panels }
 end

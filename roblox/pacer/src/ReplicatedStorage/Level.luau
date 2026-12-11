@@ -1,26 +1,27 @@
--- Level 1, the "Habitable Zone", as the Backrooms wiki describes it, generated from a fixed seed (the same layout
--- every server, so what the Pacer learns stays true). Pure Luau: the server builds the parts from it, and the
--- local tests run the AI on it.
+-- Level 0, "The Lobby", as the Backrooms wiki describes it, generated from a fixed seed (the same layout every
+-- server, so what the Pacer learns stays true). Pure Luau: the server builds the parts from it, and the local tests
+-- run the AI on it.
 --
--- A chimera of an underground parking garage and an abandoned warehouse: grey concrete floors and walls, huge
--- concrete pillars, wide open spaces cut up by randomly segmented hallways, metal shelving and wooden crates, pipes
--- along the ceiling leaking into puddles, fluorescent lights that flicker and black out, and metal doors under
--- exit signs that lead into the Corridors: narrow, dim, white concrete passages and small rooms.
--- Zones, by region of a ROOMS x ROOMS lattice (each region PITCH cells across):
---   garage     a lattice of huge pillars, some of them joined by stretches of wall
---   warehouse  rows of metal shelving with aisles between, stacks of crates, a sparser lattice of pillars
---   corridors  walled off; narrow passages and small rooms with lockers, reached through exit doors
--- and long segmented hallways run through the open zones. Lockers stand against walls: a wanderer can hide in one;
--- the Pacer can't see in, but it can pull one open.
+-- An endless maze of empty office rooms: mono-yellow wallpaper, old moist carpet, a drop ceiling of stained tiles
+-- with fluorescent troffers humming at full buzz. The rooms are "randomly segmented": walls at odd intervals,
+-- doorways with no doors, partial walls, wall stubs standing on their own, dead ends. Three kinds of place, by
+-- region of a ROOMS x ROOMS lattice (each region PITCH cells across):
+--   lobby    the classic: rooms of every size cut up by walls with one to three doorways each
+--   pillars  big open rooms held up by square pillars, their walls mostly gaps
+--   halls    long narrow hallways, branching and dead-ending
+-- A few regions are dark: most of their lights are dead. Closets stand against the walls (most at the end of dead
+-- ends and in nooks): a wanderer can hide in one; the Pacer can't see in, but it can pull one open.
 --
--- Tiles: 0 wall, 1 floor, 2 pillar, 3 shelf, 4 cabinet (a locker), 5 crates. Only floor is walkable; everything
--- else blocks sight.
+-- Walls run along even rows and columns, rooms take the odd ones, so a later wall can never block an earlier
+-- doorway. The server draws each wall cell as a thin wall down its middle.
+-- Tiles: 0 wall, 1 floor, 2 pillar, 4 closet (a "cabinet" to the AI). Only floor is walkable; everything else blocks
+-- sight. (3 and 5 were Level 1's shelves and crates; unused here.)
 
 local Level = {}
 
 Level.WALL, Level.FLOOR, Level.PILLAR, Level.SHELF, Level.CABINET, Level.CRATES = 0, 1, 2, 3, 4, 5
-Level.GARAGE, Level.WAREHOUSE, Level.CORRIDORS = 1, 2, 3
-Level.ZONE_NAMES = { "garage", "warehouse", "corridors" }
+Level.LOBBY, Level.PILLARS, Level.HALLS = 1, 2, 3
+Level.ZONE_NAMES = { "lobby", "pillars", "halls" }
 
 local function rng(seed: number)
 	local s = seed % 2147483646 + 1
@@ -55,11 +56,11 @@ function Level.generate(seed: number, C: any): any
 	local R = rng(seed)
 	local N = C.ROOMS
 	local P = 7 -- region pitch in cells
-	local W = N * P + 1
+	local W = N * P -- odd: the outer walls sit on rows 0 and W - 1, both even
 	local H = W
-	local GARAGE, WAREHOUSE, CORRIDORS = Level.GARAGE, Level.WAREHOUSE, Level.CORRIDORS
+	local LOBBY, PILLARS, HALLS = Level.LOBBY, Level.PILLARS, Level.HALLS
 	local tiles = table.create(W * H, 1)
-	local zone = table.create(W * H, GARAGE)
+	local zone = table.create(W * H, LOBBY)
 	local function idx(x: number, z: number): number
 		return z * W + x + 1
 	end
@@ -94,9 +95,8 @@ function Level.generate(seed: number, C: any): any
 	end
 
 	-- -------------------------------------------------------------------------------------- zones
-	-- each region takes the zone of the nearest of a dozen seed points, so the zones come in irregular patches
-	local plan = { GARAGE, GARAGE, GARAGE, GARAGE, GARAGE, WAREHOUSE, WAREHOUSE, WAREHOUSE, CORRIDORS, CORRIDORS,
-		CORRIDORS, CORRIDORS }
+	-- each region takes the kind of the nearest of a dozen seed points, so they come in irregular patches
+	local plan = { LOBBY, LOBBY, LOBBY, LOBBY, LOBBY, LOBBY, LOBBY, PILLARS, PILLARS, PILLARS, HALLS, HALLS, HALLS }
 	local seeds = {}
 	for _, zn in plan do
 		table.insert(seeds, { x = R.next() * N, z = R.next() * N, zone = zn, alongX = R.chance(0.5) })
@@ -106,14 +106,13 @@ function Level.generate(seed: number, C: any): any
 		for i = 0, N - 1 do
 			local best, bd = seeds[1], math.huge
 			for _, s in seeds do
-				-- the Corridors' seeds reach less far: they should be pockets, not half the level
-				local d = ((i + 0.5 - s.x) ^ 2 + (j + 0.5 - s.z) ^ 2) * (if s.zone == CORRIDORS then 1.9 else 1)
+				local d = ((i + 0.5 - s.x) ^ 2 + (j + 0.5 - s.z) ^ 2) * (if s.zone == LOBBY then 0.8 else 1)
 				if d < bd then
 					best, bd = s, d
 				end
 			end
 			table.insert(rooms, { i = i, j = j, x0 = i * P, z0 = j * P, zone = best.zone, alongX = best.alongX,
-				kind = Level.ZONE_NAMES[best.zone] })
+				kind = Level.ZONE_NAMES[best.zone], dark = false })
 		end
 	end
 	local function room(i: number, j: number): any
@@ -128,242 +127,113 @@ function Level.generate(seed: number, C: any): any
 			zone[idx(x, z)] = room(i, j).zone
 		end
 	end
-
-	-- -------------------------------------------------------------------------------------- the Corridors
-	-- walled-off sectors: each region gets a small room (most do) round its centre, passages join neighbouring
-	-- regions (a spanning tree, then some loops), and exit doors lead out into the open zones
-	local function carve(x: number, z: number)
-		set(x, z, 1)
-	end
-	local function carveLine(ax: number, az: number, bx: number, bz: number)
-		local dx, dz = if bx > ax then 1 elseif bx < ax then -1 else 0, if bz > az then 1 elseif bz < az then -1 else 0
-		local x, z = ax, az
-		carve(x, z)
-		while x ~= bx or z ~= bz do
-			if x ~= bx then
-				x += dx
-			else
-				z += dz
-			end
-			carve(x, z)
-		end
-	end
-	local doors = {}
-	local sectorOf: { [number]: number } = {}
-	for _, r in rooms do
-		if r.zone == CORRIDORS then
-			for x = r.x0, r.x0 + P - 1 do
-				for z = r.z0, r.z0 + P - 1 do
-					set(x, z, 0)
-				end
-			end
-		end
-	end
-	local sectors = {}
-	for _, r in rooms do
-		if r.zone == CORRIDORS and not sectorOf[r.j * N + r.i + 1] then
-			-- this region's sector: every corridor region connected to it
-			local list = { r }
-			local key = r.j * N + r.i + 1
-			sectorOf[key] = #sectors + 1
-			local head = 1
-			while head <= #list do
-				local a = list[head]
-				head += 1
-				for _, d in DIRS do
-					local b = room(a.i + d[1], a.j + d[2])
-					if b and b.zone == CORRIDORS and not sectorOf[b.j * N + b.i + 1] then
-						sectorOf[b.j * N + b.i + 1] = #sectors + 1
-						table.insert(list, b)
-					end
-				end
-			end
-			table.insert(sectors, list)
-		end
-	end
-	for _, list in sectors do
-		for _, r in list do
-			local cx, cz = r.x0 + 3, r.z0 + 3
-			r.cx, r.cz = cx, cz
-			carve(cx, cz)
-			if R.chance(0.8) then
-				local w, h = R.int(3, 5), R.int(3, 5)
-				local rx, rz = r.x0 + 1 + R.int(0, 5 - w), r.z0 + 1 + R.int(0, 5 - h)
-				for x = rx, rx + w - 1 do
-					for z = rz, rz + h - 1 do
-						carve(x, z)
-					end
-				end
-				r.box = { rx, rz, rx + w - 1, rz + h - 1 }
-				carveLine(cx, cz, rx + w // 2, rz + h // 2)
-			end
-		end
-		-- passages: a randomised depth-first tree over the sector's regions, then loops
-		local linked: { [string]: boolean } = {}
-		local function link(a: any, b: any)
-			local k = if a.i + a.j * N < b.i + b.j * N then `{a.i},{a.j},{b.i},{b.j}` else `{b.i},{b.j},{a.i},{a.j}`
-			if linked[k] then
-				return
-			end
-			linked[k] = true
-			if a.i ~= b.i then -- across x, with a jog along z on the way
-				local zr = a.cz + R.int(-2, 2)
-				local mx = (if b.i > a.i then a.x0 + P else a.x0) + R.int(-1, 0)
-				carveLine(a.cx, a.cz, a.cx, zr)
-				carveLine(a.cx, zr, mx, zr)
-				carveLine(mx, zr, mx, b.cz)
-				carveLine(mx, b.cz, b.cx, b.cz)
-			else
-				local xr = a.cx + R.int(-2, 2)
-				local mz = (if b.j > a.j then a.z0 + P else a.z0) + R.int(-1, 0)
-				carveLine(a.cx, a.cz, xr, a.cz)
-				carveLine(xr, a.cz, xr, mz)
-				carveLine(xr, mz, b.cx, mz)
-				carveLine(b.cx, mz, b.cx, b.cz)
-			end
-		end
-		local seen: { [any]: boolean } = { [list[1]] = true }
-		local stack = { list[1] }
-		while #stack > 0 do
-			local a = stack[#stack]
-			local opts = {}
-			for _, d in DIRS do
-				local b = room(a.i + d[1], a.j + d[2])
-				if b and b.zone == CORRIDORS and not seen[b] then
-					table.insert(opts, b)
-				end
-			end
-			if #opts == 0 then
-				table.remove(stack)
-			else
-				local b = opts[R.int(1, #opts)]
-				seen[b] = true
-				link(a, b)
-				table.insert(stack, b)
-			end
-		end
-		for _, a in list do
-			for _, d in { { 1, 0 }, { 0, 1 } } do
-				local b = room(a.i + d[1], a.j + d[2])
-				if b and b.zone == CORRIDORS and R.chance(0.3) then
-					link(a, b)
-				end
-			end
-		end
-		-- exit doors: where the sector meets the open zones; at least two, one per four regions or so
-		local exits = {}
-		for _, a in list do
-			for _, d in DIRS do
-				local b = room(a.i + d[1], a.j + d[2])
-				if b and b.zone ~= CORRIDORS then
-					table.insert(exits, { a, d })
-				end
-			end
-		end
-		R.shuffle(exits)
-		local want = math.max(2, math.ceil(#list / 3))
-		local used: { [any]: boolean } = {}
-		local made = 0
-		for _, e in exits do
-			if made >= want then
-				break
-			end
-			local a, d = e[1], e[2]
-			if not used[a] or made + (#exits - made) <= want then
-				used[a] = true
-				made += 1
-				-- out from the centre along a jogged line to the region's edge: the door is the edge cell
-				local o = R.int(-2, 2)
-				local dx, dz
-				if d[1] ~= 0 then
-					dx = if d[1] > 0 then a.x0 + P - 1 else a.x0
-					carveLine(a.cx, a.cz, a.cx, a.cz + o)
-					carveLine(a.cx, a.cz + o, dx, a.cz + o)
-					dz = a.cz + o
-				else
-					dz = if d[2] > 0 then a.z0 + P - 1 else a.z0
-					carveLine(a.cx, a.cz, a.cx + o, a.cz)
-					carveLine(a.cx + o, a.cz, a.cx + o, dz)
-					dx = a.cx + o
-				end
-				table.insert(doors, { x = dx, z = dz, dx = d[1], dz = d[2] })
+	-- the dark patches: a few regions and the ones round them, where the lights have mostly died
+	for _ = 1, 3 do
+		local ci, cj = R.int(1, N - 2), R.int(1, N - 2)
+		for _, r in rooms do
+			if math.abs(r.i - ci) + math.abs(r.j - cj) <= (if R.chance(0.5) then 1 else 0) + 1 and R.chance(0.8) then
+				r.dark = true
 			end
 		end
 	end
 
-	-- -------------------------------------------------------------------------------------- the open zones
-	local function open(x: number, z: number): boolean
-		local zn = zoneAt(x, z)
-		return inside(x, z) and (zn == GARAGE or zn == WAREHOUSE)
-	end
-	-- the pillar lattice: every 4 cells in the garage, every 8 in the warehouse
-	local pillars: { [number]: boolean } = {}
-	for x = 2, W - 2, 4 do
-		for z = 2, H - 2, 4 do
-			local zn = zoneAt(x, z)
-			if open(x, z) and (zn == GARAGE or (x % 8 == 2 and z % 8 == 2)) then
-				set(x, z, 2)
-				pillars[idx(x, z)] = true
+	-- -------------------------------------------------------------------------------------- the rooms
+	-- recursive division: split a room with a wall (on an even line) that has doorways in it (on odd cells), then
+	-- split each side, until the rooms are the size this kind of place has
+	local function doorways(len: number, zn: number): { [number]: boolean }
+		-- which of a wall's cells (0-based along it, even offsets only: those are odd cells) are left open
+		local open = {}
+		local slots = len // 2 + 1
+		if zn == PILLARS then
+			-- mostly gaps: a stretch of wall here and there
+			for k = 0, slots - 1 do
+				if R.chance(0.6) then
+					open[k * 2] = true
+				end
+			end
+			if R.chance(0.35) then
+				return open
 			end
 		end
-	end
-	-- stretches of wall between garage pillars, one span or a run of them
-	for x = 2, W - 2, 4 do
-		for z = 2, H - 2, 4 do
-			if pillars[idx(x, z)] and zoneAt(x, z) == GARAGE then
-				for _, d in { { 1, 0 }, { 0, 1 } } do
-					if R.chance(0.17) then
-						local spans = if R.chance(0.3) then 2 else 1
-						local px, pz = x, z
-						for _ = 1, spans do
-							local qx, qz = px + d[1] * 4, pz + d[2] * 4
-							if not pillars[idx(qx, qz)] or zoneAt(qx, qz) ~= GARAGE then
-								break
-							end
-							for k = 1, 3 do
-								set(px + d[1] * k, pz + d[2] * k, 0)
-							end
-							px, pz = qx, qz
-						end
-					end
+		local n = if zn == HALLS then (if R.chance(0.08) then 2 else 1) else 1 + (if R.chance(0.45) then 1 else 0)
+			+ (if len > 12 and R.chance(0.4) then 1 else 0)
+		for _ = 1, n do
+			local k = R.int(0, slots - 1) * 2
+			open[k] = true
+			-- a wide opening now and then (three cells)
+			if zn == LOBBY and R.chance(0.18) and k + 2 < len then
+				open[k + 1], open[k + 2] = true, true
+			end
+		end
+		-- a partial wall: open from one end
+		if zn == LOBBY and len > 6 and R.chance(0.12) then
+			local from = R.int(len // 3, len - 1)
+			if R.chance(0.5) then
+				for k = from, len - 1 do
+					open[k] = true
+				end
+			else
+				for k = 0, len - 1 - from do
+					open[k] = true
 				end
 			end
 		end
+		return open
 	end
-	-- warehouse shelving: rows one cell deep with two-cell aisles, broken into runs, some stacked with crates
-	local rowShift = {}
-	for k = 0, W do
-		rowShift[k] = R.int(0, 8)
-	end
-	for x = 1, W - 2 do
-		for z = 1, H - 2 do
-			if zoneAt(x, z) == WAREHOUSE and get(x, z) == 1 then
-				local i, j = regionOf(x, z)
-				local alongX = room(i, j).alongX
-				local a, b = if alongX then x else z, if alongX then z else x -- along the row, across the rows
-				if b % 3 == 0 and (a + rowShift[b]) % 9 < 6 then
-					local nearPillar = false
-					for _, d in DIRS do
-						if pillars[idx(x + d[1], z + d[2])] then
-							nearPillar = true
-						end
-					end
-					if not nearPillar then
-						set(x, z, if R.chance(0.14) then 5 else 3)
-					end
-				end
+	local stack = { { 1, 1, W - 2, H - 2 } }
+	while #stack > 0 do
+		local r = table.remove(stack) :: { number }
+		local x0, z0, x1, z1 = r[1], r[2], r[3], r[4]
+		local w, h = x1 - x0 + 1, z1 - z0 + 1
+		local zn = zoneAt((x0 + x1) // 2, (z0 + z1) // 2)
+		local stop = if zn == HALLS then (if R.chance(0.15) then 3 else 1) elseif zn == PILLARS then R.int(9, 19)
+			else R.int(3, 9)
+		if (w <= stop and h <= stop) or (w < 3 and h < 3) then
+			continue
+		end
+		-- a big room now and then in the lobby
+		if zn == LOBBY and w * h <= 80 and w > 2 and h > 2 and R.chance(0.14) then
+			continue
+		end
+		local vertical
+		if w < 3 then
+			vertical = false
+		elseif h < 3 then
+			vertical = true
+		elseif w > h * 1.3 then
+			vertical = true
+		elseif h > w * 1.3 then
+			vertical = false
+		else
+			vertical = R.chance(0.5)
+		end
+		if vertical then
+			local wx = x0 + 1 + 2 * R.int(0, (w - 3) // 2)
+			local open = doorways(h, zn)
+			for z = z0, z1 do
+				set(wx, z, if open[z - z0] then 1 else 0)
 			end
+			table.insert(stack, { x0, z0, wx - 1, z1 })
+			table.insert(stack, { wx + 1, z0, x1, z1 })
+		else
+			local wz = z0 + 1 + 2 * R.int(0, (h - 3) // 2)
+			local open = doorways(w, zn)
+			for x = x0, x1 do
+				set(x, wz, if open[x - x0] then 1 else 0)
+			end
+			table.insert(stack, { x0, z0, x1, wz - 1 })
+			table.insert(stack, { x0, wz + 1, x1, z1 })
 		end
 	end
 
-	-- -------------------------------------------------------------------------------------- segmented hallways
-	-- long, two cells wide, between pillar rows; their walls come in stretches with gaps
+	-- -------------------------------------------------------------------------------------- long hallways
+	-- a few straight hallways that run on and on through the lobby, doorways off them every so often
 	local halls = {}
-	for _ = 1, 4 do
+	for _ = 1, 3 do
 		local alongX = R.chance(0.5)
-		local line = 4 * R.int(1, (W - 6) // 4) - 1 -- the first of its two rows: never on a pillar row
-		local from = R.int(1, W // 3)
-		local to = math.min(W - 2, from + R.int(W // 2, W - 4))
+		local line = 2 * R.int(1, (W - 3) // 2) + 1 -- odd
+		local from = 2 * R.int(0, W // 6) + 1
+		local to = math.min(W - 2, from + 2 * R.int(W // 4, W // 2 - 2))
 		table.insert(halls, { alongX = alongX, line = line, from = from, to = to })
 		local function at(a: number, b: number): (number, number)
 			if alongX then
@@ -371,41 +241,135 @@ function Level.generate(seed: number, C: any): any
 			end
 			return b, a
 		end
-		local wallOn = { R.chance(0.5), R.chance(0.5) }
-		local runLeft = { R.int(2, 8), R.int(2, 8) }
 		for a = from, to do
-			local x0, z0 = at(a, line)
-			local x1, z1 = at(a, line + 1)
-			if open(x0, z0) and open(x1, z1) then
-				set(x0, z0, 1)
-				set(x1, z1, 1)
-				for s, b in { line - 1, line + 2 } do
-					runLeft[s] -= 1
-					if runLeft[s] <= 0 then
-						wallOn[s] = not wallOn[s]
-						runLeft[s] = if wallOn[s] then R.int(4, 10) else R.int(1, 3)
-					end
-					local wx, wz = at(a, b)
-					if wallOn[s] and open(wx, wz) then
-						set(wx, wz, 0)
-					end
+			local x, z = at(a, line)
+			set(x, z, 1)
+			for _, b in { line - 1, line + 1 } do
+				local wx, wz = at(a, b)
+				-- the side walls, with a doorway on about one odd cell in five
+				if a % 2 == 1 and R.chance(0.2) then
+					set(wx, wz, 1)
+				elseif zoneAt(wx, wz) ~= PILLARS then
+					set(wx, wz, 0)
 				end
 			end
 		end
 	end
 
-	-- every door opens onto clear floor
-	for _, d in doors do
-		for k = 1, 2 do
-			local x, z = d.x + d.dx * k, d.z + d.dz * k
-			if open(x, z) then
-				set(x, z, 1)
-				pillars[idx(x, z)] = nil
+	-- -------------------------------------------------------------------------------------- loose walls
+	-- knock out a few straight bits of wall (loops, odd openings), and stand a few stubs of wall in big rooms
+	for x = 1, W - 2 do
+		for z = 1, H - 2 do
+			if get(x, z) == 0 then
+				local ew = get(x - 1, z) == 1 and get(x + 1, z) == 1 and get(x, z - 1) == 0 and get(x, z + 1) == 0
+				local ns = get(x, z - 1) == 1 and get(x, z + 1) == 1 and get(x - 1, z) == 0 and get(x + 1, z) == 0
+				if (ew or ns) and R.chance(if zoneAt(x, z) == HALLS then 0.03 else 0.07) then
+					set(x, z, 1)
+				end
+			end
+		end
+	end
+	local function allFloorAround(x: number, z: number, r: number): boolean
+		for dx = -r, r do
+			for dz = -r, r do
+				if get(x + dx, z + dz) ~= 1 then
+					return false
+				end
+			end
+		end
+		return true
+	end
+	for _ = 1, 140 do
+		local x, z = 2 * R.int(1, (W - 3) // 2), 2 * R.int(1, (H - 3) // 2)
+		if zoneAt(x, z) == LOBBY and allFloorAround(x, z, 2) then
+			local alongX = R.chance(0.5)
+			local len = R.int(1, 3)
+			for k = 0, len - 1 do
+				local sx, sz = if alongX then x + k else x, if alongX then z else z + k
+				if allFloorAround(sx, sz, 1) or k == 0 then
+					set(sx, sz, 0)
+				end
+			end
+		end
+	end
+	-- pillar rooms: square pillars on a lattice wherever there's room round them
+	for x = 3, W - 4, 4 do
+		for z = 3, H - 4, 4 do
+			if zoneAt(x, z) == PILLARS and allFloorAround(x, z, 1) then
+				set(x, z, 2)
 			end
 		end
 	end
 
-	-- -------------------------------------------------------------------------------------- loose crates
+	-- -------------------------------------------------------------------------------------- one level
+	-- join anything cut off: open the wall between it and the rest (never just delete it)
+	local function components(): ({ [number]: number }, number, number)
+		local comp: { [number]: number } = {}
+		local best, bestN, cid = 0, 0, 0
+		for c = 1, W * H do
+			if tiles[c] == 1 and not comp[c] then
+				cid += 1
+				local q = { c }
+				comp[c] = cid
+				local head = 1
+				while head <= #q do
+					local e = q[head]
+					head += 1
+					local x, z = (e - 1) % W, (e - 1) // W
+					for _, d in DIRS do
+						local nx, nz = x + d[1], z + d[2]
+						if get(nx, nz) == 1 then
+							local n = idx(nx, nz)
+							if not comp[n] then
+								comp[n] = cid
+								table.insert(q, n)
+							end
+						end
+					end
+				end
+				if #q > bestN then
+					best, bestN = cid, #q
+				end
+			end
+		end
+		return comp, best, cid
+	end
+	for _ = 1, 200 do
+		local comp, best, count = components()
+		if count <= 1 then
+			break
+		end
+		-- every wall cell that has the main stretch on one side and another stretch straight across
+		local joined: { [number]: boolean } = {}
+		for x = 1, W - 2 do
+			for z = 1, H - 2 do
+				if get(x, z) == 0 then
+					for _, d in { { 1, 0 }, { 0, 1 } } do
+						local a = comp[idx(x - d[1], z - d[2])]
+						local b = comp[idx(x + d[1], z + d[2])]
+						if a and b and a ~= b and (a == best or b == best) then
+							local other = if a == best then b else a
+							if not joined[other] then
+								joined[other] = true
+								set(x, z, 1)
+							end
+						end
+					end
+				end
+			end
+		end
+		if next(joined) == nil then
+			-- nothing joins straight across: give up on what's left
+			for c = 1, W * H do
+				if tiles[c] == 1 and comp[c] ~= best then
+					tiles[c] = 0
+				end
+			end
+			break
+		end
+	end
+
+	-- -------------------------------------------------------------------------------------- closets
 	-- blocking a cell is safe if the floor round it stays joined up without it (so nothing gets cut off)
 	local function safeToBlock(x: number, z: number): boolean
 		-- the floor cells in the ring round it, in runs; each run that touches one of its four sides is a way in.
@@ -440,168 +404,97 @@ function Level.generate(seed: number, C: any): any
 		end
 		return ways <= 1
 	end
-	for x = 1, W - 2 do
-		for z = 1, H - 2 do
-			if get(x, z) == 1 and open(x, z) then
-				local p = if zoneAt(x, z) == WAREHOUSE then 0.04 else 0.012
-				if R.chance(p) and safeToBlock(x, z) then
-					set(x, z, 5)
-				end
-			end
-		end
-	end
-
-	-- -------------------------------------------------------------------------------------- cleanup
-	-- keep the biggest connected stretch of floor; anything cut off from it becomes wall
-	local comp: { [number]: number } = {}
-	local best, bestN = 0, 0
-	local cid = 0
-	for c = 1, W * H do
-		if tiles[c] == 1 and not comp[c] then
-			cid += 1
-			local q = { c }
-			comp[c] = cid
-			local head = 1
-			while head <= #q do
-				local e = q[head]
-				head += 1
-				local x, z = (e - 1) % W, (e - 1) // W
-				for _, d in DIRS do
-					local nx, nz = x + d[1], z + d[2]
-					if get(nx, nz) == 1 then
-						local n = idx(nx, nz)
-						if not comp[n] then
-							comp[n] = cid
-							table.insert(q, n)
-						end
-					end
-				end
-			end
-			if #q > bestN then
-				best, bestN = cid, #q
-			end
-		end
-	end
-	for c = 1, W * H do
-		if tiles[c] == 1 and comp[c] ~= best then
-			tiles[c] = 0
-		end
-	end
-	local keptDoors = {}
-	for _, d in doors do
-		if get(d.x, d.z) == 1 and get(d.x + d.dx, d.z + d.dz) == 1 then
-			table.insert(keptDoors, d)
-		end
-	end
-	doors = keptDoors
-	local doorNear: { [number]: boolean } = {}
-	for _, d in doors do
-		for dx = -1, 1 do
-			for dz = -1, 1 do
-				doorNear[idx(d.x + dx, d.z + dz)] = true
-				doorNear[idx(d.x + d.dx + dx, d.z + d.dz + dz)] = true
-			end
-		end
-	end
-
-	-- -------------------------------------------------------------------------------------- lockers
-	-- against a wall, facing out onto floor; mostly in the Corridors' rooms, a few along the open zones' walls
+	-- against a wall, facing out onto floor: most at the end of dead ends and in nooks, a few along flat walls
 	local cabinets: { Cabinet } = {}
-	local fronts: { [number]: boolean } = {}
+	local perRegion: { [number]: number } = {}
 	local spots = {}
 	for x = 1, W - 2 do
 		for z = 1, H - 2 do
-			if get(x, z) == 1 and not doorNear[idx(x, z)] then
+			if get(x, z) == 1 then
 				for _, d in DIRS do
 					local fx, fz = d[1], d[2]
 					if get(x - fx, z - fz) == 0 and get(x + fx, z + fz) == 1 then
-						table.insert(spots, { x, z, fx, fz })
+						local sides = (if get(x + fz, z + fx) ~= 1 then 1 else 0) + (if get(x - fz, z - fx) ~= 1 then 1 else 0)
+						table.insert(spots, { x, z, fx, fz, sides })
 					end
 				end
 			end
 		end
 	end
 	R.shuffle(spots)
-	local inRoom = function(x: number, z: number): boolean
-		local i, j = regionOf(x, z)
-		local b = room(i, j).box
-		return b ~= nil and x >= b[1] and x <= b[3] and z >= b[2] and z <= b[4]
+	table.sort(spots, function(a, b)
+		return a[5] > b[5]
+	end)
+	local function closetNear(x: number, z: number): boolean
+		for _, c in cabinets do
+			if math.abs(c.x - x) <= 2 and math.abs(c.z - z) <= 2 then
+				return true
+			end
+		end
+		return false
 	end
 	for _, s in spots do
-		local x, z, fx, fz = s[1], s[2], s[3], s[4]
-		local zn = zoneAt(x, z)
-		local p = if zn == CORRIDORS then (if inRoom(x, z) then 0.32 else 0.05) elseif zn == WAREHOUSE then 0.05 else 0.03
-		if #cabinets < 110 and get(x, z) == 1 and not fronts[idx(x, z)] and get(x + fx, z + fz) == 1
-			and R.chance(p) and safeToBlock(x, z) then
+		local x, z, fx, fz, sides = s[1], s[2], s[3], s[4], s[5]
+		local i, j = regionOf(x, z)
+		local key = j * N + i + 1
+		local p = if sides == 2 then 0.65 elseif sides == 1 then 0.3 else 0.06
+		if #cabinets < 110 and get(x, z) == 1 and get(x + fx, z + fz) == 1 and (perRegion[key] or 0) < 3
+			and R.chance(p) and not closetNear(x, z) and safeToBlock(x, z) then
 			set(x, z, 4)
-			fronts[idx(x + fx, z + fz)] = true
-			local i, j = regionOf(x, z)
+			perRegion[key] = (perRegion[key] or 0) + 1
 			table.insert(cabinets, {
-				idx = idx(x, z), x = x, z = z, fx = fx, fz = fz, front = idx(x + fx, z + fz), room = j * N + i + 1,
+				idx = idx(x, z), x = x, z = z, fx = fx, fz = fz, front = idx(x + fx, z + fz), room = key,
 			})
 		end
 	end
 
 	-- -------------------------------------------------------------------------------------- lights
-	-- fluorescent tubes between the pillars in the open zones; in the Corridors, dimmer, and more of them dead
+	-- troffers in the drop ceiling on a checkerboard over the odd cells; a few dead or flickering, most of them in
+	-- the dark patches
 	local lights = {}
-	for x = 1, W - 2 do
-		for z = 1, H - 2 do
-			if get(x, z) == 1 then
-				local zn = zoneAt(x, z)
-				local here = if zn == CORRIDORS then (x + 2 * z) % 5 == 0 else x % 4 == 0 and z % 4 == 0
-				if here then
-					local r = R.next()
-					local dead, flick = if zn == CORRIDORS then 0.25 else 0.1, 0.12
-					table.insert(lights, {
-						x = x, z = z, zone = zn,
-						state = if r < dead then "dead" elseif r < dead + flick then "flicker" else "on",
-						alongX = if zn == CORRIDORS then get(x + 1, z) == 1 or get(x - 1, z) == 1 else room(regionOf(x, z)).alongX,
-					})
-				end
+	for x = 1, W - 2, 2 do
+		for z = 1, H - 2, 2 do
+			if ((x - 1) // 2 + (z - 1) // 2) % 2 == 0 and get(x, z) == 1 then
+				local i, j = regionOf(x, z)
+				local rm = room(i, j)
+				local dead, flick = if rm.dark then 0.72 else 0.035, if rm.dark then 0.16 else 0.05
+				local r = R.next()
+				-- down a hallway the tubes run along it
+				local alongX = not (get(x - 1, z) ~= 1 and get(x + 1, z) ~= 1)
+				table.insert(lights, {
+					x = x, z = z, zone = rm.zone, dark = rm.dark, alongX = alongX,
+					state = if r < dead then "dead" elseif r < dead + flick then "flicker" else "on",
+				})
 			end
 		end
 	end
 
-	-- -------------------------------------------------------------------------------------- pipes and leaks
-	-- runs of pipe under the ceiling, along cell lines; where they leak, puddles
-	local pipes = {}
-	for _ = 1, 16 do
-		local alongX = R.chance(0.5)
-		local line = R.int(2, W - 3)
-		local from = R.int(1, W - 20)
-		local to = math.min(W - 2, from + R.int(12, 50))
-		table.insert(pipes, { alongX = alongX, line = line, from = from, to = to, n = R.int(1, 3), drips = {} })
-	end
+	-- -------------------------------------------------------------------------------------- damp
+	-- wet patches in the carpet
 	local puddles = {}
-	for _, p in pipes do
-		for _ = 1, R.int(1, 3) do
-			local a = R.int(p.from, p.to)
-			local x, z = if p.alongX then a else p.line, if p.alongX then p.line else a
-			if get(x, z) == 1 then
-				table.insert(p.drips, a)
-				table.insert(puddles, { x = x, z = z, r = 1.5 + R.next() * 2.5, drip = true })
-			end
-		end
-	end
-	for _ = 1, 50 do
+	for _ = 1, 90 do
 		local x, z = R.int(1, W - 2), R.int(1, H - 2)
-		if get(x, z) == 1 and zoneAt(x, z) ~= CORRIDORS then
-			table.insert(puddles, { x = x, z = z, r = 1 + R.next() * 2.5, drip = false })
+		if get(x, z) == 1 then
+			table.insert(puddles, { x = x, z = z, r = 1.2 + R.next() * 2.6, drip = false, rot = R.next() * 360 })
 		end
 	end
 
 	-- -------------------------------------------------------------------------------------- spawns
-	-- one per region: the open cell nearest its centre
+	-- one per region: an open cell near its centre
 	local spawns = {}
 	for _, r in rooms do
 		local best2, bd = nil, math.huge
 		for x = r.x0 + 1, r.x0 + P - 2 do
 			for z = r.z0 + 1, r.z0 + P - 2 do
-				if get(x, z) == 1 and get(x + 1, z) == 1 and get(x - 1, z) == 1 and get(x, z + 1) == 1
-					and get(x, z - 1) == 1 then
-					local d = (x - r.x0 - 3) ^ 2 + (z - r.z0 - 3) ^ 2
-					if d < bd then
+				if get(x, z) == 1 then
+					local open = 0
+					for _, d in DIRS do
+						if get(x + d[1], z + d[2]) == 1 then
+							open += 1
+						end
+					end
+					local d = (x - r.x0 - 3) ^ 2 + (z - r.z0 - 3) ^ 2 + (4 - open) * 6
+					if open >= 2 and d < bd then
 						best2, bd = { x = x, z = z }, d
 					end
 				end
@@ -614,7 +507,7 @@ function Level.generate(seed: number, C: any): any
 
 	return {
 		W = W, H = H, cell = C.CELL, pitch = P, rooms = rooms, tiles = tiles, zone = zone, cabinets = cabinets,
-		lights = lights, spawns = spawns, doors = doors, halls = halls, pipes = pipes, puddles = puddles, seed = seed,
+		lights = lights, spawns = spawns, doors = {}, halls = halls, pipes = {}, puddles = puddles, seed = seed,
 	}
 end
 

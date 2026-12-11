@@ -33,6 +33,22 @@ local function newAgent(kind: string, x: number, z: number, home: any?)
 	}
 end
 
+local ranges: { [number]: { number } } = {}
+local function homeRange(cab: any): { number }
+	if not ranges[cab.idx] then
+		local fx, fz = g:centerIdx(cab.front)
+		local list = {}
+		for i, d in nav:field(fx, fz, 70) do
+			if g:walkableIdx(i) then
+				table.insert(list, i)
+			end
+		end
+		table.sort(list)
+		ranges[cab.idx] = list
+	end
+	return ranges[cab.idx]
+end
+
 local function follow(a: any, dt: number)
 	if not a.path then
 		a.vx, a.vz = 0, 0
@@ -135,6 +151,11 @@ local function runRound(world: any, brain: any, a: any, maxT: number, trace: any
 				end
 			elseif a.mode == "roam" and not a.path then
 				local i = g.floors[1 + math.floor(rand() * #g.floors)]
+				if a.home then
+					-- a creature of habit keeps to its own patch, round its cabinet
+					local near = homeRange(a.home)
+					i = near[1 + math.floor(rand() * #near)]
+				end
 				local cx, cz = g:centerIdx(i)
 				a.path, a.pi = nav:path(a.x, a.z, cx, cz, { radius = 1 }), 1
 			end

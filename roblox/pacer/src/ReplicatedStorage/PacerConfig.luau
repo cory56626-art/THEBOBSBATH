@@ -2,9 +2,9 @@
 -- Distances are studs. Roblox counts 1 stud = 0.28 m, so 1 mph = 1.6 studs/s.
 local C = {}
 
-C.SEED = 1107 -- Level 1's layout never changes, so what the Pacer learns about it stays true
+C.SEED = 1107 -- Level 0's layout never changes, so what the Pacer learns about it stays true
 C.CELL = 4 -- studs per grid cell
-C.ROOMS = 11 -- Level 1 is ROOMS x ROOMS rooms
+C.ROOMS = 11 -- Level 0 is ROOMS x ROOMS regions
 C.WALL_H = 10.5
 
 -- wanderers

@@ -726,6 +726,9 @@ function Brain.think(self: any, dt: number)
 		-- it has a good idea where someone is, and it's close: go quiet
 		if peak and mass > 0.42 and peakDist < 95 and now - self.stateSince > 0.8 then
 			self:setState("stalk")
+		elseif self.state == "wander" and peak and mass > 0.22 and now - self.lastClueAt < 2 and peakDist < 140 then
+			-- it heard something it can place well enough: it goes to look
+			self:setState("search")
 		end
 	elseif self.state == "stalk" then
 		if mass < 0.18 or now - self.stateSince > 24 then

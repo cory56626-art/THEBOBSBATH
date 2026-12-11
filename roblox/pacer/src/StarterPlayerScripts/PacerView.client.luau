@@ -56,7 +56,7 @@ StateEv.OnClientEvent:Connect(function(_now, x, z, look, head, speed, code, stag
 end)
 
 local function cabinetPart(idx: number): BasePart?
-	local level = workspace:FindFirstChild("Level1")
+	local level = workspace:FindFirstChild("Level")
 	local cabs = level and level:FindFirstChild("Cabinets")
 	if not cabs then
 		return nil
@@ -71,8 +71,19 @@ local function cabinetPart(idx: number): BasePart?
 end
 
 local function victimPos(id: number): Vector3?
-	local p = Players:GetPlayerByUserId(id)
-	local char = p and p.Character
+	local char: Model? = nil
+	if id < 0 then
+		-- one of the helper bots
+		local folder = workspace:FindFirstChild("Bots")
+		for _, m in if folder then folder:GetChildren() else {} do
+			if m:GetAttribute("BotId") == id then
+				char = m :: Model
+			end
+		end
+	else
+		local p = Players:GetPlayerByUserId(id)
+		char = p and p.Character
+	end
 	local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 	return hrp and hrp.Position
 end

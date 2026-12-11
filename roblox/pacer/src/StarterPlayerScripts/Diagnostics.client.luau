@@ -47,8 +47,8 @@ task.spawn(function()
 	task.wait(6)
 	while true do
 		local fps = math.floor(1 / math.max(Stats.FrameTime, 1e-3))
-		send(("status: %s | %s | %s | fps=%d"):format(status("PacerViewStatus"), status("ControlsStatus"),
-			status("AtmosStatus"), fps), true)
+		send(("status: %s | %s | %s | %s | fps=%d"):format(status("PacerViewStatus"), status("ControlsStatus"),
+			status("AtmosStatus"), status("FlashlightStatus"), fps), true)
 		task.wait(60)
 	end
 end)

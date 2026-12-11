@@ -3,7 +3,7 @@
     python3 tools/build_place.py          # build/place.rbxl
     python3 tools/build_place.py --test   # build/place-test.rbxl (adds compile-only copies of every script)
 
-The level isn't in the file: the server generates Level 1 from its seed when it starts (WorldBuild), so the file
+The level isn't in the file: the server generates Level 0 from its seed when it starts (WorldBuild), so the file
 is only the scripts, the lighting and the player settings. Reuses the place-file writers in ../skinwalker/tools.
 """
 from __future__ import annotations
@@ -33,23 +33,24 @@ def wrapped(name, src):
 
 
 def lighting() -> Inst:
-    """Level 1: no sky, only the fluorescents (the client pools real lights near you), cold grey air and fog."""
+    """Level 0: no sky, only the fluorescent troffers (the client pools real lights near you) and a warm, flat,
+    slightly overexposed yellow air; darker in the dead patches (the client lowers the ambient there)."""
     L = Inst("Lighting", "Lighting")
     L.set("Technology", "token", 4)  # Future
     L.set("TimeOfDay", "string", "00:00:00")
     L.set("Brightness", "float", 0)
-    L.set("Ambient", "Color3", (40, 42, 44))
-    L.set("OutdoorAmbient", "Color3", (22, 24, 26))
+    L.set("Ambient", "Color3", (104, 94, 64))
+    L.set("OutdoorAmbient", "Color3", (60, 54, 38))
     L.set("GlobalShadows", "bool", True)
-    L.set("EnvironmentDiffuseScale", "float", 0.2)
-    L.set("EnvironmentSpecularScale", "float", 0.4)
-    L.set("ExposureCompensation", "float", 0.15)
-    L.set("FogStart", "float", 12)
-    L.set("FogEnd", "float", 125)
-    L.set("FogColor", "Color3", (30, 33, 34))
-    L.add(Inst("ColorCorrectionEffect", "Grade", Brightness=("float", 0.0), Contrast=("float", 0.16),
-               Saturation=("float", -0.28), TintColor=("Color3", (228, 240, 234)), Enabled=("bool", True)))
-    L.add(Inst("BloomEffect", "Bloom", Intensity=("float", 0.6), Size=("float", 24), Threshold=("float", 1.3),
+    L.set("EnvironmentDiffuseScale", "float", 0.15)
+    L.set("EnvironmentSpecularScale", "float", 0.2)
+    L.set("ExposureCompensation", "float", 0.25)
+    L.set("FogStart", "float", 40)
+    L.set("FogEnd", "float", 260)
+    L.set("FogColor", "Color3", (120, 108, 70))
+    L.add(Inst("ColorCorrectionEffect", "Grade", Brightness=("float", 0.02), Contrast=("float", 0.08),
+               Saturation=("float", -0.06), TintColor=("Color3", (255, 247, 222)), Enabled=("bool", True)))
+    L.add(Inst("BloomEffect", "Bloom", Intensity=("float", 0.7), Size=("float", 28), Threshold=("float", 1.15),
                Enabled=("bool", True)))
     return L
 
