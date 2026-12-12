@@ -137,6 +137,22 @@ local function dummyChecks()
 	check((counts.BallSocketConstraint or 0) + (counts.HingeConstraint or 0) == 14, "14 joints (sockets + hinges)")
 	check((counts.HingeConstraint or 0) == 4, "4 hinges (elbows, knees)")
 	check((counts.Animator or 0) == 0, "no Animator on a dummy")
+	-- the crash-test shell: welded, massless, never in the way of the physics
+	local shell, heavy, insets = 0, 0, 0
+	for _, x in m:GetDescendants() do
+		if x:IsA("BasePart") and x.Name == "Shell" then
+			shell += 1
+			if not x.Massless or x.CanCollide or x.CanQuery then
+				heavy += 1
+			end
+		elseif x:IsA("BasePart") and typeof(x:GetAttribute("SkinInset")) == "Vector3" then
+			insets += 1
+		end
+	end
+	log(("shell: pieces=%d bad=%d insets=%d"):format(shell, heavy, insets))
+	check(shell >= 50, "dummy wears a crash-test shell")
+	check(heavy == 0, "shell pieces are massless and pass-through")
+	check(insets == 15, "every body part has a skin inset for wounds")
 	check(m:GetAttribute("State") == "stand", "starts standing: " .. tostring(m:GetAttribute("State")))
 	check(#tostring(m:GetAttribute("Bones")) == 15, "Bones attribute: " .. tostring(m:GetAttribute("Bones")))
 	-- break a femur with a bat
@@ -263,7 +279,7 @@ local status = _G.GameStatus
 if type(status) == "function" then
 	log("status: " .. tostring(status()))
 end
-check(math.abs(workspace.Gravity - 75) < 0.01, "gravity 75")
+check(math.abs(workspace.Gravity - require(RS.Physics).GRAVITY) < 0.01, "gravity matches Physics.GRAVITY")
 
 -- 7. the save store answers
 local dsOk, dsErr = pcall(function()

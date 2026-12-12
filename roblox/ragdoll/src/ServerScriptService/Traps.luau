@@ -32,11 +32,14 @@ local function claim(d: any, player: Player?, weapon: string)
 end
 
 -- throw a whole dummy (every part) at a velocity
+local K = require(game:GetService("ReplicatedStorage"):WaitForChild("Physics")).K
+
+-- (vel is as tuned at gravity 75: K scales it so the dummy flies as high as it did)
 local function launch(dummies: any, d: any, vel: Vector3, spin: number?)
 	dummies:drop(d, 2)
 	d.ignoreUntil = os.clock() + 0.25
 	for _, p in d.rig.parts do
-		p.AssemblyLinearVelocity = vel
+		p.AssemblyLinearVelocity = vel * K
 		if spin then
 			p.AssemblyAngularVelocity = Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * spin
 		end
@@ -226,9 +229,8 @@ function Traps.wire(map: any, ctx: any)
 			local box = (lift.send.Parent :: BasePart).Position
 			local d = dummyNear(dummies, box, 35, true)
 			local at = lift.board or lift.top
-			local cf = at * CFrame.new(0, 3.2, 0)
 			if d then
-				d.model:PivotTo(cf)
+				d.model:PivotTo(at * CFrame.new(0, d.hum.HipHeight + d.hrp.Size.Y / 2 + 0.2, 0))
 				d.hum:Move(Vector3.zero)
 				d.goal = nil
 				d.goalAt = os.clock() + 6

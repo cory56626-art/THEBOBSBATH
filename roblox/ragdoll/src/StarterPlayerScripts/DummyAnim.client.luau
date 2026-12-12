@@ -43,6 +43,7 @@ type Rig = {
 	getup: { t0: number, blend: { [string]: CFrame }, prone: boolean }?,
 	stagger: { t0: number, dir: Vector3 }?,
 	flinch: { t0: number, part: string }?,
+	clutch: { t0: number, part: string, dur: number }?,
 	wasStanding: boolean,
 }
 
@@ -304,6 +305,65 @@ local function flinchPose(r: Rig, p: { [string]: CFrame }, now: number)
 	end
 end
 
+-- after a real hit it holds the spot: a free hand goes to the head, the chest, the belly, the other arm, or it bends
+-- over and grips the leg. It eases in, holds, and lets go.
+local function clutchPose(r: Rig, p: { [string]: CFrame }, now: number)
+	local c = r.clutch
+	if not c then
+		return
+	end
+	local t = now - c.t0
+	if t >= c.dur then
+		r.clutch = nil
+		return
+	end
+	local k = math.min(1, t / 0.18) * math.min(1, (c.dur - t) / 0.45)
+	k = k * k * (3 - 2 * k)
+	local m = r.model
+	local lArm = m:GetAttribute("LeftArm") ~= false
+	local rArm = m:GetAttribute("RightArm") ~= false
+	local name = c.part
+	local onLeft = name:sub(1, 4) == "Left"
+	local isArm = name:find("Arm") ~= nil or name:find("Hand") ~= nil
+	local isLeg = name:find("Leg") ~= nil or name:find("Foot") ~= nil
+	-- which hand: the other one for an arm, the same side for a leg, else whichever is free (right first)
+	local side: string?
+	if isArm then
+		side = if onLeft then (if rArm then "Right" else nil) else (if lArm then "Left" else nil)
+	elseif isLeg then
+		side = if onLeft then (if lArm then "Left" else nil) else (if rArm then "Right" else nil)
+	else
+		side = if rArm then "Right" elseif lArm then "Left" else nil
+	end
+	if not side then
+		return
+	end
+	local inward = if side == "Left" then 1 else -1 -- a shoulder's Z turns the arm across the body
+	local sh, el
+	if name == "Head" then
+		sh, el = A(2.3, 0, 0.35 * inward), A(2.1, 0, 0)
+		p.Neck = (p.Neck or ID) * A(0.25 * k, 0, 0)
+	elseif name == "UpperTorso" then
+		sh, el = A(0.9, 0, 0.55 * inward), A(1.9, 0, 0)
+		p.Waist = (p.Waist or ID) * A(-0.18 * k, 0, 0)
+	elseif name == "LowerTorso" then
+		sh, el = A(0.45, 0, 0.45 * inward), A(1.4, 0, 0)
+		p.Waist = (p.Waist or ID) * A(-0.3 * k, 0, 0)
+	elseif isArm then
+		sh, el = A(0.9, 0, 0.75 * inward), A(1.4, 0, 0)
+	else
+		-- bent over, gripping the leg; the hurt leg takes no weight
+		sh, el = A(0.35, 0, 0), A(0.3, 0, 0)
+		p.Waist = (p.Waist or ID) * A(-0.55 * k, 0, 0)
+		p.Neck = (p.Neck or ID) * A(-0.2 * k, 0, 0)
+		local legSide = if onLeft then "Left" else "Right"
+		p[legSide .. "Hip"] = (p[legSide .. "Hip"] or ID):Lerp(A(0.35, 0, 0), k)
+		p[legSide .. "Knee"] = (p[legSide .. "Knee"] or ID):Lerp(A(-0.6, 0, 0), k)
+	end
+	p[side .. "Shoulder"] = (p[side .. "Shoulder"] or ID):Lerp(sh, k)
+	p[side .. "Elbow"] = (p[side .. "Elbow"] or ID):Lerp(el, k)
+end
+
 FxRemote.OnClientEvent:Connect(function(kind: string, info: any)
 	if type(info) ~= "table" then
 		return
@@ -325,6 +385,10 @@ FxRemote.OnClientEvent:Connect(function(kind: string, info: any)
 		r.stagger = { t0 = now, dir = dir }
 	elseif kind == "hit" and info.part then
 		r.flinch = { t0 = now, part = info.part.Name }
+		local amount = if type(info.amount) == "number" then info.amount else 0
+		if amount >= 8 and info.part.Name ~= "HumanoidRootPart" then
+			r.clutch = { t0 = now, part = info.part.Name, dur = math.clamp(1.6 + amount / 22, 1.6, 4.5) }
+		end
 	end
 end)
 
@@ -372,6 +436,7 @@ RunService.PreSimulation:Connect(function(dt)
 			end
 		else
 			pose = standPose(r, dt, now)
+			clutchPose(r, pose, now)
 			staggerPose(r, pose, now)
 			flinchPose(r, pose, now)
 		end

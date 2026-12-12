@@ -184,6 +184,10 @@ function SelfTest.run(markerDecal: string?)
 		wait(1)
 		Bones.hit(d4.body, "LeftUpperLeg", 200, "blunt")
 		Bones.hit(d4.body, "RightLowerLeg", 200, "blunt")
+		-- (200 a bone can kill: bring it back, awake and not bleeding, so only the legs are wrong with it)
+		d4.body.alive = true
+		d4.body.blood = 100
+		d4.body.bleed = 0
 		d4.body.health = 100
 		d4.body.conscious = 100
 		d4.body.outFor = 0

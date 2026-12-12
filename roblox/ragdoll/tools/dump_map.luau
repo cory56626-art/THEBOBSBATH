@@ -9,6 +9,24 @@ local t0 = os.clock()
 local map = MapBuild.build()
 local buildTime = os.clock() - t0
 
+-- a line-up of dummies, one of each look, on the plaza in front of the spawn (for the "dummies" view)
+local dummyFolder = Instance.new("Folder")
+dummyFolder.Name = "Dummies"
+dummyFolder.Parent = workspace
+pcall(function()
+	local Assets = require(game:GetService("ReplicatedStorage"):WaitForChild("Assets"))
+	local Dummies = require(SSS:WaitForChild("Dummies"))
+	local dm = Dummies.new({ folder = dummyFolder, spawns = { CFrame.new(0, 0.2, 118) }, zones = {}, stock = 0,
+		fx = function() end, reward = function() end, shove = function() end, notify = function() end,
+		markerDecal = if Assets.marker ~= "" then Assets.marker else nil })
+	for i = 1, 5 do
+		local d = dm:spawn(CFrame.new(-6 + (i - 1) * 5, 0.2, 121), i)
+		if d then
+			d.model:SetAttribute("Preview", true)
+		end
+	end
+end)
+
 local function r2(x: number): number
 	return math.floor(x * 100 + 0.5) / 100
 end
@@ -20,7 +38,7 @@ end
 local parts = {}
 local wires = {}
 local count = 0
-for _, folder in { map.folder, map.props } do
+for _, folder in { map.folder, map.props, dummyFolder } do
 	for _, p in folder:GetDescendants() do
 		if p:IsA("BasePart") then
 			count += 1

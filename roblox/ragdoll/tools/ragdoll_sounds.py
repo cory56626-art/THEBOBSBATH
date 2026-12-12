@@ -377,6 +377,83 @@ def ko():
     return norm(reverb(x, 0.8, 0.15, 5000), 0.6)
 
 
+# ----------------------------------------------------------------------------- the dummies' voices
+# Formant synthesis: a glottal pulse train (with the small wobble a real voice has) through the vocal tract's
+# resonances for a vowel. The pitch sags as the breath runs out and ends in a creak, like a person in pain.
+from scipy.signal import lfilter  # noqa: E402
+
+VOWELS = {"ah": (730, 1090, 2440), "uh": (640, 1190, 2390), "oh": (450, 800, 2830), "eh": (530, 1840, 2480),
+          "aa": (800, 1250, 2600)}
+
+
+def resonator(x, f, bw):
+    r = np.exp(-np.pi * bw / SR)
+    a1, a2 = -2 * r * np.cos(2 * np.pi * f / SR), r * r
+    return lfilter([1 - r], [1, a1, a2], x)
+
+
+def voice(vowel, sec, f0a, f0b, strain=0.0, fry=0.25, breathy=0.25, attack=0.03, seed=0, vowel2=None):
+    g = np.random.default_rng(1000 + seed)
+    n = n_of(sec)
+    u = np.linspace(0, 1, n)
+    f0 = f0a + (f0b - f0a) * u ** 0.8
+    # jitter and a slow waver; at the end the voice drops into a low, uneven creak
+    wob = 1 + 0.012 * np.interp(u, np.linspace(0, 1, 40), g.normal(0, 1, 40)) + 0.01 * np.sin(2 * np.pi * 5.5 * u * sec)
+    creak = np.clip((u - (1 - fry)) / max(fry, 1e-3), 0, 1)
+    f0 = f0 * wob * (1 - 0.45 * creak)
+    phase = np.cumsum(f0) / SR
+    frac = phase % 1.0
+    # a glottal pulse: a quick opening, a sharp close (rich in harmonics)
+    pulse = np.where(frac < 0.6, np.sin(np.pi * frac / 0.6) ** 2, 0.0)
+    src = np.diff(pulse, prepend=0) * 40
+    src *= 1 + 0.5 * creak * g.uniform(-1, 1, n)  # creak: uneven pulses
+    src += noise(sec)[:n] * (breathy * 0.6 + 0.3 * creak)
+    out = np.zeros(n)
+    fa = VOWELS[vowel]
+    fb = VOWELS[vowel2] if vowel2 else fa
+    # formants glide from one vowel to the next (in blocks, so the filters stay simple)
+    blocks = 24
+    edges = np.linspace(0, n, blocks + 1).astype(int)
+    for k in range(blocks):
+        a, b = edges[k], edges[k + 1]
+        m = (k + 0.5) / blocks
+        seg = src[max(0, a - 2048):b]
+        y = np.zeros(len(seg))
+        for (fx, fy), bw, gain in zip(zip(fa, fb), (90, 110, 160), (1.0, 0.7, 0.35)):
+            y += resonator(seg, fx + (fy - fx) * m, bw) * gain
+        out[a:b] = y[-(b - a):]
+    out = lp(hp(out, 90), 5200)
+    e = env(n, attack, sec * 0.45, 1.6)
+    out = out * e
+    if strain:
+        out = tanh_drive(out / (np.abs(out).max() + 1e-9) * (1 + 3 * strain), 1.0)
+    return yard(norm(out, 0.85), wet=0.12, size=0.9)
+
+
+def groan(i):
+    return [voice("oh", 1.1, 128, 92, fry=0.35, breathy=0.3, attack=0.08, seed=1, vowel2="uh"),
+            voice("uh", 1.3, 112, 80, fry=0.4, breathy=0.35, attack=0.1, seed=2),
+            voice("aa", 0.95, 165, 112, strain=0.3, fry=0.3, breathy=0.25, seed=3, vowel2="uh")][i]
+
+
+def grunt(i):
+    return [voice("uh", 0.28, 150, 118, strain=0.4, fry=0.15, breathy=0.2, attack=0.01, seed=4),
+            voice("eh", 0.24, 172, 140, strain=0.5, fry=0.1, breathy=0.25, attack=0.008, seed=5, vowel2="uh"),
+            voice("ah", 0.3, 135, 110, strain=0.35, fry=0.2, breathy=0.3, attack=0.012, seed=6)][i]
+
+
+def cry(i):
+    """A sharp cry: a bone going."""
+    return [voice("aa", 0.7, 260, 175, strain=0.7, fry=0.2, breathy=0.2, attack=0.01, seed=7, vowel2="ah"),
+            voice("ah", 0.85, 235, 150, strain=0.8, fry=0.25, breathy=0.22, attack=0.01, seed=8, vowel2="oh")][i]
+
+
+def wheeze():
+    """Winded: a breathy, broken exhale."""
+    x = voice("uh", 0.9, 105, 85, fry=0.5, breathy=1.4, attack=0.05, seed=9)
+    return norm(x * (0.7 + 0.3 * np.sin(np.linspace(0, 9 * np.pi, len(x))) ** 2), 0.7)
+
+
 def main():
     hits = [*[(f"Punch{i}", punch()) for i in range(1, 4)],
             *[(f"Smack{i}", smack()) for i in range(1, 3)],
@@ -392,8 +469,10 @@ def main():
              ("Cannon", cannon()), ("Chain", chain()), ("Boing", boing()), ("Pad", pad())]
     ui = [("Coin", coin()), ("LevelUp", level_up()), ("Quest", quest()), ("Click", ui_click()), ("Buy", buy()),
           ("Deny", deny()), ("Daily", daily()), ("Ko", ko())]
+    voices = [*[(f"Groan{i + 1}", groan(i)) for i in range(3)], *[(f"Grunt{i + 1}", grunt(i)) for i in range(3)],
+              *[(f"Cry{i + 1}", cry(i)) for i in range(2)], ("Wheeze", wheeze())]
     regions = {"Hits": S.sheet("hits", hits), "Guns": S.sheet("guns", guns), "World": S.sheet("world", world),
-               "Ui": S.sheet("ui", ui)}
+               "Ui": S.sheet("ui", ui), "Voice": S.sheet("voice", voices)}
     with open(os.path.join(S.OUT, "regions.json"), "w") as fh:
         json.dump(regions, fh, indent=1)
 

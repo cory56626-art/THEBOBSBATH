@@ -238,7 +238,7 @@ end
 local function tyres(parent: Instance, pos: Vector3, n: number)
 	for i = 1, n do
 		local j = V((math.random() - 0.5) * 0.4, 0, (math.random() - 0.5) * 0.4)
-		column(parent, "Tyre", pos + j + V(0, SLAB + (i - 0.5) * 1.05, 0), 1.05, 3.1, C(30, 30, 33), M.SmoothPlastic)
+		column(parent, "Tyre", pos + j + V(0, SLAB + (i - 0.5) * 1.05, 0), 1.05, 3.1, C(30, 30, 33), M.Rubber)
 	end
 end
 
@@ -288,7 +288,7 @@ local function car(parent: Instance, cf: CFrame, state: string, paintColor: Colo
 	deco(part(parent, "Taillight", V(0.1, 0.5, 1.1), base * CF(-5.76, 2.2, -1.8), C(200, 30, 30), M.Glass))
 	for i, w in { V(3.6, 1.4, 2.5), V(3.6, 1.4, -2.5), V(-3.6, 1.4, 2.5), V(-3.6, 1.4, -2.5) } do
 		if not (state == "wreck" and i == 1) then
-			part(parent, "Wheel", V(1, 2.8, 2.8), base * CF(w) * ANG(0, RAD(90), 0), C(28, 28, 30), M.SmoothPlastic,
+			part(parent, "Wheel", V(1, 2.8, 2.8), base * CF(w) * ANG(0, RAD(90), 0), C(28, 28, 30), M.Rubber,
 				Enum.PartType.Cylinder)
 		end
 	end

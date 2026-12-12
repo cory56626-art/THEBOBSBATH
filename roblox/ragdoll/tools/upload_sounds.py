@@ -16,12 +16,22 @@ ROOT = os.path.dirname(HERE)
 SOUNDS = os.path.join(ROOT, "build", "sounds")
 PLACE = json.load(open(os.path.join(HERE, "place.json")))
 SHEETS = {"hits": ("Hits", "BONEBREAK hits and breaks"), "guns": ("Guns", "BONEBREAK weapons"),
-          "world": ("World", "BONEBREAK traps and tools"), "ui": ("Ui", "BONEBREAK interface")}
+          "world": ("World", "BONEBREAK traps and tools"), "ui": ("Ui", "BONEBREAK interface"),
+          "voice": ("Voice", "BONEBREAK dummy voices")}
 
 
 def curl(*args):
     out = subprocess.run(["curl", "-sS", *args], capture_output=True, text=True, check=True).stdout
     return json.loads(out) if out.strip() else {}
+
+
+def grant(asset_id):
+    # Without an explicit grant, players' clients refuse new audio: "Requester does not have permission for Asset".
+    r = curl("-X", "PATCH", "https://apis.roblox.com/asset-permissions-api/v1/assets/permissions",
+             "-H", "Content-Type: application/json", "--data-binary",
+             json.dumps({"subjectType": "Universe", "subjectId": str(PLACE["universe"]), "action": "Use",
+                         "requests": [{"assetId": int(asset_id)}]}))
+    print(f"  permission for the game: {r}")
 
 
 def upload(sheet):
@@ -41,6 +51,7 @@ def upload(sheet):
                 raise SystemExit(f"{sheet}: {st['error']}")
             r = st["response"]
             print(f"{sheet}: asset {r['assetId']} moderation={r.get('moderationResult', {}).get('moderationState')}")
+            grant(r["assetId"])
             return r["assetId"]
     raise SystemExit(f"{sheet}: upload still processing")
 
@@ -52,6 +63,7 @@ def main():
         digest = hashlib.sha1(open(os.path.join(SOUNDS, sheet + ".ogg"), "rb").read()).hexdigest()
         if assets.get(sheet, {}).get("sha1") == digest:
             print(f"{sheet}: unchanged, asset {assets[sheet]['id']}")
+            grant(assets[sheet]["id"])
             continue
         assets[sheet] = {"id": upload(sheet), "sha1": digest}
         json.dump(assets, open(assets_file, "w"), indent=1)

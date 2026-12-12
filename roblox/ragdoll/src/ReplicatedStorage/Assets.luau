@@ -17,4 +17,10 @@ return {
 		grime = "rbxassetid://131272833395802",
 		skid = "rbxassetid://96559277777030",
 	} :: { [string]: string },
+	-- the skybox faces: a clear late-afternoon desert sky
+	sky = {
+		side = "rbxassetid://96176254934371",
+		up = "rbxassetid://114902188496518",
+		dn = "rbxassetid://77424993446175",
+	} :: { [string]: string },
 }

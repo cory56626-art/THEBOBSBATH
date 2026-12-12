@@ -27,7 +27,7 @@ local Data = require(SSS:WaitForChild("Data"))
 local SelfTest = require(SSS:WaitForChild("SelfTest"))
 local T = require(SSS:WaitForChild("Telemetry"))
 
-workspace.Gravity = 75
+workspace.Gravity = require(game:GetService("ReplicatedStorage"):WaitForChild("Physics")).GRAVITY
 StarterPlayer.CharacterUseJumpPower = true
 StarterPlayer.CharacterJumpPower = 33
 
@@ -112,6 +112,7 @@ local function shove(player: Player, _d: any, dir: Vector3)
 end
 
 -- a blast throws players around too (no damage: the dummies are the ones who get hurt)
+local PhysicsK = require(game:GetService("ReplicatedStorage"):WaitForChild("Physics")).K
 local function knockPlayers(pos: Vector3, radius: number, knock: number)
 	for _, p in Players:GetPlayers() do
 		local hrp = rootOf(p)
@@ -121,7 +122,7 @@ local function knockPlayers(pos: Vector3, radius: number, knock: number)
 			if dist < radius * 1.3 then
 				local f = 1 - dist / (radius * 1.3)
 				local dir = if dist > 0.1 then off.Unit else Vector3.yAxis
-				Shove:FireClient(p, (dir * 0.8 + Vector3.new(0, 0.55, 0)) * knock * 0.75 * f, "blast")
+				Shove:FireClient(p, (dir * 0.8 + Vector3.new(0, 0.55, 0)) * knock * 0.75 * f * PhysicsK, "blast")
 			end
 		end
 	end

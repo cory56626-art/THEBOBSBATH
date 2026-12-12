@@ -20,6 +20,7 @@ from rbx import Inst, script, write_place  # noqa: E402
 from rbxl_binary import write_rbxl  # noqa: E402
 
 SRC = os.path.join(ROOT, "src")
+GRAVITY = 120  # must match ReplicatedStorage/Physics.luau
 BUILD = os.path.join(ROOT, "build")
 
 
@@ -33,32 +34,57 @@ def wrapped(name, src):
     return script("ModuleScript", name, "return function()\n" + src.replace("--!strict\n", "") + "\nend\n")
 
 
+def asset_ids(table_name):
+    """The ids tools/upload_assets.py wrote into Assets.luau for one of its tables (sky = {...})."""
+    import re
+    src = read("ReplicatedStorage/Assets.luau")
+    m = re.search(table_name + r" = \{(.*?)\}", src, re.S)
+    return dict(re.findall(r'(\w+) = "([^"]*)"', m.group(1))) if m else {}
+
+
 def lighting() -> Inst:
-    """Late afternoon in the desert: a low warm sun, long shadows, dusty haze on the horizon."""
+    """Late afternoon in the desert: a low warm sun, long crisp shadows, a clear sky with a little dust low down."""
     L = Inst("Lighting", "Lighting")
     L.set("Technology", "token", 4)  # Future (phones scale it down themselves)
     L.set("TimeOfDay", "string", "16:50:00")
     L.set("GeographicLatitude", "float", 33)
-    L.set("Brightness", "float", 3.2)
-    L.set("Ambient", "Color3", (80, 68, 62))
-    L.set("OutdoorAmbient", "Color3", (142, 120, 106))
-    L.set("ColorShift_Top", "Color3", (255, 220, 182))
+    L.set("Brightness", "float", 3.0)
+    L.set("Ambient", "Color3", (70, 60, 56))
+    L.set("OutdoorAmbient", "Color3", (128, 112, 102))
+    L.set("ColorShift_Top", "Color3", (255, 222, 186))
     L.set("GlobalShadows", "bool", True)
-    L.set("ShadowSoftness", "float", 0.2)
-    L.set("EnvironmentDiffuseScale", "float", 0.55)
-    L.set("EnvironmentSpecularScale", "float", 0.7)
-    L.set("ExposureCompensation", "float", 0.12)
-    L.add(Inst("Atmosphere", "Atmosphere", Density=("float", 0.34), Offset=("float", 0.22),
-               Color=("Color3", (232, 196, 156)), Decay=("Color3", (156, 104, 78)), Glare=("float", 0.55),
-               Haze=("float", 2.0)))
-    L.add(Inst("Sky", "Sky", SunAngularSize=("float", 16), MoonAngularSize=("float", 9), StarCount=("int", 3000),
-               CelestialBodiesShown=("bool", True)))
-    L.add(Inst("ColorCorrectionEffect", "Grade", Brightness=("float", 0.02), Contrast=("float", 0.12),
-               Saturation=("float", 0.12), TintColor=("Color3", (255, 244, 232)), Enabled=("bool", True)))
-    L.add(Inst("BloomEffect", "Bloom", Intensity=("float", 0.45), Size=("float", 26), Threshold=("float", 1.45),
+    L.set("ShadowSoftness", "float", 0.12)
+    # full image-based lighting: metal, glass and paint pick up the sky and the sand around them
+    L.set("EnvironmentDiffuseScale", "float", 1.0)
+    L.set("EnvironmentSpecularScale", "float", 1.0)
+    L.set("ExposureCompensation", "float", 0.0)
+    L.add(Inst("Atmosphere", "Atmosphere", Density=("float", 0.27), Offset=("float", 0.08),
+               Color=("Color3", (226, 198, 164)), Decay=("Color3", (130, 96, 78)), Glare=("float", 0.4),
+               Haze=("float", 1.1)))
+    sky = asset_ids("sky")
+    props = dict(SunAngularSize=("float", 14), MoonAngularSize=("float", 9), StarCount=("int", 3000),
+                 CelestialBodiesShown=("bool", True))
+    if sky.get("side") and sky.get("up") and sky.get("dn"):
+        for face in ("Bk", "Ft", "Lf", "Rt"):
+            props["Skybox" + face] = ("string", sky["side"])
+        props["SkyboxUp"] = ("string", sky["up"])
+        props["SkyboxDn"] = ("string", sky["dn"])
+    L.add(Inst("Sky", "Sky", **props))
+    L.add(Inst("ColorCorrectionEffect", "Grade", Brightness=("float", 0.0), Contrast=("float", 0.16),
+               Saturation=("float", 0.08), TintColor=("Color3", (255, 245, 234)), Enabled=("bool", True)))
+    L.add(Inst("BloomEffect", "Bloom", Intensity=("float", 0.35), Size=("float", 24), Threshold=("float", 1.6),
                Enabled=("bool", True)))
-    L.add(Inst("SunRaysEffect", "SunRays", Intensity=("float", 0.07), Spread=("float", 0.55), Enabled=("bool", True)))
+    L.add(Inst("SunRaysEffect", "SunRays", Intensity=("float", 0.06), Spread=("float", 0.5), Enabled=("bool", True)))
     return L
+
+
+def materials() -> Inst:
+    """Roblox's 2022 materials: real photographed textures with normal and roughness maps, not the old flat ones."""
+    import rbxl_binary
+    rbxl_binary.SERVICES.add("MaterialService")
+    ms = Inst("MaterialService", "MaterialService")
+    ms.set("Use2022Materials", "bool", True)
+    return ms
 
 
 def scripts_in(folder):
@@ -82,7 +108,7 @@ def main():
 
     workspace = Inst("Workspace", "Workspace")
     workspace.set("StreamingEnabled", "bool", False)
-    workspace.set("Gravity", "float", 75)
+    workspace.set("Gravity", "float", GRAVITY)
 
     rs = Inst("ReplicatedStorage", "ReplicatedStorage")
     for cls, name, rel in scripts_in("ReplicatedStorage"):
@@ -96,7 +122,7 @@ def main():
     sp.set("GameSettingsAvatar", "token", 1)  # R15
     sp.set("CharacterWalkSpeed", "float", 16)
     sp.set("CharacterUseJumpPower", "bool", True)
-    sp.set("CharacterJumpPower", "float", 33)
+    sp.set("CharacterJumpPower", "float", round(33 * (GRAVITY / 75) ** 0.5, 1))  # the same 7-stud jump as at 75
     sp.set("CameraMaxZoomDistance", "float", 45)
     sp.set("CameraMinZoomDistance", "float", 0.5)
     sp.set("EnableMouseLockOption", "bool", True)
@@ -106,7 +132,7 @@ def main():
         sps.add(script(cls, name, read(rel)))
     sp.add(sps)
 
-    services = [workspace, lighting(), sp, rs, sss]
+    services = [workspace, lighting(), materials(), sp, rs, sss]
     if test:
         ss = Inst("ServerStorage", "ServerStorage")
         for cls, name, rel in client + scripts_in("ServerScriptService"):

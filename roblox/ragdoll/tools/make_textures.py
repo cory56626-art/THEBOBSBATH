@@ -209,8 +209,43 @@ def skid():
     return rgba(np.full((n, n, 3), 0.07), np.clip(a * fade * 0.85, 0, 1))
 
 
+# a clear desert sky late in the afternoon, by elevation only (deep blue overhead, warm haze at the horizon), so the
+# cube's faces meet without seams whichever way Roblox turns them; the dynamic clouds and the sun go on top
+SKY = [(-90, (196, 176, 150)), (-2, (214, 196, 170)), (0, (236, 216, 188)), (3, (226, 216, 200)),
+       (9, (196, 206, 214)), (20, (150, 182, 216)), (40, (100, 148, 206)), (65, (70, 122, 192)), (90, (58, 108, 182))]
+
+
+def sky_color(elev_deg):
+    e = np.clip(elev_deg, -90, 90)
+    xs = np.array([k for k, _ in SKY], float)
+    out = np.zeros(e.shape + (3,))
+    for c in range(3):
+        ys = np.array([v[c] for _, v in SKY], float) / 255.0
+        # interpolate in linear light, so the blend doesn't go muddy
+        out[..., c] = np.interp(e, xs, ys ** 2.2) ** (1 / 2.2)
+    return out
+
+
+def sky_face(kind, n=1024):
+    v, u = np.mgrid[0:n, 0:n]
+    u = (u + 0.5) / n * 2 - 1
+    v = (v + 0.5) / n * 2 - 1
+    if kind == "side":
+        dx, dy, dz = u, -v, np.ones_like(u)
+    elif kind == "up":
+        dx, dy, dz = u, np.ones_like(u), v
+    else:
+        dx, dy, dz = u, -np.ones_like(u), v
+    elev = np.degrees(np.arcsin(dy / np.sqrt(dx * dx + dy * dy + dz * dz)))
+    rgb = sky_color(elev)
+    rgb += np.random.default_rng(7).uniform(-0.5, 0.5, rgb.shape) / 255.0  # dither: no banding in the gradient
+    return Image.fromarray((np.clip(rgb, 0, 1) * 255 + 0.5).astype(np.uint8), "RGB")
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
+    for kind in ("side", "up", "dn"):
+        sky_face(kind).save(os.path.join(OUT, f"sky_{kind}.png"))
     for i in range(1, 5):
         splat(100 + i).save(os.path.join(OUT, f"splat{i}.png"))
     marker().save(os.path.join(OUT, "marker.png"))

@@ -305,8 +305,40 @@ local function wound(model: Model, part: BasePart, pos: Vector3, kind: string, a
 	end
 	woundCount[model] = n + 1
 	local face, u, v = faceOf(part, pos)
+	-- the body part is an invisible box inside the dummy's rounded shell (DummyBody): paint on a sheet welded at
+	-- the skin, SkinInset studs inside that face of the box, not on the box itself
+	local host: BasePart = part
+	local inset = part:GetAttribute("SkinInset")
+	if typeof(inset) == "Vector3" then
+		local key = "WoundSheet" .. face.Name
+		local sheet = part:FindFirstChild(key) :: BasePart?
+		if not sheet then
+			local nrm = Vector3.FromNormalId(face)
+			local ax = Vector3.new(math.abs(nrm.X), math.abs(nrm.Y), math.abs(nrm.Z))
+			local depth = ax:Dot(inset)
+			local sz = part.Size
+			local np = Instance.new("Part")
+			np.Name = key
+			np.Transparency = 1
+			np.CanCollide = false
+			np.CanQuery = false
+			np.CanTouch = false
+			np.Massless = true
+			np.Size = sz * (Vector3.one - ax) + ax * 0.02
+			local off = CFrame.new(nrm * (ax:Dot(sz) / 2 - depth - 0.01))
+			np.CFrame = part.CFrame * off
+			local w = Instance.new("Weld")
+			w.Part0 = part
+			w.Part1 = np
+			w.C0 = off
+			w.Parent = np
+			np.Parent = part
+			sheet = np
+		end
+		host = sheet :: BasePart
+	end
 	local gname = "Wounds" .. face.Name
-	local gui = part:FindFirstChild(gname) :: SurfaceGui?
+	local gui = host:FindFirstChild(gname) :: SurfaceGui?
 	if not gui then
 		local sgui = Instance.new("SurfaceGui")
 		sgui.Name = gname
@@ -315,7 +347,7 @@ local function wound(model: Model, part: BasePart, pos: Vector3, kind: string, a
 		sgui.PixelsPerStud = 40
 		sgui.LightInfluence = 1
 		sgui.ClipsDescendants = true
-		sgui.Parent = part
+		sgui.Parent = host
 		gui = sgui
 	end
 	local mark: GuiObject
@@ -640,6 +672,49 @@ local HIT_SOUND: { [string]: { string } } = {
 	cut = { "Slash1", "Slash2" },
 }
 
+-------------------------------------------------------------------------------- voices
+-- dummies grunt when hit, cry out when a bone goes, groan getting up or crawling.
+-- One voice per dummy at a time, each with its own pitch, and never while out cold or dead.
+local lastVoice: { [Model]: number } = {}
+local voicePitch: { [Model]: number } = {}
+
+local function pitchOf(m: Model): number
+	local p = voicePitch[m]
+	if not p then
+		local h = 0
+		for i = 1, #m.Name do
+			h = (h * 31 + m.Name:byte(i)) % 1000
+		end
+		p = 0.9 + (h % 23) / 100
+		voicePitch[m] = p
+	end
+	return p
+end
+
+local function canTalk(m: Model): boolean
+	return m:GetAttribute("State") ~= "dead" and m:GetAttribute("Awake") ~= false
+end
+
+local function voice(m: Model?, names: { string }, gap: number, volume: number, force: boolean?)
+	if not m or not m.Parent or not (force or canTalk(m)) then
+		return
+	end
+	local head = m:FindFirstChild("Head") :: BasePart?
+	if not head or not near(head.Position, 130) then
+		return
+	end
+	local now = os.clock()
+	if now - (lastVoice[m] or -99) < gap then
+		return
+	end
+	lastVoice[m] = now
+	Sfx.any("Voice", names, head, { volume = volume, pitch = pitchOf(m) * rnd(0.97, 1.03), range = 110, minRange = 8 })
+end
+
+local GRUNTS = { "Grunt1", "Grunt2", "Grunt3" }
+local CRIES = { "Cry1", "Cry2" }
+local GROANS = { "Groan1", "Groan2", "Groan3" }
+
 local handlers: { [string]: (info: any) -> () } = {}
 
 handlers.hit = function(info)
@@ -675,6 +750,14 @@ handlers.hit = function(info)
 		if list then
 			Sfx.any("Hits", list, part, { volume = math.clamp(0.4 + amount / 80, 0.4, 1.1), pitch = rnd(0.9, 1.1), range = 120 })
 		end
+		if amount >= 10 and part.Name ~= "HumanoidRootPart" then
+			-- a big hit gets a cry, a small one a grunt (the bone handler cries on a break)
+			if amount >= 45 then
+				voice(model, CRIES, 0.9, 0.85)
+			else
+				voice(model, GRUNTS, 0.7, math.clamp(0.45 + amount / 70, 0.45, 0.85))
+			end
+		end
 	end
 end
 
@@ -685,6 +768,11 @@ handlers.bone = function(info)
 	local skull = bone:find("Skull") ~= nil
 	popup(pos, if skull then "SKULL CRACK!" else "CRACK!", bone, if skull then Color3.fromRGB(255, 90, 80) else Ui.WHITE, if skull then 30 else 36)
 	Sfx.any("Hits", { "Crack1", "Crack2", "Crack3", "Crack4" }, part, { volume = 1, pitch = rnd(0.92, 1.08), range = 140 })
+	-- the scream comes a beat after the crack
+	local m = part and part:FindFirstAncestorOfClass("Model")
+	if m and not skull then
+		task.delay(0.12, voice, m, CRIES, 0.35, 0.95)
+	end
 	shakeAt(pos, 0.5, 30)
 	-- a little blood from the break
 	spray(pos, Vector3.new(0, 1, 0), 3, 9, 1.0, 0.11)
@@ -941,6 +1029,47 @@ RunService.Heartbeat:Connect(function(dt)
 		if not m.Parent then
 			woundCount[m] = nil
 			wounded[m] = nil
+		end
+	end
+end)
+
+-------------------------------------------------------------------------------- voices from state
+-- a groan when a dummy picks itself up, a wheeze when it hits the floor, and the odd groan
+-- while it lies there or drags itself along
+local watched: { [Model]: boolean } = {}
+local function watch(m: Instance)
+	if not m:IsA("Model") or watched[m] then
+		return
+	end
+	watched[m] = true
+	m:GetAttributeChangedSignal("State"):Connect(function()
+		local st = m:GetAttribute("State")
+		if st == "getup" then
+			voice(m, GROANS, 1.2, 0.7)
+		elseif st == "down" and math.random() < 0.6 then
+			task.delay(rnd(0.4, 0.9), voice, m, { "Wheeze" }, 1.5, 0.6)
+		end
+	end)
+	m.AncestryChanged:Connect(function()
+		if not m.Parent then
+			watched[m] = nil
+			lastVoice[m] = nil
+			voicePitch[m] = nil
+		end
+	end)
+end
+for _, m in dummies:GetChildren() do
+	watch(m)
+end
+dummies.ChildAdded:Connect(watch)
+
+task.spawn(function()
+	while true do
+		task.wait(rnd(2.5, 4))
+		for m in watched do
+			if m.Parent and m:GetAttribute("State") == "down" and math.random() < 0.3 then
+				voice(m, GROANS, 5, 0.55)
+			end
 		end
 	end
 end)

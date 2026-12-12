@@ -21,6 +21,8 @@ PLACE = json.load(open(os.path.join(HERE, "place.json")))
 FILES = ["splat1", "splat2", "splat3", "splat4", "marker"]
 MAP = ["chainlink", "corrugated", "hazard", "dust", "oil", "grime", "skid"]  # Test Site 7's surfaces
 FILES += MAP
+SKY = ["sky_side", "sky_up", "sky_dn"]  # the skybox: one gradient on the four sides, the zenith, the ground
+FILES += SKY
 
 
 def curl(*args):
@@ -105,6 +107,10 @@ def main():
         "\t-- the map's surfaces: fence mesh, container siding, hazard stripes, dust puffs, oil stains, wall grime, skids",
         "\tmap = {",
         *[f'\t\t{n} = "{db[n].get("image", "")}",' for n in MAP],
+        "\t} :: { [string]: string },",
+        "\t-- the skybox faces: a clear late-afternoon desert sky",
+        "\tsky = {",
+        *[f'\t\t{n[4:]} = "{db[n].get("image", "")}",' for n in SKY],
         "\t} :: { [string]: string },",
         "}",
     ]

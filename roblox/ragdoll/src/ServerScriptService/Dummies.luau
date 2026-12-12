@@ -19,6 +19,7 @@ local PhysicsService = game:GetService("PhysicsService")
 local RS = game:GetService("ReplicatedStorage")
 local Bones = require(RS:WaitForChild("Bones"))
 local Ragdoll = require(script.Parent:WaitForChild("Ragdoll"))
+local DummyBody = require(script.Parent:WaitForChild("DummyBody"))
 
 local Dummies = {}
 Dummies.__index = Dummies
@@ -26,8 +27,11 @@ Dummies.__index = Dummies
 local MAX_ALIVE = 14
 local MAX_TOTAL = 18
 local DEAD_FOR = 18
-local IMPACT_MIN = 24 -- studs/s of sudden stop before it hurts
-local IMPACT_SCALE = 1.5
+-- gravity is heavier than the 75 these were tuned at: a fall from the same height lands K times faster, so the
+-- thresholds scale with it and the same fall hurts the same
+local K = require(game:GetService("ReplicatedStorage"):WaitForChild("Physics")).K
+local IMPACT_MIN = 24 * K -- studs/s of sudden stop before it hurts
+local IMPACT_SCALE = 1.5 / K
 
 pcall(function()
 	PhysicsService:RegisterCollisionGroup("Dummies")
@@ -95,6 +99,9 @@ function Dummies.makeTemplate(self: any): Model
 		return self.template
 	end
 	local desc = Instance.new("HumanoidDescription")
+	-- human proportions (longer legs, narrower shoulders, a smaller head), not the stocky default
+	desc.BodyTypeScale = 1
+	desc.ProportionScale = 1
 	local model = Players:CreateHumanoidModelFromDescription(desc, Enum.HumanoidRigType.R15)
 	model.Name = "Dummy"
 	for _, d in model:GetDescendants() do
@@ -124,6 +131,8 @@ function Dummies.makeTemplate(self: any): Model
 			j:Destroy()
 		end
 	end
+	-- the crash-test dummy's shell over the invisible R15 body (DummyBody)
+	DummyBody.build(model)
 	local hum = model:FindFirstChildOfClass("Humanoid") :: Humanoid
 	hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
 	hum.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
@@ -133,31 +142,11 @@ function Dummies.makeTemplate(self: any): Model
 end
 
 local function paint(model: Model, look: any, marker: string?)
-	for _, p in model:GetChildren() do
-		if p:IsA("BasePart") and p.Name ~= "HumanoidRootPart" then
-			local n = p.Name
-			local joint = n:find("Hand") or n:find("Foot") or n == "LowerTorso"
-			p.Color = if joint then look.joint else look.body
-			p.Material = Enum.Material.SmoothPlastic
-		end
-	end
 	local bc = model:FindFirstChildOfClass("BodyColors")
 	if bc then
 		bc:Destroy()
 	end
-	if marker and look.marker then
-		local head = model:FindFirstChild("Head")
-		local torso = model:FindFirstChild("UpperTorso")
-		for _, spot in { { head, Enum.NormalId.Left }, { head, Enum.NormalId.Right }, { torso, Enum.NormalId.Front } } do
-			if spot[1] then
-				local d = Instance.new("Decal")
-				d.Name = "Marker"
-				d.Texture = marker
-				d.Face = spot[2]
-				d.Parent = spot[1]
-			end
-		end
-	end
+	DummyBody.paint(model, look, marker)
 end
 
 function Dummies.aliveCount(self: any): number
@@ -327,10 +316,12 @@ function Dummies.push(self: any, d: Dummy, dir: Vector3, knock: number, part: Ba
 	end
 	local u = dir.Unit
 	d.ignoreUntil = os.clock() + 0.15
+	knock *= K
 	for _, p in d.rig.parts do
 		p:ApplyImpulse(u * knock * 0.55 * p:GetMass())
 	end
 	if part and d.rig.parts[part.Name] == part then
+		-- the part that was hit takes the most, at the spot it was hit: it twists the body round that point
 		part:ApplyImpulseAtPosition(u * knock * 0.9 * part:GetMass(), pos or part.Position)
 	end
 end
@@ -410,7 +401,7 @@ function Dummies.hit(self: any, d: Dummy, part: BasePart, amount: number, kind: 
 			-- a stagger: the feet stay under it
 			local flat = Vector3.new(dir.X, 0, dir.Z)
 			if flat.Magnitude > 1e-3 then
-				d.hrp.AssemblyLinearVelocity += flat.Unit * knock * 0.6
+				d.hrp.AssemblyLinearVelocity += flat.Unit * knock * 0.6 * K
 			end
 			d.ignoreUntil = now + 0.2
 			self.ctx.fx("stagger", { model = d.model, dir = dir, part = part })

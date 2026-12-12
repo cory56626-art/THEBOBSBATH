@@ -15,8 +15,20 @@ cash, unlock better tools, and come back for daily rewards and quests.
   - Awake dummies brace when they fall, curl up when hurt, get up when they can, limp on a broken leg, and crawl by
     their arms with two.
   - Personalities: calm, scared (runs from you) and angry (chases and shoves you).
+  - Look (`DummyBody.luau`): a crash-test dummy shell of welded, massless parts over the hidden R15 body: a moulded
+    head, rubber neck, shoulder and hip balls, bolted elbows and knees, steel rods at the joints, mitts, boots and
+    the yellow-black target markers. Each piece is scaled from the body part it sits on. Each body part also has a
+    `SkinInset` attribute, so wounds are drawn on the shell's surface instead of on the hidden box.
+  - Reactions: hurt dummies clutch the spot that was hit (`DummyAnim.client.luau`). They grunt on hits, scream when
+    a bone goes, wheeze when they fall and groan as they get up or lie there (formant-synthesized voices).
 - **Weapons** (`Weapons.luau`, `WeaponModels.luau`, `Combat.luau`): Fists, Grabber, Bat, Pistol, Medkit, Sledgehammer,
   Grenade, Katana, Shotgun, Gust Gun, Rocket Launcher. The server decides every hit.
+- **Physics** (`Physics.luau`): gravity is 120. It was 75, which felt floaty (Roblox's default is 196.2). Bodies
+  now drop and hit hard, and jump power, launches, knockback and impact thresholds scale by
+  `K = sqrt(GRAVITY / 75)` so throws still land where they did.
+- **Graphics** (`build_place.py`): Future lighting, 2022 materials, a painted desert sky (three skybox faces drawn in
+  `make_textures.py`), a warm atmosphere, colour grading, light bloom and sun rays. The renderer settings live in the
+  place file, because a live server can't set them.
 - **Map** (`MapBuild.luau`, `Traps.luau`, `Ambience.client.luau`)
   - Test Site 7 is a crash-test proving ground in the desert at golden hour. Around it: dunes, a ring of layered
     mesas, a stone arch, salt flats, power lines and a road running south.
@@ -37,8 +49,12 @@ cash, unlock better tools, and come back for daily rewards and quests.
   - Blood droplets, splats and pools; wounds on the skin.
   - Bone-crack pop-ups, explosions and camera shake.
   - Procedural dummy animation: walk, limp, broken arms, stagger, and getting up from the exact pose they lay in.
-- **Assets**: every sound is synthesized (`tools/ragdoll_sounds.py`). The blood splats and the marker disc are drawn
-  in code (`tools/make_textures.py`). All of them are uploaded through Open Cloud.
+- **Assets**: every sound is synthesized (`tools/ragdoll_sounds.py`), the voices too. The blood splats, the marker
+  disc and the sky are drawn in code (`tools/make_textures.py`). All of them are uploaded through Open Cloud.
+  - Audio is private to its creator until a universe is granted use of it. `upload_sounds.py` does that grant
+    after each upload (asset-permissions API). Without it every sound in the game is silent.
+  - `upload_sounds.py <sheet>` uploads one sheet. The encoder isn't byte-for-byte stable, so don't re-upload sheets
+    that haven't changed.
 
 ## Tools
 
