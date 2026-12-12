@@ -72,6 +72,12 @@ python3 tools/ragdoll_sounds.py && python3 tools/upload_sounds.py
 python3 tools/make_textures.py && python3 tools/upload_assets.py
 ```
 
+The Open Cloud key (injected by the session proxy, never stored here) can: publish places, upload assets, grant
+asset permissions, run Luau execution tasks, read and write game passes (`game-passes/v1/.../game-passes/{id}`,
+multipart `isForSale`), write universe and place settings (name, description, `:restartServers`), and query
+analytics (`analytics-query-api/v1/universes/{id}/metrics`). It has no data-store or messaging scopes: the logs
+are read by running Luau inside the place instead. The 8 old 2022 game passes were taken off sale on 2026-12-12.
+
 Live servers refuse some properties that Studio allows (CollisionFidelity once stopped every dummy from spawning),
 so `build_place.py` refuses to build while `lint.py` finds one.
 
