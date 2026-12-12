@@ -883,6 +883,23 @@ handlers.boing = function(info)
 	Sfx.at("World", "Boing", info.pos or Vector3.zero, { volume = 0.9, range = 120, pitch = rnd(0.9, 1.1) })
 end
 
+-- the crash sled: a rumble as it sets off, a slam and a cloud of dust at the stop
+handlers.sledGo = function(info)
+	local pos: Vector3 = info.pos or Vector3.zero
+	Sfx.at("World", "Chain", pos, { volume = 0.9, range = 220, pitch = 0.55 })
+	Sfx.at("World", "Pad", pos, { volume = 0.6, range = 200, pitch = 0.7 })
+	dust(pos, 50)
+end
+
+handlers.sledStop = function(info)
+	local pos: Vector3 = info.pos or Vector3.zero
+	local speed: number = info.speed or 100
+	Sfx.at("Guns", "Boom2", pos, { volume = 0.8, range = 300, pitch = 0.65 })
+	Sfx.at("Hits", "Thud4", pos, { volume = 1.2, range = 200, pitch = 0.8 })
+	dust(pos, math.clamp(speed, 60, 140))
+	shakeAt(pos, 1.1, 70)
+end
+
 handlers.pad = function(info)
 	local pos: Vector3 = info.pos or Vector3.zero
 	Sfx.at("World", "Pad", pos, { volume = 1, range = 150 })

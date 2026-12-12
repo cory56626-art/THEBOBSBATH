@@ -90,11 +90,133 @@ def marker():
     return Image.fromarray((out * 255).astype(np.uint8), "RGBA")
 
 
+def rgba(rgb, a):
+    out = np.dstack([np.clip(rgb, 0, 1), np.clip(a, 0, 1)])
+    return Image.fromarray((out * 255).astype(np.uint8), "RGBA")
+
+
+def tile_noise(rng, n, k):
+    """Noise that tiles: a random grid wrapped around, upsampled."""
+    grid = rng.uniform(-1, 1, (k, k))
+    grid = np.pad(grid, ((0, 1), (0, 1)), mode="wrap")
+    img = Image.fromarray(((grid + 1) * 127.5).astype(np.uint8), "L").resize((n + n // k, n + n // k), Image.BICUBIC)
+    return np.asarray(img).astype(float)[:n, :n] / 127.5 - 1
+
+
+def chainlink():
+    """Diamond wire mesh with see-through holes; tiles both ways."""
+    n, period, w = 256, 64, 7.0
+    y, x = np.mgrid[0:n, 0:n].astype(float)
+    a = (x + y) % period
+    b = (x - y) % period
+    da = np.minimum(a, period - a)
+    db = np.minimum(b, period - b)
+    wa = np.clip((w / 2 - da) / 1.2, 0, 1)
+    wb = np.clip((w / 2 - db) / 1.2, 0, 1)
+    alpha = np.maximum(wa, wb)
+    # round wire: lighter along its middle; the over-and-under twists catch the light where wires cross
+    shade = 0.55 + 0.45 * np.maximum(wa * np.clip(1 - da / (w / 2), 0, 1) ** 0.5, wb * np.clip(1 - db / (w / 2), 0, 1) ** 0.5)
+    lum = np.clip(shade, 0, 1) * 0.85
+    rgb = np.stack([lum * 0.95, lum * 0.97, lum], -1)
+    return rgba(rgb, alpha)
+
+
+def corrugated():
+    """Ribbed steel siding, near white so the game tints it; rust and grime streaks for wear."""
+    rng = np.random.default_rng(7)
+    n = 256
+    y, x = np.mgrid[0:n, 0:n].astype(float)
+    phase = (x % 32) / 32
+    rib = np.where(phase < 0.5, 0.82 + 0.18 * np.sin(phase * 2 * np.pi), 0.82 - 0.22 * np.sin((phase - 0.5) * 2 * np.pi))
+    streak = np.clip(tile_noise(rng, n, 32)[:, :1] * 0 + tile_noise(rng, n, 16), -1, 1)
+    vert = np.asarray(Image.fromarray(((streak + 1) * 127.5).astype(np.uint8), "L").resize((n, 8)).resize((n, n),
+                      Image.BICUBIC)).astype(float) / 127.5 - 1
+    grime = 1 - np.clip(vert * 0.12 + 0.04, 0, 0.2)
+    spots = np.clip(tile_noise(rng, n, 12) * 3.0 - 2.3, 0, 1) * 0.6
+    lum = rib * grime
+    rgb = np.stack([lum, lum, lum], -1)
+    rust = np.array([0.55, 0.32, 0.18])
+    rgb = rgb * (1 - spots[..., None] * 0.65) + rust * spots[..., None] * 0.65
+    return rgba(rgb, np.ones((n, n)))
+
+
+def hazard():
+    """Worn yellow-and-black diagonal stripes."""
+    rng = np.random.default_rng(11)
+    n = 128
+    y, x = np.mgrid[0:n, 0:n].astype(float)
+    band = ((x + y) % 64) < 32
+    yellow = np.array([0.95, 0.74, 0.1])
+    black = np.array([0.08, 0.08, 0.09])
+    rgb = np.where(band[..., None], yellow, black)
+    wear = np.clip(tile_noise(rng, n, 16) * 1.6 - 0.9, 0, 1)
+    scuff = np.array([0.45, 0.43, 0.4])
+    rgb = rgb * (1 - wear[..., None] * 0.6) + scuff * wear[..., None] * 0.6
+    return rgba(rgb, np.ones((n, n)))
+
+
+def dust():
+    """A soft puff of dust for particles: white, so particles colour it."""
+    rng = np.random.default_rng(5)
+    n = 128
+    y, x = np.mgrid[0:n, 0:n] / n - 0.5
+    r = np.hypot(x, y) * 2
+    lumps = fbm(rng, n, 4) * 0.35
+    a = np.clip(1 - r + lumps, 0, 1) ** 1.6
+    a = np.asarray(Image.fromarray((a * 255).astype(np.uint8), "L").filter(ImageFilter.GaussianBlur(2))) / 255.0
+    return rgba(np.ones((n, n, 3)), a * 0.9)
+
+
+def oil():
+    """A dark stain soaked into concrete, with a lighter ring where it dried."""
+    rng = np.random.default_rng(21)
+    n = 256
+    y, x = np.mgrid[0:n, 0:n] / n - 0.5
+    r = np.hypot(x * rng.uniform(0.9, 1.3), y)
+    field = 0.36 - r + fbm(rng, n) * 0.12
+    a = np.clip(field * 9, 0, 1)
+    inner = np.clip(field * 4, 0, 1)
+    lum = 0.25 + 0.25 * (1 - inner)
+    rgb = np.stack([lum, lum * 0.95, lum * 0.9], -1)
+    return rgba(rgb, a * (0.45 + 0.35 * inner))
+
+
+def grime():
+    """Streaks running down a wall from its top edge."""
+    rng = np.random.default_rng(31)
+    n = 256
+    y, x = np.mgrid[0:n, 0:n] / n
+    cols = np.asarray(Image.fromarray((rng.uniform(0, 1, (1, 48)) * 255).astype(np.uint8), "L").resize((n, 1),
+                      Image.BICUBIC)).astype(float)[0] / 255
+    length = 0.15 + cols ** 2 * 0.8
+    a = np.clip(1 - y / length[None, :], 0, 1) ** 1.5 * (0.35 + 0.5 * cols[None, :])
+    a = a + np.clip(1 - y * 6, 0, 1) * 0.35
+    a *= 0.7 + 0.3 * (fbm(rng, n, 4) + 1) / 2
+    lum = 0.18
+    return rgba(np.full((n, n, 3), lum), np.clip(a, 0, 0.85))
+
+
+def skid():
+    """A tyre's skid mark across the tile (tiles along its length)."""
+    rng = np.random.default_rng(41)
+    n = 256
+    y, x = np.mgrid[0:n, 0:n].astype(float)
+    v = np.abs(y - n / 2) / (n / 2)
+    tread = 0.8 + 0.2 * np.sin(x / n * np.pi * 2 * 24)
+    a = np.clip((0.55 - v) * 6, 0, 1) * tread
+    a *= 0.55 + 0.45 * (tile_noise(rng, n, 16) + 1) / 2
+    fade = 0.75 + 0.25 * (tile_noise(rng, n, 4) + 1) / 2
+    return rgba(np.full((n, n, 3), 0.07), np.clip(a * fade * 0.85, 0, 1))
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     for i in range(1, 5):
         splat(100 + i).save(os.path.join(OUT, f"splat{i}.png"))
     marker().save(os.path.join(OUT, "marker.png"))
+    for name, fn in (("chainlink", chainlink), ("corrugated", corrugated), ("hazard", hazard), ("dust", dust),
+                     ("oil", oil), ("grime", grime), ("skid", skid)):
+        fn().save(os.path.join(OUT, f"{name}.png"))
     print("wrote", sorted(os.listdir(OUT)))
 
 

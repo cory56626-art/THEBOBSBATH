@@ -1,18 +1,31 @@
--- Read the play-session diagnostics (Diagnostics.server) for a UTC day: python3 tools/run_luau.py tools/read_diag.luau
+-- Read the flight recorder (Telemetry) back out of the live DataStore, as JSON.
+-- Used by tools/diag_report.py, which fills in HOURS; run alone it reads the last 6 hours.
 local DataStoreService = game:GetService("DataStoreService")
+local HttpService = game:GetService("HttpService")
 local store = DataStoreService:GetDataStore("BonebreakDiag")
+local HOURS = tonumber("__HOURS__") or 6
+
 local out = {}
-for back = 0, 1 do
-	local key = os.date("!%Y%m%d", os.time() - back * 86400)
+local keys = {}
+local now = os.time()
+for back = HOURS - 1, 0, -1 do
+	table.insert(keys, os.date("!%Y%m%d-%H", now - back * 3600))
+end
+-- the older one-key-per-day format, for days before the hourly keys
+table.insert(keys, 1, os.date("!%Y%m%d", now))
+for _, key in keys do
 	local ok, list = pcall(function()
 		return store:GetAsync(key)
 	end)
 	if ok and type(list) == "table" then
-		table.insert(out, ("== %s (%d entries)"):format(key, #list))
-		for i = math.max(1, #list - 150), #list do
-			local e = list[i]
-			table.insert(out, ("%s %s %s: %s"):format(os.date("!%H:%M:%S", e.t), e.s, e.src, e.m))
+		for _, e in list do
+			e.k = key
+			table.insert(out, e)
 		end
 	end
 end
-return table.concat(out, "\n")
+local selftest = nil
+pcall(function()
+	selftest = store:GetAsync("selftest")
+end)
+return HttpService:JSONEncode({ now = now, hours = HOURS, selftestVersion = selftest, entries = out })

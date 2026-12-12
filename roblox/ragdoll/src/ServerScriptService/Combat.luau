@@ -10,6 +10,7 @@
 -- so it swings and drags like a real body; tap again to throw it.
 
 local RS = game:GetService("ReplicatedStorage")
+local T = require(script.Parent:WaitForChild("Telemetry"))
 local Weapons = require(RS:WaitForChild("Weapons"))
 
 local Combat = {}
@@ -125,13 +126,33 @@ function Combat.melee(self: any, player: Player, w: any, target: Vector3, tapped
 		end
 	end
 	self.ctx.fx("swing", { player = player, weapon = w.id })
+	local who = T.tag(player)
 	if not best then
+		-- why it missed: how far the nearest dummy was, against the reach
+		local near, nd = nil, math.huge
+		for _, o in dummies.list do
+			if o.state ~= "dead" and o.hrp then
+				local dist = (o.hrp.Position - hrp.Position).Magnitude
+				if dist < nd then
+					near, nd = o, dist
+				end
+			end
+		end
+		local why = if not near then "no dummies at all" elseif nd > w.range + 3 then "out of reach" else "beside it"
+		T.count("miss." .. w.id)
+		T.sample("miss", "combat", ("%s %s swung at air: %s (nearest %s %.1f studs, reach %d%s)"):format(who, w.id, why,
+			if near then near.model.Name else "-", nd, w.range,
+			if tapped then ", tapped " .. tapped.Name else ""))
 		return
 	end
 	local d = dummies:find(best)
 	if not d then
 		return
 	end
+	T.count("hit." .. w.id)
+	T.sample("hit", "combat", ("%s %s -> %s %s at %.1f studs (%s, %s)"):format(who, w.id, d.model.Name, best.Name,
+		(best.Position - hrp.Position).Magnitude, if best == tapped then "tapped" else "auto-aim",
+		d.state))
 	local up = if w.id == "sledge" then 0.55 elseif w.id == "bat" then 0.3 else 0.18
 	local dir = (flat + Vector3.new(0, up, 0)).Unit
 	local amount = w.damage * (0.85 + math.random() * 0.3)
@@ -155,6 +176,7 @@ function Combat.gun(self: any, player: Player, w: any, target: Vector3)
 	aim = aim.Unit
 	local params = self:exclude(player)
 	local hits = {}
+	local hitAny = false
 	for i = 1, (w.pellets or 1) do
 		local dir = aim
 		if w.spread then
@@ -169,6 +191,10 @@ function Combat.gun(self: any, player: Player, w: any, target: Vector3)
 			local d = self.ctx.dummies:find(r.Instance)
 			if d and r.Instance:IsA("BasePart") and r.Instance.Name ~= "HumanoidRootPart" then
 				local part = r.Instance :: BasePart
+				hitAny = true
+				T.count("hit." .. w.id)
+				T.sample("hit", "combat", ("%s %s -> %s %s at %.0f studs"):format(T.tag(player), w.id, d.model.Name,
+					part.Name, (r.Position - origin).Magnitude))
 				local amount = w.damage * (0.9 + math.random() * 0.2)
 				self.ctx.dummies:hit(d, part, amount, w.hurt, dir, w.knock, r.Position, player, w.id)
 			elseif r.Instance:IsA("BasePart") and not r.Instance.Anchored then
@@ -178,6 +204,9 @@ function Combat.gun(self: any, player: Player, w: any, target: Vector3)
 				self.ctx.fx("spark", { pos = r.Position, normal = r.Normal, material = r.Material })
 			end
 		end
+	end
+	if not hitAny then
+		T.count("miss." .. w.id)
 	end
 	self.ctx.fx("shot", { player = player, weapon = w.id, hits = hits })
 end
@@ -459,8 +488,15 @@ function Combat.throwHeld(self: any, player: Player, target: Vector3)
 end
 
 -- ------------------------------------------------------------------------------------------------ dispatch
+local function reject(player: Player, why: string, wid: string, detail: string?)
+	T.count("reject." .. why)
+	T.sample("reject." .. why, "combat", ("%s %s refused: %s%s"):format(T.tag(player), wid, why,
+		if detail then " (" .. detail .. ")" else ""))
+end
+
 function Combat.use(self: any, player: Player, msg: any)
 	if type(msg) ~= "table" or type(msg.w) ~= "string" then
+		T.count("reject.badmsg")
 		return
 	end
 	if msg.a == "drop" then
@@ -469,9 +505,20 @@ function Combat.use(self: any, player: Player, msg: any)
 	end
 	local w = Weapons.BY_ID[msg.w]
 	local target = vec(msg.target)
-	if not w or not target or not self.ctx.owns(player, w.id) or not equipped(player, w.id) then
-		return
+	if not w then
+		return reject(player, "unknown", tostring(msg.w))
+	elseif not target then
+		return reject(player, "badtarget", w.id)
+	elseif not self.ctx.owns(player, w.id) then
+		return reject(player, "notowned", w.id)
+	elseif not equipped(player, w.id) then
+		local c = player.Character
+		local t = c and c:FindFirstChildOfClass("Tool")
+		return reject(player, "notequipped", w.id, if t then "holding " .. t.Name else "empty hands")
+	elseif not charOf(player) then
+		return reject(player, "dead", w.id)
 	end
+	T.count("use." .. w.id)
 	local tapped = if typeof(msg.part) == "Instance" then msg.part else nil
 	if w.kind == "grab" then
 		-- grabbing and throwing have their own pace
@@ -485,6 +532,7 @@ function Combat.use(self: any, player: Player, msg: any)
 		return
 	end
 	if not self:ready(player, w) then
+		T.count("reject.cooldown")
 		return
 	end
 	if w.kind == "melee" then

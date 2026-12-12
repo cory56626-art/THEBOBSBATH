@@ -162,7 +162,8 @@ end
 local function standPose(r: Rig, dt: number, now: number): { [string]: CFrame }
 	local m = r.model
 	local v = r.hrp.AssemblyLinearVelocity
-	local flat = Vector3.new(v.X, 0, v.Z).Magnitude
+	-- riding the sled it stands still on a moving floor: no walking
+	local flat = if m:GetAttribute("State") == "ride" then 0 else Vector3.new(v.X, 0, v.Z).Magnitude
 	r.speed += (flat - r.speed) * math.min(1, dt * 8)
 	local speed = r.speed
 	local limp = m:GetAttribute("Mobility") == "limp"
@@ -341,7 +342,7 @@ RunService.PreSimulation:Connect(function(dt)
 			continue
 		end
 		local st = m:GetAttribute("State")
-		local standing = st == "stand" or st == "getup"
+		local standing = st == "stand" or st == "getup" or st == "ride"
 		if not standing then
 			-- the get-up event can arrive a moment before the state does: keep a fresh one
 			if r.getup and (st == "dead" or now - r.getup.t0 > 0.6) then

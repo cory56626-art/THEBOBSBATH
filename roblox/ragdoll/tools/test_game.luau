@@ -225,7 +225,7 @@ for _, x in workspace:GetDescendants() do
 	end
 end
 log("prompts: " .. prompts)
-check(prompts >= 6, "trap prompts")
+check(prompts >= 9, "trap prompts (dispenser, lifts, sled, ...)")
 local spawnFound = false
 for _, x in workspace:GetDescendants() do
 	if x:IsA("SpawnLocation") then
@@ -233,7 +233,28 @@ for _, x in workspace:GetDescendants() do
 	end
 end
 check(spawnFound, "spawn location")
+local sled = map and map:FindFirstChild("Sled", true)
+check(sled and sled:FindFirstChildWhichIsA("PrismaticConstraint", true), "crash sled on its slide")
 task.wait(6)
+-- the desert: the ground meets the pads (y = 0) and the mesas stand up out of it
+local tparams = RaycastParams.new()
+tparams.FilterType = Enum.RaycastFilterType.Include
+tparams.FilterDescendantsInstances = { workspace.Terrain }
+local groundHit = workspace:Raycast(Vector3.new(60, 80, 100), Vector3.new(0, -160, 0), tparams)
+log("terrain inside the fence at y=" .. (groundHit and string.format("%.2f", groundHit.Position.Y) or "nothing"))
+check(groundHit and math.abs(groundHit.Position.Y) < 0.6, "terrain floor at y=0")
+local highest = -100
+for a = 0, 359, 3 do
+	for d = 780, 1350, 60 do
+		local r = workspace:Raycast(Vector3.new(math.cos(math.rad(a)) * d, 400, math.sin(math.rad(a)) * d),
+			Vector3.new(0, -500, 0), tparams)
+		if r and r.Position.Y > highest then
+			highest = r.Position.Y
+		end
+	end
+end
+log(("tallest terrain out in the desert: %.0f studs"):format(highest))
+check(highest > 60, "mesas")
 conn:Disconnect()
 log(("heartbeats in ~6s: %d"):format(hb))
 local folder = workspace:FindFirstChild("Dummies")

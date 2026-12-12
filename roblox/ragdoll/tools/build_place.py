@@ -3,7 +3,7 @@
     python3 tools/build_place.py          # build/place.rbxl
     python3 tools/build_place.py --test   # build/place-test.rbxl (adds compile-only copies of every script)
 
-The map (Test Site 7) is built by the server when it starts (src/ServerScriptService/MapBuild.luau), so the place
+The map (Test Site 7, terrain included) is built by the server when it starts (src/ServerScriptService/MapBuild.luau), so the place
 file is mostly scripts, lighting and player settings. Reuses the place-file writers in ../skinwalker/tools.
 """
 from __future__ import annotations
@@ -34,27 +34,30 @@ def wrapped(name, src):
 
 
 def lighting() -> Inst:
-    """A clear afternoon over a concrete test yard."""
+    """Late afternoon in the desert: a low warm sun, long shadows, dusty haze on the horizon."""
     L = Inst("Lighting", "Lighting")
     L.set("Technology", "token", 4)  # Future (phones scale it down themselves)
-    L.set("TimeOfDay", "string", "14:20:00")
-    L.set("GeographicLatitude", "float", 38)
-    L.set("Brightness", "float", 2.4)
-    L.set("Ambient", "Color3", (82, 84, 92))
-    L.set("OutdoorAmbient", "Color3", (124, 126, 134))
+    L.set("TimeOfDay", "string", "16:50:00")
+    L.set("GeographicLatitude", "float", 33)
+    L.set("Brightness", "float", 3.2)
+    L.set("Ambient", "Color3", (80, 68, 62))
+    L.set("OutdoorAmbient", "Color3", (142, 120, 106))
+    L.set("ColorShift_Top", "Color3", (255, 220, 182))
     L.set("GlobalShadows", "bool", True)
-    L.set("ShadowSoftness", "float", 0.25)
-    L.set("EnvironmentDiffuseScale", "float", 0.6)
-    L.set("EnvironmentSpecularScale", "float", 0.6)
-    L.set("ExposureCompensation", "float", 0.05)
-    L.add(Inst("Atmosphere", "Atmosphere", Density=("float", 0.3), Offset=("float", 0.2),
-               Color=("Color3", (199, 206, 216)), Decay=("Color3", (106, 114, 128)), Glare=("float", 0.2),
-               Haze=("float", 1.1)))
-    L.add(Inst("ColorCorrectionEffect", "Grade", Brightness=("float", 0.0), Contrast=("float", 0.08),
-               Saturation=("float", 0.06), TintColor=("Color3", (255, 252, 244)), Enabled=("bool", True)))
-    L.add(Inst("BloomEffect", "Bloom", Intensity=("float", 0.4), Size=("float", 24), Threshold=("float", 1.6),
+    L.set("ShadowSoftness", "float", 0.2)
+    L.set("EnvironmentDiffuseScale", "float", 0.55)
+    L.set("EnvironmentSpecularScale", "float", 0.7)
+    L.set("ExposureCompensation", "float", 0.12)
+    L.add(Inst("Atmosphere", "Atmosphere", Density=("float", 0.34), Offset=("float", 0.22),
+               Color=("Color3", (232, 196, 156)), Decay=("Color3", (156, 104, 78)), Glare=("float", 0.55),
+               Haze=("float", 2.0)))
+    L.add(Inst("Sky", "Sky", SunAngularSize=("float", 16), MoonAngularSize=("float", 9), StarCount=("int", 3000),
+               CelestialBodiesShown=("bool", True)))
+    L.add(Inst("ColorCorrectionEffect", "Grade", Brightness=("float", 0.02), Contrast=("float", 0.12),
+               Saturation=("float", 0.12), TintColor=("Color3", (255, 244, 232)), Enabled=("bool", True)))
+    L.add(Inst("BloomEffect", "Bloom", Intensity=("float", 0.45), Size=("float", 26), Threshold=("float", 1.45),
                Enabled=("bool", True)))
-    L.add(Inst("SunRaysEffect", "SunRays", Intensity=("float", 0.04), Spread=("float", 0.6), Enabled=("bool", True)))
+    L.add(Inst("SunRaysEffect", "SunRays", Intensity=("float", 0.07), Spread=("float", 0.55), Enabled=("bool", True)))
     return L
 
 

@@ -194,7 +194,11 @@ function Dummies.spawn(self: any, cf: CFrame?, lookIndex: number?): Dummy?
 	model:SetAttribute("Dummy", true)
 	model:SetAttribute("Look", look.name)
 	model.Parent = self.ctx.folder
-	local rig = Ragdoll.setup(model)
+	local okRig, rig = pcall(Ragdoll.setup, model)
+	if not okRig then
+		model:Destroy() -- no half-built shells left standing about
+		error(rig, 0)
+	end
 	Ragdoll.serverOwn(rig)
 	local persona = PERSONAS[math.random(#PERSONAS)]
 	hum.WalkSpeed = if persona == "scared" then 11 else 8
@@ -718,90 +722,111 @@ function Dummies.remove(self: any, d: Dummy)
 	d.model:Destroy()
 end
 
+-- one dummy's frame
+local function step(self: any, d: Dummy, dt: number, now: number)
+	local b = d.body
+	if not d.model.Parent then
+		self:remove(d)
+		return
+	end
+	-- the body's own clock: bleeding, waking up
+	local ev = Bones.tick(b, dt)
+	if ev == "died" then
+		died(self, d, { d.attackerWeapon or "trap", "bleed" })
+	elseif ev == "fainted" then
+		self:drop(d, 3)
+		self:publish(d)
+	elseif ev == "woke" then
+		self:publish(d)
+	end
+	d.balance = math.min(60, d.balance + dt * 45)
+	if d.state == "dead" then
+		if d.rig.ragdolled then
+			self:impacts(d, now)
+		end
+		if now - d.deadAt > DEAD_FOR and not d.heldBy then
+			self:remove(d)
+		end
+		return
+	end
+	if d.rig.ragdolled then
+		self:impacts(d, now)
+	else
+		-- standing: a big sudden change (a car, the sweeper, the wrecking ball) knocks it over
+		local v = d.hrp.AssemblyLinearVelocity
+		local dv = (v - d.hrpPrev).Magnitude
+		if now > d.ignoreUntil and dv > 38 then
+			local fell = d.lastVY < -25 and v.Y > d.lastVY + 25
+			self:drop(d, 1.5)
+			if fell then
+				-- landed on its feet from a height: the legs take it
+				local dmg = (dv - 30) * 1.4
+				for _, leg in { "Left", "Right" } do
+					self:hit(d, d.rig.parts[leg .. "Foot"], dmg * (0.85 + math.random() * 0.3), "impact", Vector3.zero, 0,
+						d.rig.parts[leg .. "Foot"].Position, nil, nil)
+					Bones.hit(b, leg .. "LowerLeg", dmg * 0.9 * (0.8 + math.random() * 0.4), "impact")
+					Bones.hit(b, leg .. "UpperLeg", dmg * 0.55, "impact")
+				end
+			else
+				self:hit(d, d.rig.parts.UpperTorso, (dv - 38) * 0.8, "impact", Vector3.zero, 0, d.hrp.Position, nil, nil)
+			end
+			self:publish(d)
+		end
+		d.lastVY = v.Y
+		d.hrpPrev = v
+		if d.hrp.Position.Y < -40 then
+			self:drop(d)
+		end
+	end
+	if d.state == "getup" then
+		if now - d.stateAt > 1.5 then
+			self:setState(d, "stand")
+			d.hum.WalkSpeed = 8
+		end
+	elseif d.state == "stand" then
+		if Bones.mobility(b) ~= "walk" and Bones.mobility(b) ~= "limp" then
+			self:drop(d)
+		elseif now > d.brainAt then
+			d.brainAt = now + 0.2 + math.random() * 0.1
+			self:think(d, now)
+		end
+	elseif d.state == "down" then
+		if now > d.poseAt then
+			d.poseAt = now + 0.1
+			self:downMind(d, now, 0.1)
+		end
+	end
+	-- fell off the world
+	if d.hrp.Position.Y < -60 then
+		self:remove(d)
+	end
+end
+
 function Dummies.update(self: any, dt: number)
 	local now = os.clock()
 	for _, d in table.clone(self.list) do
-		local b = d.body
-		if not d.model.Parent then
-			self:remove(d)
-			continue
-		end
-		-- the body's own clock: bleeding, waking up
-		local ev = Bones.tick(b, dt)
-		if ev == "died" then
-			died(self, d, { d.attackerWeapon or "trap", "bleed" })
-		elseif ev == "fainted" then
-			self:drop(d, 3)
-			self:publish(d)
-		elseif ev == "woke" then
-			self:publish(d)
-		end
-		d.balance = math.min(60, d.balance + dt * 45)
-		if d.state == "dead" then
-			if d.rig.ragdolled then
-				self:impacts(d, now)
-			end
-			if now - d.deadAt > DEAD_FOR and not d.heldBy then
+		-- one broken dummy must not stop the others
+		local ok, err = pcall(step, self, d, dt, now)
+		if not ok then
+			d.fails = (d.fails or 0) + 1
+			warn(("dummy %s update failed: %s"):format(d.model.Name, tostring(err)))
+			if d.fails > 30 then
 				self:remove(d)
 			end
-			continue
-		end
-		if d.rig.ragdolled then
-			self:impacts(d, now)
-		else
-			-- standing: a big sudden change (a car, the sweeper, the wrecking ball) knocks it over
-			local v = d.hrp.AssemblyLinearVelocity
-			local dv = (v - d.hrpPrev).Magnitude
-			if now > d.ignoreUntil and dv > 38 then
-				local fell = d.lastVY < -25 and v.Y > d.lastVY + 25
-				self:drop(d, 1.5)
-				if fell then
-					-- landed on its feet from a height: the legs take it
-					local dmg = (dv - 30) * 1.4
-					for _, leg in { "Left", "Right" } do
-						self:hit(d, d.rig.parts[leg .. "Foot"], dmg * (0.85 + math.random() * 0.3), "impact", Vector3.zero, 0,
-							d.rig.parts[leg .. "Foot"].Position, nil, nil)
-						Bones.hit(b, leg .. "LowerLeg", dmg * 0.9 * (0.8 + math.random() * 0.4), "impact")
-						Bones.hit(b, leg .. "UpperLeg", dmg * 0.55, "impact")
-					end
-				else
-					self:hit(d, d.rig.parts.UpperTorso, (dv - 38) * 0.8, "impact", Vector3.zero, 0, d.hrp.Position, nil, nil)
-				end
-				self:publish(d)
-			end
-			d.lastVY = v.Y
-			d.hrpPrev = v
-			if d.hrp.Position.Y < -40 then
-				self:drop(d)
-			end
-		end
-		if d.state == "getup" then
-			if now - d.stateAt > 1.5 then
-				self:setState(d, "stand")
-				d.hum.WalkSpeed = 8
-			end
-		elseif d.state == "stand" then
-			if Bones.mobility(b) ~= "walk" and Bones.mobility(b) ~= "limp" then
-				self:drop(d)
-			elseif now > d.brainAt then
-				d.brainAt = now + 0.2 + math.random() * 0.1
-				self:think(d, now)
-			end
-		elseif d.state == "down" then
-			if now > d.poseAt then
-				d.poseAt = now + 0.1
-				self:downMind(d, now, 0.1)
-			end
-		end
-		-- fell off the world
-		if d.hrp.Position.Y < -60 then
-			self:remove(d)
 		end
 	end
 	-- keep the yard stocked
 	if self:aliveCount() < self.ctx.stock and now > (self.restockAt or 0) then
 		self.restockAt = now + 2.5
-		self:spawn()
+		local ok, err = pcall(self.spawn, self)
+		if not ok then
+			-- back off, and say why (a live server once refused a property every single time)
+			self.spawnFails = (self.spawnFails or 0) + 1
+			self.restockAt = now + math.min(30, 2.5 * self.spawnFails)
+			warn("dummy spawn failed: " .. tostring(err))
+		else
+			self.spawnFails = 0
+		end
 	end
 end
 

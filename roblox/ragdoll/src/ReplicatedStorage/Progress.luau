@@ -205,7 +205,7 @@ Progress.QUESTS = {
 	{ id = "wreck3", text = "Hit 3 dummies with the wrecking ball", event = "wreck", need = 3, cash = 220, xp = 140 },
 	{ id = "heal5", text = "Patch up 5 dummies with the Medkit", event = "heal", need = 5, cash = 200, xp = 140 },
 	{ id = "bat15", text = "Break 15 bones with the Bat", event = "break", match = "bat", need = 15, cash = 220, xp = 150 },
-	{ id = "launch5", text = "Launch 5 dummies off the trampoline or pad", event = "launch", need = 5, cash = 180, xp = 120 },
+	{ id = "launch5", text = "Launch 5 dummies: trampoline, pad or crash sled", event = "launch", need = 5, cash = 180, xp = 120 },
 }
 Progress.QUEST_BY_ID = {}
 for _, q in Progress.QUESTS do

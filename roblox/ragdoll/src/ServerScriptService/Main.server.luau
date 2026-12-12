@@ -25,6 +25,7 @@ local Combat = require(SSS:WaitForChild("Combat"))
 local Traps = require(SSS:WaitForChild("Traps"))
 local Data = require(SSS:WaitForChild("Data"))
 local SelfTest = require(SSS:WaitForChild("SelfTest"))
+local T = require(SSS:WaitForChild("Telemetry"))
 
 workspace.Gravity = 75
 StarterPlayer.CharacterUseJumpPower = true
@@ -62,7 +63,19 @@ dummyFolder.Parent = workspace
 -------------------------------------------------------------------------------- the pieces
 local map = MapBuild.build()
 
+-- every effect is also a counter, and the ones that tell a story are sampled into the timeline
 local function fx(kind: string, info: any)
+	T.count("fx." .. kind)
+	if kind == "hit" then
+		T.count("dmg." .. tostring(info.kind), math.floor(info.amount or 0))
+	elseif kind == "bone" then
+		T.count("bone." .. tostring(info.bone))
+		T.sample("bone", "body", ("%s: %s broke"):format(info.model.Name, tostring(info.bone)))
+	elseif kind == "ko" then
+		T.sample("ko", "body", ("%s is out (%s)"):format(info.model.Name, tostring(info.model:GetAttribute("Broken"))))
+	elseif kind == "getup" then
+		T.sample("getup", "body", ("%s gets up (%s)"):format(info.model.Name, if info.prone then "from its front" else "from its back"))
+	end
 	Fx:FireAllClients(kind, info)
 end
 
@@ -170,7 +183,26 @@ local function giveTools(player: Player)
 	end
 end
 
-data = Data.new({ remotes = { State = State, Notify = Notify }, giveTools = giveTools })
+-- what Data tells players, logged on the way: levels, unlocks, quests, the XP and cash handed out
+local notifyLog = {
+	FireClient = function(_, player: Player, kind: string, info: any)
+		local who = T.tag(player)
+		if kind == "level" then
+			T.count("econ.levelup")
+			T.log("econ", ("%s reached level %d"):format(who, info.level))
+		elseif kind == "unlock" then
+			T.log("econ", ("%s can now buy %s"):format(who, tostring(info.name)))
+		elseif kind == "questDone" then
+			T.count("econ.quest")
+			T.log("econ", ("%s finished a quest: %s"):format(who, tostring(info.text)))
+		elseif kind == "gain" then
+			T.count("econ.xp", info.xp or 0)
+			T.count("econ.cash", info.cash or 0)
+		end
+		Notify:FireClient(player, kind, info)
+	end,
+}
+data = Data.new({ remotes = { State = State, Notify = notifyLog }, giveTools = giveTools })
 
 -------------------------------------------------------------------------------- remotes in
 local budget: { [Player]: { t: number, n: number } } = {}
@@ -202,7 +234,13 @@ Request.OnServerInvoke = function(player: Player, action: any, arg: any): any
 	if not allowed(player, 12) then
 		return { ok = false, why = "slow down" }
 	end
-	return data:request(player, action, arg)
+	local res = data:request(player, action, arg)
+	if action ~= "state" then
+		T.count("req." .. tostring(action))
+		T.log("econ", ("%s %s%s: %s"):format(T.tag(player), tostring(action), if arg ~= nil then " " .. tostring(arg) else "",
+			if type(res) == "table" and res.ok then "ok" else "refused, " .. tostring(type(res) == "table" and res.why)))
+	end
+	return res
 end
 
 -------------------------------------------------------------------------------- players
@@ -279,6 +317,36 @@ RunService.Heartbeat:Connect(function(dt)
 	end
 	frameMs = frameMs * 0.95 + (os.clock() - t0) * 1000 * 0.05
 end)
+
+-- numbers for the perf log: are the dummies actually walking about?
+_G.GameStats = function(): { [string]: number }
+	local s = { dummies = #dummies.list, walking = 0, still = 0, down = 0, dead = 0, clientOwned = 0, held = 0,
+		shots = #combat.shots, stepMs = math.floor(frameMs * 100) / 100 }
+	for _, d in dummies.list do
+		if d.state == "dead" then
+			s.dead += 1
+		elseif d.rig.ragdolled then
+			s.down += 1
+		else
+			local v = d.hrp.AssemblyLinearVelocity
+			if Vector3.new(v.X, 0, v.Z).Magnitude > 1.5 then
+				s.walking += 1
+			else
+				s.still += 1
+			end
+		end
+		if d.heldBy then
+			s.held += 1
+		end
+		local ok, owner = pcall(function()
+			return d.hrp:GetNetworkOwner()
+		end)
+		if ok and owner ~= nil then
+			s.clientOwned += 1
+		end
+	end
+	return s
+end
 
 _G.GameStatus = function(): string
 	local alive, down, total = 0, 0, #dummies.list

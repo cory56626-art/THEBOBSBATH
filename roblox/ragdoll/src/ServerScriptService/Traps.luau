@@ -1,11 +1,12 @@
 --!strict
 -- The things in the yard that hurt dummies: the cannon, the wrecking ball, the trampoline, the launch pad, the
--- sweeper arm, the lifts up the tower and the stairs, and the dummy dispenser.
+-- sweeper arm, the lifts up the tower and the stairs, the crash sled and the dummy dispenser.
 --   Traps.wire(map, ctx)   ctx = { dummies, fx, reward }
 -- Whoever sets a trap off is credited with what it does to the dummies it catches.
 
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
+local RunService = game:GetService("RunService")
 
 local Traps = {}
 
@@ -240,6 +241,98 @@ function Traps.wire(map: any, ctx: any)
 				claim(d, player, "lift")
 				ctx.notify(player, "A dummy is waiting at the top.")
 			end
+		end)
+	end
+
+	-- the crash sled: a dummy is strapped on, the sled runs up the rail and stops dead at the buffers; the dummy
+	-- doesn't. The sled is driven by its prismatic joint's motor (physics, so every client sees it move smoothly).
+	local sl = t.sled
+	if sl then
+		local sledPart: BasePart = sl.sled
+		local slide: PrismaticConstraint = sl.slide
+		local SPEED = 135
+		pcall(function()
+			sledPart:SetNetworkOwner(nil)
+		end)
+		local function travelled(): number
+			return sl.start.Position.Z - sledPart.Position.Z
+		end
+		local busy = false
+		sl.prompt.Triggered:Connect(function(player)
+			if busy then
+				return
+			end
+			busy = true
+			sl.prompt.Enabled = false
+			local ok, err = pcall(function()
+				local d = dummyNear(dummies, sledPart.Position, 45, true)
+				if not d then
+					d = dummies:spawn(CFrame.new(sledPart.Position + Vector3.new(6, 0, 0)))
+				end
+				if not d then
+					ctx.notify(player, "No dummy to strap in.")
+					return
+				end
+				-- onto the deck, facing the barrier
+				local now = os.clock()
+				d.goal = nil
+				d.goalAt = now + 15
+				d.angryAt = nil
+				d.ignoreUntil = now + 15
+				d.hum.WalkSpeed = 0
+				d.hum:Move(Vector3.zero)
+				local standY = d.hum.HipHeight + d.hrp.Size.Y / 2
+				d.model:PivotTo(CFrame.new(sledPart.Position + Vector3.new(0, 0.4 + standY, 0.7)))
+				for _, p in d.rig.parts do
+					p.AssemblyLinearVelocity = Vector3.zero
+				end
+				dummies:setState(d, "ride")
+				local weld = Instance.new("WeldConstraint")
+				weld.Part0 = sledPart
+				weld.Part1 = d.hrp
+				weld.Parent = sledPart
+				pcall(function()
+					sledPart:SetNetworkOwner(nil)
+				end)
+				claim(d, player, "sled")
+				ctx.fx("cannonLoad", { pos = sledPart.Position })
+				task.wait(0.9)
+				ctx.fx("sledGo", { pos = sledPart.Position })
+				slide.Velocity = SPEED
+				local t0 = os.clock()
+				while os.clock() - t0 < 9 do
+					RunService.Heartbeat:Wait()
+					if travelled() >= sl.length - 3 or not d.model.Parent then
+						break
+					end
+				end
+				-- the stop: the sled hits the buffers, the dummy carries on
+				local speed = math.max(-sledPart.AssemblyLinearVelocity.Z, 30)
+				weld:Destroy()
+				slide.Velocity = 0
+				if d.model.Parent then
+					if d.state == "ride" then
+						dummies:setState(d, "stand")
+					end
+					d.ignoreUntil = 0
+					launch(dummies, d, Vector3.new(math.random(-3, 3), 6, -speed), 1.5)
+					ctx.reward(player, "launch", { "sled" })
+				end
+				ctx.fx("sledStop", { pos = sledPart.Position, speed = speed })
+			end)
+			if not ok then
+				warn("crash sled: " .. tostring(err))
+			end
+			-- winch it back
+			task.wait(2.5)
+			slide.Velocity = -30
+			local t1 = os.clock()
+			while travelled() > 0.6 and os.clock() - t1 < 15 do
+				RunService.Heartbeat:Wait()
+			end
+			slide.Velocity = 0
+			sl.prompt.Enabled = true
+			busy = false
 		end)
 	end
 	local _ = Players

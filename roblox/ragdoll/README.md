@@ -17,8 +17,16 @@ cash, unlock better tools, and come back for daily rewards and quests.
   - Personalities: calm, scared (runs from you) and angry (chases and shoves you).
 - **Weapons** (`Weapons.luau`, `WeaponModels.luau`, `Combat.luau`): Fists, Grabber, Bat, Pistol, Medkit, Sledgehammer,
   Grenade, Katana, Shotgun, Gust Gun, Rocket Launcher. The server decides every hit.
-- **Map** (`MapBuild.luau`, `Traps.luau`): Test Site 7 has a dummy dispenser, a sweeper arm, a wrecking ball, a
-  cannon and target wall, a drop tower, a long staircase, a trampoline and a launch pad.
+- **Map** (`MapBuild.luau`, `Traps.luau`, `Ambience.client.luau`)
+  - Test Site 7 is a crash-test proving ground in the desert at golden hour. Around it: dunes, a ring of layered
+    mesas, a stone arch, salt flats, power lines and a road running south.
+  - Inside the fence: a hangar, a control bunker with a spinning radar, a water tower, fuel tanks, containers,
+    floodlights and wrecks.
+  - Traps: a dummy dispenser, a sweeper arm, a wrecking ball, a cannon and target wall, a drop tower, a long
+    staircase, a trampoline, a launch pad, and a rocket crash sled that slams into a concrete barrier.
+  - Ambience: blinking lights, the radar, drifting dust and tumbleweeds.
+  - Terrain note: smooth terrain draws its surface about 2 studs above a fill's top, so every fill is sunk
+    (`SINK`) to put the ground at y = 0.
 - **Progress** (`Progress.luau`, `Data.luau`)
   - Levels and XP; cash; a shop with level gates.
   - A 7-day daily streak, playtime gifts, and 3 daily quests.
@@ -39,10 +47,22 @@ LUAU=/path/to/luau tests/run.sh                  # body + progress rules, offlin
 python3 tools/build_place.py --test && PUBLISHED=false ./tools/publish.sh build/place-test.rbxl
 python3 tools/run_luau.py tools/test_game.luau <version>   # cloud checks: compile, modules, rig, server start
 python3 tools/build_place.py && ./tools/publish.sh          # publish live
-python3 tools/run_luau.py tools/read_diag.luau              # live logs, including the physics self-test
+python3 tools/diag_report.py [hours]                       # live logs as a readable report (build/diag.json)
+python3 tools/preview.py <version>                          # render the map from a place version (build/preview)
+python3 tools/lint.py                                       # flags Studio-only property writes (runs in build_place)
 python3 tools/ragdoll_sounds.py && python3 tools/upload_sounds.py
 python3 tools/make_textures.py && python3 tools/upload_assets.py
 ```
+
+Live servers refuse some properties that Studio allows (CollisionFidelity once stopped every dummy from spawning),
+so `build_place.py` refuses to build while `lint.py` finds one.
+
+Logs (`Telemetry.luau`) go to the DataStore `BonebreakDiag` in hourly keys. They hold:
+- server and client errors folded to one line with their call stack;
+- per-minute counters (hits and misses per weapon, rejected requests, bones broken, damage, rewards);
+- performance every 30 s (server Hz, memory, network, dummy states);
+- each player's device and FPS/ping;
+- sampled lines that explain each hit or miss.
 
 The cloud runner has no physics. Once per published version, the first live server with a player in it runs
 `SelfTest.luau` far from the map, and logs what it measures to the diagnostics store.

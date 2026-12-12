@@ -19,6 +19,8 @@ ROOT = os.path.dirname(HERE)
 TEX = os.path.join(ROOT, "build", "textures")
 PLACE = json.load(open(os.path.join(HERE, "place.json")))
 FILES = ["splat1", "splat2", "splat3", "splat4", "marker"]
+MAP = ["chainlink", "corrugated", "hazard", "dust", "oil", "grime", "skid"]  # Test Site 7's surfaces
+FILES += MAP
 
 
 def curl(*args):
@@ -100,6 +102,10 @@ def main():
         '\tsmear = "", -- a long splat for a body dragged along the floor',
         '\twound = "", -- the mark a hit leaves on a dummy\'s skin',
         '\tcrack = "", -- the "CRACK" burst that pops off a broken bone',
+        "\t-- the map's surfaces: fence mesh, container siding, hazard stripes, dust puffs, oil stains, wall grime, skids",
+        "\tmap = {",
+        *[f'\t\t{n} = "{db[n].get("image", "")}",' for n in MAP],
+        "\t} :: { [string]: string },",
         "}",
     ]
     out = os.path.join(ROOT, "src", "ReplicatedStorage", "Assets.luau")

@@ -20,6 +20,23 @@ def curl(*args):
     return json.loads(out) if out.strip() else {}
 
 
+def execute(src, version=None):
+    """Run src in the place (a version of it, or the live one) and return the finished task."""
+    path = f"{BASE}/universes/{UNIVERSE}/places/{PLACE}"
+    if version:
+        path += f"/versions/{version}"
+    task = curl("-X", "POST", f"{path}/luau-execution-session-tasks", "-H", "Content-Type: application/json",
+                "--data-binary", json.dumps({"script": src, "timeout": "300s"}))
+    if "path" not in task:
+        raise RuntimeError(json.dumps(task, indent=2))
+    for _ in range(120):
+        time.sleep(3)
+        t = curl(f"{BASE}/{task['path']}")
+        if t.get("state") in ("COMPLETE", "FAILED", "CANCELLED"):
+            return t
+    raise TimeoutError("timed out waiting for task")
+
+
 def main():
     src = open(sys.argv[1], encoding="utf-8").read()
     version = sys.argv[2] if len(sys.argv) > 2 else None

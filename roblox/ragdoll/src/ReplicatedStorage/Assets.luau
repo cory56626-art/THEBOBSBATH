@@ -7,4 +7,14 @@ return {
 	smear = "", -- a long splat for a body dragged along the floor
 	wound = "", -- the mark a hit leaves on a dummy's skin
 	crack = "", -- the "CRACK" burst that pops off a broken bone
+	-- the map's surfaces: fence mesh, container siding, hazard stripes, dust puffs, oil stains, wall grime, skids
+	map = {
+		chainlink = "rbxassetid://108412493604968",
+		corrugated = "rbxassetid://118483583132120",
+		hazard = "rbxassetid://70733470331415",
+		dust = "rbxassetid://72921498661930",
+		oil = "rbxassetid://88076936231480",
+		grime = "rbxassetid://131272833395802",
+		skid = "rbxassetid://96559277777030",
+	} :: { [string]: string },
 }

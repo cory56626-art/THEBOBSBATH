@@ -373,6 +373,23 @@ local function localShot(w: any)
 	end
 end
 
+-- for the flight recorder: what each use aimed at (the first few as lines, the rest as counters)
+local noted = 0
+local function note(w: any, target: Vector3, part: Instance?, d: Model?)
+	local cc = _G.ClientCount
+	if type(cc) == "function" then
+		cc("use." .. w.id)
+		cc(if d then "aim.dummy" elseif part then "aim.world" else "aim.sky")
+	end
+	local log = _G.ClientLog
+	if noted < 10 and type(log) == "function" then
+		noted += 1
+		local head = headPos()
+		log(("used %s on %s%s, %.1f studs away (reach %d)"):format(w.id, if d then d.Name .. " " else "",
+			if part then part.Name else "the sky", if head then (target - head).Magnitude else -1, w.range or 0))
+	end
+end
+
 local function use(target: Vector3, part: Instance?)
 	local w = currentW
 	if not w or not hum or hum.Health <= 0 then
@@ -404,6 +421,7 @@ local function use(target: Vector3, part: Instance?)
 			return
 		end
 		nextGrab = now + 0.3
+		note(w, target, part, d)
 		holdDist = if head then math.clamp((target - head).Magnitude, 7, 16) else 10
 		UseRemote:FireServer({ w = w.id, target = target, part = part })
 		State.setFocus(d)
@@ -413,6 +431,7 @@ local function use(target: Vector3, part: Instance?)
 		return
 	end
 	nextUse = now + w.cooldown
+	note(w, target, part, d)
 	face(target)
 	UseRemote:FireServer({ w = w.id, target = target, part = part })
 	local move = MOVE[w.id]
@@ -437,6 +456,10 @@ end
 local function useAtScreen(pos: Vector2)
 	local target, part = cast(camera():ScreenPointToRay(pos.X, pos.Y))
 	if not currentW then
+		local cc = _G.ClientCount
+		if type(cc) == "function" then
+			cc("tap.noweapon")
+		end
 		local d = dummyOf(part)
 		if d then
 			State.setFocus(d)

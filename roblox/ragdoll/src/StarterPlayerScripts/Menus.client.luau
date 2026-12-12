@@ -474,6 +474,10 @@ openPanel = function(name: string)
 		return
 	end
 	open = name
+	local cc = _G.ClientCount
+	if type(cc) == "function" then
+		cc("menu." .. tostring(name))
+	end
 	shade.Visible = true
 	panel.Visible = true
 	body.CanvasPosition = Vector2.zero
