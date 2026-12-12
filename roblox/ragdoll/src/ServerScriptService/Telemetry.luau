@@ -156,8 +156,15 @@ task.spawn(function()
 		T.flush()
 	end
 end)
+-- a server nobody joined (a cloud test run) doesn't log its shutdown, so the report isn't full of empty servers
+local hadPlayers = false
+game:GetService("Players").PlayerAdded:Connect(function()
+	hadPlayers = true
+end)
 game:BindToClose(function()
-	T.log("server", ("shutting down after %d min"):format(math.floor((os.time() - T.started) / 60)))
+	if hadPlayers then
+		T.log("server", ("shutting down after %d min"):format(math.floor((os.time() - T.started) / 60)))
+	end
 	T.flush(true)
 end)
 
