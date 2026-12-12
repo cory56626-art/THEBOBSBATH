@@ -90,3 +90,12 @@ Logs (`Telemetry.luau`) go to the DataStore `BonebreakDiag` in hourly keys. They
 
 The cloud runner has no physics. Once per published version, the first live server with a player in it runs
 `SelfTest.luau` far from the map, and logs what it measures to the diagnostics store.
+
+## Planned
+
+- Phase 2: crash cars, and ragdolling yourself.
+- Phase 3: slow-motion replays, challenges, records and leaderboards.
+- Monetization, later (the owner said to wait): game passes for exclusive toys that cash can't buy, and Cash packs
+  (developer products, which need the key's `developer-product` permission). Mid-range prices, about 100-399 Robux.
+  Reuse the 8 old 2022 passes (renamed, new icons and prices) rather than making new ones, since passes can't be
+  deleted. Everything else stays earnable for free.
