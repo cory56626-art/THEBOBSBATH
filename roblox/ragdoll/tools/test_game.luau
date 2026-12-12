@@ -1,0 +1,254 @@
+-- Runs inside a saved version of the place through Open Cloud Luau Execution: a server with the place loaded, no
+-- players, no physics, and the game's own scripts not running. Checks what can't be checked outside Roblox:
+-- every script compiles, the modules load, the APIs the game uses exist, every weapon model builds, the whole
+-- server starts (map, remotes, traps), and a dummy can be built, hit, broken, knocked down, stood up and healed.
+--   python3 tools/build_place.py --test && PUBLISHED=false ./tools/publish.sh build/place-test.rbxl
+--   python3 tools/run_luau.py tools/test_game.luau <version>
+local RS = game:GetService("ReplicatedStorage")
+local SS = game:GetService("ServerStorage")
+local SSS = game:GetService("ServerScriptService")
+local RunService = game:GetService("RunService")
+local DataStoreService = game:GetService("DataStoreService")
+
+local lines, fails = {}, 0
+local function log(s: string)
+	table.insert(lines, s)
+end
+local function check(c: any, msg: string)
+	if not c then
+		fails += 1
+		log("FAIL " .. msg)
+	end
+end
+
+-- 1. every Script / LocalScript compiles (build_place --test wraps each as a module returning a function)
+local compiled = 0
+for _, m in SS:GetChildren() do
+	if m:IsA("ModuleScript") then
+		local ok, f = pcall(require, m)
+		check(ok and type(f) == "function", "compile " .. m.Name .. ": " .. tostring(f))
+		compiled += 1
+	end
+end
+log("compiled scripts: " .. compiled)
+
+-- 2. modules load
+local mods: { [string]: any } = {}
+for _, n in { "Bones", "Weapons", "Progress", "WeaponModels", "Sfx", "SoundBank", "Assets" } do
+	local ok, v = pcall(require, RS:FindFirstChild(n))
+	check(ok, "require " .. n .. ": " .. tostring(v))
+	mods[n] = v
+end
+for _, n in { "Ragdoll", "Dummies", "Combat", "MapBuild", "Traps", "Data", "SelfTest" } do
+	local ok, v = pcall(require, SSS:FindFirstChild(n))
+	check(ok, "require " .. n .. ": " .. tostring(v))
+	mods[n] = v
+end
+
+-- 3. APIs, classes and enums the game relies on
+for _, cls in { "UnreliableRemoteEvent", "AlignOrientation", "AlignPosition", "BallSocketConstraint", "HingeConstraint",
+	"NoCollisionConstraint", "RodConstraint", "UIStroke", "SurfaceGui", "BillboardGui", "ViewportFrame", "Atmosphere",
+	"Beam", "Trail", "Explosion", "ProximityPrompt" } do
+	check(pcall(Instance.new, cls), "Instance.new " .. cls)
+end
+check(pcall(function()
+	return Enum.ScreenInsets.CoreUISafeInsets
+end), "Enum.ScreenInsets.CoreUISafeInsets")
+check(pcall(function()
+	return Font.new("rbxasset://fonts/families/BuilderSans.json", Enum.FontWeight.ExtraBold)
+end), "BuilderSans ExtraBold")
+check(pcall(function()
+	return RunService.PreSimulation
+end), "RunService.PreSimulation")
+check(pcall(function()
+	return Enum.HumanoidStateType.FallingDown, Enum.SurfaceGuiSizingMode.PixelsPerStud
+end), "enums")
+check(type(workspace.BulkMoveTo) == "function", "workspace:BulkMoveTo")
+check(pcall(function()
+	local u = Instance.new("UnreliableRemoteEvent")
+	return u.OnServerEvent
+end), "UnreliableRemoteEvent.OnServerEvent")
+
+-- 4. every weapon builds, as a Tool and as a picture
+local W = mods.Weapons
+local WM = mods.WeaponModels
+if W and WM then
+	for _, w in W.LIST do
+		local ok, tool = pcall(WM.tool, w.id)
+		check(ok and tool and tool:FindFirstChild("Handle"), "tool " .. w.id .. ": " .. tostring(tool))
+		if ok and tool then
+			if w.kind == "gun" or w.kind == "rocket" then
+				check(tool:FindFirstChild("Muzzle", true), "muzzle on " .. w.id)
+			end
+			check(tool:GetAttribute("WeaponId") == w.id, "WeaponId on " .. w.id)
+		end
+		local ok2, model = pcall(WM.model, w.id)
+		check(ok2 and model, "model " .. w.id .. ": " .. tostring(model))
+		if ok2 and model then
+			local _, size = model:GetBoundingBox()
+			check(size.Magnitude > 0.3 and size.Magnitude < 12, ("model %s size %.1f"):format(w.id, size.Magnitude))
+		end
+	end
+end
+
+-- 5. a dummy, on its own, through the things that don't need physics
+local function dummyChecks()
+	local D, Rag = mods.Dummies, mods.Ragdoll
+	local events: { [string]: number } = {}
+	local rewards: { [string]: number } = {}
+	local folder = Instance.new("Folder")
+	folder.Name = "TestDummies"
+	folder.Parent = workspace
+	local base = Vector3.new(800, 50, 800)
+	local floor = Instance.new("Part")
+	floor.Anchored = true
+	floor.Size = Vector3.new(60, 2, 60)
+	floor.Position = base - Vector3.new(0, 1, 0)
+	floor.Parent = folder
+	local dm = D.new({
+		folder = folder,
+		spawns = { CFrame.new(base) },
+		zones = { { center = base, radius = 10 } },
+		stock = 0,
+		fx = function(k)
+			events[k] = (events[k] or 0) + 1
+		end,
+		reward = function(_, e)
+			rewards[e] = (rewards[e] or 0) + 1
+		end,
+		shove = function() end,
+		notify = function() end,
+	})
+	local t0 = os.clock()
+	local d = dm:spawn()
+	log(("dummy built in %.2fs"):format(os.clock() - t0))
+	check(d, "spawn a dummy")
+	if not d then
+		return
+	end
+	local m = d.model
+	local counts: { [string]: number } = {}
+	for _, x in m:GetDescendants() do
+		counts[x.ClassName] = (counts[x.ClassName] or 0) + 1
+	end
+	log(("rig: parts=%d motors=%d ballsockets=%d hinges=%d muscles=%d nocollide=%d animators=%d"):format(
+		counts.MeshPart or counts.Part or 0, counts.Motor6D or 0, counts.BallSocketConstraint or 0,
+		counts.HingeConstraint or 0, counts.AlignOrientation or 0, counts.NoCollisionConstraint or 0, counts.Animator or 0))
+	check((counts.BallSocketConstraint or 0) + (counts.HingeConstraint or 0) == 14, "14 joints (sockets + hinges)")
+	check((counts.HingeConstraint or 0) == 4, "4 hinges (elbows, knees)")
+	check((counts.Animator or 0) == 0, "no Animator on a dummy")
+	check(m:GetAttribute("State") == "stand", "starts standing: " .. tostring(m:GetAttribute("State")))
+	check(#tostring(m:GetAttribute("Bones")) == 15, "Bones attribute: " .. tostring(m:GetAttribute("Bones")))
+	-- break a femur with a bat
+	local thigh = d.rig.parts.LeftUpperLeg
+	for _ = 1, 4 do
+		dm:hit(d, thigh, 40, "blunt", Vector3.new(1, 0, 0), 50, thigh.Position, nil, "bat")
+	end
+	log("after 4 bat hits: Broken=" .. tostring(m:GetAttribute("Broken")) .. " Bones=" .. tostring(m:GetAttribute("Bones"))
+		.. " State=" .. tostring(m:GetAttribute("State")) .. " Mobility=" .. tostring(m:GetAttribute("Mobility")))
+	check(tostring(m:GetAttribute("Broken")):find("Left Femur"), "the femur broke")
+	check(d.rig.ragdolled, "it went down")
+	check((events.hit or 0) >= 4 and (events.bone or 0) >= 1, "hit and bone fx")
+	-- the body's joints are physical now
+	local motorsOn, consOn = 0, 0
+	for _, j in d.rig.joints do
+		if j.motor.Enabled then
+			motorsOn += 1
+		end
+		if j.con.Enabled then
+			consOn += 1
+		end
+	end
+	check(motorsOn == 0 and consOn == 14, ("ragdoll joints: motors on %d, constraints on %d"):format(motorsOn, consOn))
+	-- a few ticks of its mind and body
+	local ok, err = pcall(function()
+		for _ = 1, 20 do
+			dm:update(0.1)
+		end
+	end)
+	check(ok, "update: " .. tostring(err))
+	-- standing it up gives the get-up blend for every joint and the root
+	local blend = Rag.stand(d.rig, CFrame.new(base + Vector3.new(0, 3, 0)))
+	local n = 0
+	for _ in blend do
+		n += 1
+	end
+	check(blend.Root and blend.LeftHip and blend.Neck, "get-up blend has Root, LeftHip, Neck")
+	log("get-up blend joints: " .. n)
+	-- a blast, then the medkit
+	ok, err = pcall(function()
+		dm:blast(d.hrp.Position, 16, 90, 130, nil, "grenade")
+		dm:heal(d, nil)
+	end)
+	check(ok, "blast + heal: " .. tostring(err))
+	log("after blast + heal: Broken=" .. tostring(m:GetAttribute("Broken")) .. " Health=" .. tostring(m:GetAttribute("Health"))
+		.. " State=" .. tostring(m:GetAttribute("State")))
+	local ev = {}
+	for k, v in events do
+		table.insert(ev, k .. "=" .. v)
+	end
+	table.sort(ev)
+	log("fx: " .. table.concat(ev, " "))
+	folder:Destroy()
+end
+local ok, err = pcall(dummyChecks)
+check(ok, "dummy checks crashed: " .. tostring(err))
+
+-- 6. the whole server starts: map, remotes, traps, data
+local hb = 0
+local conn = RunService.Heartbeat:Connect(function()
+	hb += 1
+end)
+local mainOk, mainErr = pcall(function()
+	require(SSS:FindFirstChild("MainRun"))()
+end)
+check(mainOk, "server start: " .. tostring(mainErr))
+local net = RS:FindFirstChild("Net")
+check(net, "Net remotes")
+if net then
+	for _, n in { "Use", "Hold", "Request", "Fx", "State", "Notify", "Shove" } do
+		check(net:FindFirstChild(n), "remote " .. n)
+	end
+end
+local map = workspace:FindFirstChild("TestSite7") or workspace:FindFirstChild("Map")
+local parts = 0
+for _, x in workspace:GetDescendants() do
+	if x:IsA("BasePart") then
+		parts += 1
+	end
+end
+log(("workspace parts after start: %d; map folder: %s"):format(parts, tostring(map and map.Name)))
+local prompts = 0
+for _, x in workspace:GetDescendants() do
+	if x:IsA("ProximityPrompt") then
+		prompts += 1
+	end
+end
+log("prompts: " .. prompts)
+check(prompts >= 6, "trap prompts")
+local spawnFound = false
+for _, x in workspace:GetDescendants() do
+	if x:IsA("SpawnLocation") then
+		spawnFound = true
+	end
+end
+check(spawnFound, "spawn location")
+task.wait(6)
+conn:Disconnect()
+log(("heartbeats in ~6s: %d"):format(hb))
+local folder = workspace:FindFirstChild("Dummies")
+log("dummies stocked: " .. (folder and #folder:GetChildren() or -1))
+local status = _G.GameStatus
+if type(status) == "function" then
+	log("status: " .. tostring(status()))
+end
+check(math.abs(workspace.Gravity - 75) < 0.01, "gravity 75")
+
+-- 7. the save store answers
+local dsOk, dsErr = pcall(function()
+	return DataStoreService:GetDataStore("BonebreakData_v1"):GetAsync("u1")
+end)
+check(dsOk, "DataStore read: " .. tostring(dsErr))
+
+log(if fails == 0 then "ALL PASSED" else fails .. " FAILED")
+return table.concat(lines, "\n")
