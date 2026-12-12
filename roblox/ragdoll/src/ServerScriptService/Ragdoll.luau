@@ -122,9 +122,7 @@ function Ragdoll.setup(model: Model): Rig
 			rig.parts[p.Name] = p
 			rig.collide[p] = p.CanCollide
 			p.CustomPhysicalProperties = PHYS
-			if p:IsA("MeshPart") then
-				p.CollisionFidelity = Enum.CollisionFidelity.Box
-			end
+			-- (CollisionFidelity can only be set in Studio, not by a running game: the body keeps its default)
 		end
 	end
 	local folder = Instance.new("Folder")

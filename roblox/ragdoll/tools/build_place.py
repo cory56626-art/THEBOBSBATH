@@ -14,6 +14,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(os.path.dirname(ROOT), "skinwalker", "tools"))
+sys.path.insert(0, HERE)
 
 from rbx import Inst, script, write_place  # noqa: E402
 from rbxl_binary import write_rbxl  # noqa: E402
@@ -71,6 +72,9 @@ def scripts_in(folder):
 
 def main():
     test = "--test" in sys.argv
+    import lint  # live servers refuse Studio-only writes; refuse to build a place that makes them
+    if lint.main() != 0:
+        sys.exit("build stopped: fix the lint findings above")
     os.makedirs(BUILD, exist_ok=True)
 
     workspace = Inst("Workspace", "Workspace")
