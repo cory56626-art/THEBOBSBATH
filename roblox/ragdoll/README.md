@@ -46,7 +46,9 @@ cash, unlock better tools, and come back for daily rewards and quests.
 - **Client** (`StarterPlayerScripts`)
   - HUD, menus and a hotbar.
   - Tap-to-hit, plus a USE button on phones.
-  - Blood droplets, splats and pools; wounds on the skin.
+  - Blood droplets and splats; wounds on the skin. Splats stay small, never merge into pools, and fade after
+    about 7 seconds. Roblox's content-rating guide counts "pools of blood" as "a lot", which is 18+ only, and this
+    keeps the game at "a medium amount" (a Moderate rating).
   - Bone-crack pop-ups, explosions and camera shake.
   - Procedural dummy animation: walk, limp, broken arms, stagger, and getting up from the exact pose they lay in.
 - **Assets**: every sound is synthesized (`tools/ragdoll_sounds.py`), the voices too. The blood splats, the marker

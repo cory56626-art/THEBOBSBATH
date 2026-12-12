@@ -1,6 +1,8 @@
 --!strict
 -- Everything you see and hear when things happen (the server says what happened, through the Fx remote):
---   blood    droplets fly from a hit, fall, and splat where they land; bleeding dummies drip and leave pools;
+--   blood    droplets fly from a hit, fall, and splat where they land; bleeding dummies drip. Splats stay small,
+--            never merge into pools, and fade after a few seconds (keeps the game at a Moderate content rating:
+--            Roblox counts pools of blood as "a lot", which is 18+ only);
 --            hits leave wounds on the skin (bullet holes, cuts, bruises)
 --   bones    a "CRACK" with the bone's name when one breaks; "KO" when a dummy is knocked out
 --   weapons  tracers, impact sparks and bullet holes, explosions, the Grabber's beam, other players' swings
@@ -138,11 +140,15 @@ local function freeDrop(p: BasePart)
 	table.insert(dropPool, p)
 end
 
--- splats: textured decals if they're uploaded, flat discs if not. A new splat next to a recent one makes it
--- bigger instead, so pools form under a body that's bleeding.
-type Splat = { part: BasePart, pos: Vector3, normal: Vector3, size: number, born: number }
+-- splats: textured decals if they're uploaded, flat discs if not. Blood splats are capped in size, a drop that
+-- lands on a fresh splat adds nothing (so nothing builds up into a pool), and every splat fades away.
+type Splat = { part: BasePart, pos: Vector3, normal: Vector3, size: number, born: number, life: number, fading: boolean? }
 local splats: { Splat } = {}
-local MAX_SPLATS = 120
+local MAX_SPLATS = 50
+local SPLAT_MAX = 1.2 -- studs across, for blood
+local SPLAT_LIFE = 7 -- seconds before a blood splat starts to fade
+local SCORCH_LIFE = 20
+local SPLAT_FADE = 2.5
 
 local function orient(pos: Vector3, normal: Vector3): CFrame
 	local n = normal.Unit
@@ -163,14 +169,15 @@ local function setSplatSize(s: Splat, size: number)
 end
 
 local function splat(pos: Vector3, normal: Vector3, size: number, color: Color3?)
-	-- grow a recent splat close by
-	for i = #splats, math.max(1, #splats - 14), -1 do
-		local s = splats[i]
-		if (s.pos - pos).Magnitude < s.size * 0.38 and s.normal:Dot(normal) > 0.9 then
-			if s.size < 5 then
-				setSplatSize(s, math.min(5, s.size + size * 0.22))
+	local scorch = color ~= nil -- explosions pass their own colour; everything else is blood
+	if not scorch then
+		size = math.min(size, SPLAT_MAX)
+		-- landing on a fresh splat adds nothing
+		for i = #splats, math.max(1, #splats - 20), -1 do
+			local s = splats[i]
+			if not s.fading and (s.pos - pos).Magnitude < math.max(s.size, size) * 0.45 and s.normal:Dot(normal) > 0.9 then
+				return
 			end
-			return
 		end
 	end
 	if #splats >= MAX_SPLATS then
@@ -200,7 +207,8 @@ local function splat(pos: Vector3, normal: Vector3, size: number, color: Color3?
 		-- a cylinder's axis is its X: turn it to stand along the surface normal
 		cf = o * CFrame.Angles(0, 0, math.rad(90))
 	end
-	local s: Splat = { part = p, pos = pos, normal = normal, size = 0, born = os.clock() }
+	local life = if scorch then SCORCH_LIFE else SPLAT_LIFE * rnd(0.85, 1.2)
+	local s: Splat = { part = p, pos = pos, normal = normal, size = 0, born = os.clock(), life = life }
 	setSplatSize(s, size * 0.35)
 	p.CFrame = cf
 	p.Parent = folder
@@ -217,6 +225,29 @@ local function splat(pos: Vector3, normal: Vector3, size: number, color: Color3?
 		end
 	end)
 end
+
+-- old splats fade out and go
+task.spawn(function()
+	while true do
+		task.wait(0.5)
+		local now = os.clock()
+		local i = 1
+		while i <= #splats do
+			local s = splats[i]
+			if not s.part.Parent then
+				table.remove(splats, i)
+			else
+				if not s.fading and now - s.born > s.life then
+					s.fading = true
+					local d = s.part:FindFirstChildOfClass("Decal")
+					TweenService:Create(d or s.part, TweenInfo.new(SPLAT_FADE), { Transparency = 1 }):Play()
+					Debris:AddItem(s.part, SPLAT_FADE + 0.1)
+				end
+				i += 1
+			end
+		end
+	end
+end)
 
 local function spray(pos: Vector3, dir: Vector3, n: number, speed: number, spread: number, size: number)
 	for _ = 1, n do
@@ -1007,7 +1038,7 @@ FxRemote.OnClientEvent:Connect(function(kind: string, info: any)
 end)
 
 -------------------------------------------------------------------------------- bleeding
--- dummies that are bleeding drip from their wounds, and leave a trail and a pool
+-- dummies that are bleeding drip from their wounds (the drips fade like every other splat)
 local dummies = workspace:WaitForChild("Dummies")
 local dripAcc = 0
 RunService.Heartbeat:Connect(function(dt)
@@ -1020,7 +1051,7 @@ RunService.Heartbeat:Connect(function(dt)
 		if m:IsA("Model") and m:GetAttribute("Bleeding") then
 			local list = wounded[m]
 			local part = if list and #list > 0 then list[math.random(#list)] else m:FindFirstChild("UpperTorso") :: BasePart?
-			if part and part.Parent and near(part.Position, 140) and math.random() < 0.75 then
+			if part and part.Parent and near(part.Position, 140) and math.random() < 0.45 then
 				spray(part.Position + Vector3.new(rnd(-0.3, 0.3), -part.Size.Y * 0.3, rnd(-0.3, 0.3)), Vector3.new(0, -1, 0), 1, 2, 0.6, 0.12)
 			end
 		end
