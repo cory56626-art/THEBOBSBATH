@@ -23,6 +23,28 @@ cash, unlock better tools, and come back for daily rewards and quests.
     a bone goes, wheeze when they fall and groan as they get up or lie there (formant-synthesized voices).
 - **Weapons** (`Weapons.luau`, `WeaponModels.luau`, `Combat.luau`): Fists, Grabber, Bat, Pistol, Medkit, Sledgehammer,
   Grenade, Katana, Shotgun, Gust Gun, Rocket Launcher. The server decides every hit.
+- **Anatomy** (`Anatomy.luau`, `Bones.luau`): every dummy has a hidden human anatomy, laid out in each body part's
+  own space and stretched to its size. Inside are the brain and brainstem, the spinal cord (neck, back and lower back)
+  inside its vertebrae, and the heart, lungs and windpipe. There are also the aorta and the carotid, subclavian, iliac,
+  femoral, brachial, popliteal and radial arteries, the liver, spleen, kidneys, stomach and intestines, and the
+  shapes of the bones (skull, ribs, pelvis, femur, tibia, humerus...).
+  - A bullet is followed through the body: through the visible body only (each box is shrunk by its `SkinInset`,
+    so a shot that only clips the hidden box misses and carries on), part to part, losing power to flesh and bone
+    (`power` per weapon: a pistol round goes through a chest, a pellet stays in).
+  - What it passes through decides what happens:
+    - the brain kills at once;
+    - the lower spinal cord paralyses the legs (it drags itself by the arms);
+    - the neck cord paralyses everything and stops the breathing;
+    - the heart stops (out in seconds, dead soon after);
+    - an artery bleeds fast, and near the skin it spurts with each heartbeat;
+    - lungs and windpipe cut the oxygen (they cough blood);
+    - liver, spleen and kidneys bleed inside;
+    - a bone only breaks if the round meets it.
+  - Blades open only what's near the skin. Blows land where you tap: a punch to the jaw knocks out, a bat to the lower
+    back can crack the spine, and a blow on a cracked skull reaches the brain. Explosions throw fragments that are
+    followed in the same way.
+  - Death has a cause (brain, blood loss, no oxygen from no heartbeat or no breath), shown on the card and in the
+    logs. Tests: `tests/anatomy.test.luau` offline, and shots on a real rig in `tools/test_game.luau`.
 - **Physics** (`Physics.luau`): gravity is 120. It was 75, which felt floaty (Roblox's default is 196.2). Bodies
   now drop and hit hard, and jump power, launches, knockback and impact thresholds scale by
   `K = sqrt(GRAVITY / 75)` so throws still land where they did.

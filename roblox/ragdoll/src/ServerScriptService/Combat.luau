@@ -156,7 +156,23 @@ function Combat.melee(self: any, player: Player, w: any, target: Vector3, tapped
 	local up = if w.id == "sledge" then 0.55 elseif w.id == "bat" then 0.3 else 0.18
 	local dir = (flat + Vector3.new(0, up, 0)).Unit
 	local amount = w.damage * (0.85 + math.random() * 0.3)
-	dummies:hit(d, best, amount, w.hurt, dir, w.knock, best.Position, player, w.id)
+	-- where the blow lands: where you tapped on that part, or else straight in from your side. A blade opens what's
+	-- near the skin; a blow reaches what's under it (bones don't stop the force).
+	local cut = w.hurt == "cut"
+	local power = w.power or (if cut then 0.45 else 0.55)
+	local thick = if cut then 0.08 else 0.3
+	local cost = if cut then 1 else 0
+	local path, part, at
+	if tapped == best and (target - best.Position).Magnitude < best.Size.Magnitude then
+		local aim = target - head.Position
+		if aim.Magnitude > 0.1 then
+			path, part, at = dummies:trace(d, target - aim.Unit * 3, aim.Unit, power, thick, best, cost)
+		end
+	end
+	if not part then
+		path, part, at = dummies:trace(d, best.Position - dir * 4, dir, power, thick, best, cost)
+	end
+	dummies:hit(d, best, amount, w.hurt, dir, w.knock, at or best.Position, player, w.id, if part and path then path.hits else nil)
 end
 
 -- ------------------------------------------------------------------------------------------------ guns
@@ -186,18 +202,40 @@ function Combat.gun(self: any, player: Player, w: any, target: Vector3)
 		end
 		local r = workspace:Raycast(origin, dir * w.range, params)
 		local endPos = if r then r.Position else origin + dir * w.range
-		table.insert(hits, { from = from, to = endPos })
-		if r then
-			local d = self.ctx.dummies:find(r.Instance)
-			if d and r.Instance:IsA("BasePart") and r.Instance.Name ~= "HumanoidRootPart" then
-				local part = r.Instance :: BasePart
+		-- a dummy: follow the round into the body. If it only crossed the hidden box round a limb, not the body you
+		-- can see, it carries on past.
+		local d = r and self.ctx.dummies:find(r.Instance)
+		local tries = 0
+		local past: RaycastParams? = nil
+		while r and d and tries < 3 do
+			local path, part, at = self.ctx.dummies:trace(d, origin, dir, w.power or 3, 0)
+			if part and at then
 				hitAny = true
+				endPos = at
 				T.count("hit." .. w.id)
-				T.sample("hit", "combat", ("%s %s -> %s %s at %.0f studs"):format(T.tag(player), w.id, d.model.Name,
-					part.Name, (r.Position - origin).Magnitude))
 				local amount = w.damage * (0.9 + math.random() * 0.2)
-				self.ctx.dummies:hit(d, part, amount, w.hurt, dir, w.knock, r.Position, player, w.id)
-			elseif r.Instance:IsA("BasePart") and not r.Instance.Anchored then
+				self.ctx.dummies:hit(d, part, amount, w.hurt, dir, w.knock, at, player, w.id, path.hits)
+				local through = {}
+				for _, h in path.hits do
+					table.insert(through, h.def.name)
+				end
+				T.sample("hit", "combat", ("%s %s -> %s %s at %.0f studs: %s%s"):format(T.tag(player), w.id, d.model.Name,
+					part.Name, (at - origin).Magnitude, if #through > 0 then table.concat(through, ", ") else "flesh",
+					if path.stopped then " (stayed in)" else " (went through)"))
+				break
+			end
+			tries += 1
+			T.count("graze." .. w.id)
+			local again = past or self:exclude(player)
+			past = again
+			again:AddToFilter(d.model)
+			r = workspace:Raycast(origin, dir * w.range, again)
+			endPos = if r then r.Position else origin + dir * w.range
+			d = r and self.ctx.dummies:find(r.Instance)
+		end
+		table.insert(hits, { from = from, to = endPos })
+		if r and not d then
+			if r.Instance:IsA("BasePart") and not r.Instance.Anchored then
 				r.Instance:ApplyImpulseAtPosition(dir * w.knock * 0.5 * r.Instance:GetMass(), r.Position)
 				self.ctx.fx("spark", { pos = r.Position, normal = r.Normal, material = r.Material })
 			else

@@ -71,8 +71,13 @@ local function fx(kind: string, info: any)
 	elseif kind == "bone" then
 		T.count("bone." .. tostring(info.bone))
 		T.sample("bone", "body", ("%s: %s broke"):format(info.model.Name, tostring(info.bone)))
+	elseif kind == "vital" then
+		T.count("vital." .. tostring(info.id))
+		T.sample("vital", "body", ("%s: %s, %s%s"):format(info.model.Name, tostring(info.label), tostring(info.sub),
+			if info.died then " (killed it)" else ""))
 	elseif kind == "ko" then
-		T.sample("ko", "body", ("%s is out (%s)"):format(info.model.Name, tostring(info.model:GetAttribute("Broken"))))
+		T.sample("ko", "body", ("%s is dead: %s (injuries: %s)"):format(info.model.Name, tostring(info.cause),
+			tostring(info.model:GetAttribute("Injuries")):gsub("|", ", ")))
 	elseif kind == "getup" then
 		T.sample("getup", "body", ("%s gets up (%s)"):format(info.model.Name, if info.prone then "from its front" else "from its back"))
 	end

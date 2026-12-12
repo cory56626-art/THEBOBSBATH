@@ -809,10 +809,32 @@ handlers.bone = function(info)
 	spray(pos, Vector3.new(0, 1, 0), 3, 9, 1.0, 0.11)
 end
 
+-- a dummy died: what killed it
 handlers.ko = function(info)
 	local pos: Vector3 = info.pos or Vector3.zero
-	popup(pos + Vector3.new(0, 1.5, 0), "KO!", "out cold", Ui.ORANGE, 40)
+	local cause = if type(info.cause) == "string" and info.cause ~= "" then info.cause:lower() else "out for good"
+	popup(pos + Vector3.new(0, 1.5, 0), "DEAD", cause, Ui.RED, 40)
 	Sfx.at("Ui", "Ko", pos, { volume = 0.7, range = 100 })
+end
+
+-- a hit found something that matters inside: the brain, the spine, the heart, an artery...
+local LETHAL = { brain = true, stem = true, heart = true }
+handlers.vital = function(info)
+	local part = info.part :: BasePart?
+	local pos: Vector3 = info.pos or (part and part.Position) or Vector3.zero
+	local kind = tostring(info.kind)
+	local deadly = LETHAL[kind] or (kind == "cord" and info.label == "NECK SHOT") or info.id == "aorta"
+	popup(pos + Vector3.new(0, 0.6, 0), tostring(info.label), tostring(info.sub or ""),
+		if deadly then Color3.fromRGB(255, 70, 60) else Ui.ORANGE, if deadly then 40 else 32)
+	if kind == "cord" or kind == "brain" or kind == "stem" then
+		shakeAt(pos, 0.6, 35)
+	end
+	local m = part and part:FindFirstAncestorOfClass("Model")
+	if m and not info.died then
+		if kind == "cord" or kind == "artery" or kind == "lung" then
+			task.delay(0.2, voice, m, CRIES, 0.3, 0.95)
+		end
+	end
 end
 
 handlers.heal = function(info)
@@ -1060,6 +1082,73 @@ RunService.Heartbeat:Connect(function(dt)
 		if not m.Parent then
 			woundCount[m] = nil
 			wounded[m] = nil
+		end
+	end
+end)
+
+-------------------------------------------------------------------------------- arteries and lungs
+-- an open artery near the skin spurts with each heartbeat, and stops when the heart does. A hurt lung or windpipe
+-- makes them cough blood. (Every drop lands as a splat that fades, like the rest.)
+type Spurt = { part: string, at: Vector3 }
+local spurtCache: { [Model]: { src: string, list: { Spurt } } } = {}
+local function spurtsOf(m: Model): { Spurt }
+	local src = tostring(m:GetAttribute("Arteries") or "")
+	local c = spurtCache[m]
+	if c and c.src == src then
+		return c.list
+	end
+	local list = {}
+	for _, item in src:split(";") do
+		local name, x, y, z = item:match("^(%w+):([%-%d%.]+),([%-%d%.]+),([%-%d%.]+)$")
+		if name then
+			table.insert(list, { part = name, at = Vector3.new(tonumber(x) or 0, tonumber(y) or 0, tonumber(z) or 0) })
+		end
+	end
+	spurtCache[m] = { src = src, list = list }
+	return list
+end
+
+local beatAcc, coughAt = 0, {} :: { [Model]: number }
+RunService.Heartbeat:Connect(function(dt)
+	beatAcc += dt
+	if beatAcc < 0.5 then -- a fast heartbeat: blood loss speeds it up
+		return
+	end
+	beatAcc = 0
+	local now = os.clock()
+	for _, m in dummies:GetChildren() do
+		if not m:IsA("Model") then
+			continue
+		end
+		local alive = m:GetAttribute("State") ~= "dead"
+		if alive and m:GetAttribute("Pulse") then
+			local list = spurtsOf(m)
+			for i = 1, math.min(#list, 3) do
+				local sp = list[i]
+				local part = m:FindFirstChild(sp.part) :: BasePart?
+				if part and near(part.Position, 120) then
+					local pos = part.CFrame:PointToWorldSpace(sp.at)
+					local out = part.CFrame:VectorToWorldSpace(if sp.at.Magnitude > 0.01 then sp.at.Unit else Vector3.new(0, 0, -1))
+					spray(pos, out + Vector3.new(0, 0.35, 0), 3, rnd(7, 10), 0.18, 0.12)
+				end
+			end
+		end
+		local breath = m:GetAttribute("Breath")
+		if alive and type(breath) == "number" and breath < 100 and m:GetAttribute("Awake") ~= false
+			and now > (coughAt[m] or 0) then
+			coughAt[m] = now + rnd(2.5, 5)
+			local head = m:FindFirstChild("Head") :: BasePart?
+			if head and near(head.Position, 100) then
+				local mouth = head.CFrame:PointToWorldSpace(Vector3.new(0, -0.32, -0.55))
+				spray(mouth, head.CFrame.LookVector + Vector3.new(0, -0.3, 0), 2, 5, 0.5, 0.09)
+				voice(m, { "Wheeze" }, 2, 0.55)
+			end
+		end
+	end
+	for m in spurtCache do
+		if not m.Parent then
+			spurtCache[m] = nil
+			coughAt[m] = nil
 		end
 	end
 end)

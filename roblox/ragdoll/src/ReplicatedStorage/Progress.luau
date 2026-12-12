@@ -32,6 +32,7 @@ Progress.REWARD = {
 	breakBone = { xp = 6, cash = 4 },
 	skull = { xp = 10, cash = 8 },
 	ko = { xp = 20, cash = 15 },
+	vital = { xp = 8, cash = 5 }, -- a shot that found something that matters (heart, spine, artery...)
 	trap = { xp = 3, cash = 1 },
 	heal = { xp = 8, cash = 5 },
 }

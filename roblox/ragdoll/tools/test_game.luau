@@ -34,7 +34,7 @@ log("compiled scripts: " .. compiled)
 
 -- 2. modules load
 local mods: { [string]: any } = {}
-for _, n in { "Bones", "Weapons", "Progress", "WeaponModels", "Sfx", "SoundBank", "Assets" } do
+for _, n in { "Bones", "Anatomy", "Weapons", "Progress", "WeaponModels", "Sfx", "SoundBank", "Assets" } do
 	local ok, v = pcall(require, RS:FindFirstChild(n))
 	check(ok, "require " .. n .. ": " .. tostring(v))
 	mods[n] = v
@@ -199,6 +199,43 @@ local function dummyChecks()
 	check(ok, "blast + heal: " .. tostring(err))
 	log("after blast + heal: Broken=" .. tostring(m:GetAttribute("Broken")) .. " Health=" .. tostring(m:GetAttribute("Health"))
 		.. " State=" .. tostring(m:GetAttribute("State")))
+	-- the hidden anatomy, on a real rig: shots traced from outside the body, in the part's own frame
+	local function shoot(dd: any, partName: string, from: Vector3, aim: Vector3, power: number?)
+		local p = dd.rig.parts[partName]
+		local o = p.CFrame:PointToWorldSpace(from)
+		local dir = (p.CFrame:PointToWorldSpace(aim) - o).Unit
+		local path, part, at = dm:trace(dd, o, dir, power or 3.2, 0)
+		if part and at then
+			dm:hit(dd, part, 30, "bullet", dir, 22, at, nil, "pistol", path.hits)
+		end
+		local names = {}
+		for _, h in path.hits do
+			table.insert(names, h.def.id)
+		end
+		return part, table.concat(names, ",")
+	end
+	ok, err = pcall(function()
+		local d2 = dm:spawn()
+		local part, through = shoot(d2, "Head", Vector3.new(0, 0.15, -6), Vector3.new(0, 0.15, 0))
+		log(("forehead shot: in through %s, hit %s; state=%s cause=%s"):format(part and part.Name or "-", through,
+			d2.state, tostring(d2.model:GetAttribute("Cause"))))
+		check(part and part.Name == "Head" and through:find("brain"), "forehead shot reaches the brain")
+		check(d2.state == "dead" and d2.model:GetAttribute("Cause") == "Shot through the brain", "a headshot kills")
+		local d3 = dm:spawn()
+		part, through = shoot(d3, "LowerTorso", Vector3.new(0, 0, 6), Vector3.new(0, 0, 0))
+		log(("lower back shot: in through %s, hit %s; paralysis=%s mobility=%s state=%s"):format(part and part.Name or "-",
+			through, tostring(d3.model:GetAttribute("Paralysis")), tostring(d3.model:GetAttribute("Mobility")), d3.state))
+		check(through:find("cordL"), "lower back shot reaches the spinal cord")
+		check(d3.model:GetAttribute("Paralysis") == "legs" and d3.model:GetAttribute("Mobility") == "crawl",
+			"a lower spine shot paralyses the legs")
+		check(d3.rig.limp.LeftHip and d3.rig.limp.RightKnee and not d3.rig.limp.LeftShoulder, "paralysed legs go limp, arms don't")
+		check(d3.state == "down", "and it goes down: " .. d3.state)
+		local d4 = dm:spawn()
+		part = shoot(d4, "RightUpperArm", Vector3.new(0.42, 0, -6), Vector3.new(0.42, 0, 0))
+		check(part == nil, "a shot past the visible arm misses: " .. tostring(part and part.Name))
+		check((events.vital or 0) >= 2, "vital fx fired: " .. tostring(events.vital))
+	end)
+	check(ok, "anatomy on a rig: " .. tostring(err))
 	local ev = {}
 	for k, v in events do
 		table.insert(ev, k .. "=" .. v)

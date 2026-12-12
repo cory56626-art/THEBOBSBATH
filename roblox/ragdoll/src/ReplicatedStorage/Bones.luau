@@ -1,35 +1,64 @@
 --!strict
--- The body model of a dummy: one bone per R15 part, plus health, blood and consciousness. Pure logic (no Roblox
--- instances), so tests/body.test.luau runs it outside Roblox. The server keeps one Body per dummy:
+-- The body model of a dummy: one bone per R15 part, the spine, the organs (Anatomy), plus health, blood, oxygen and
+-- consciousness. Pure logic (no Roblox instances), so tests/body.test.luau and tests/anatomy.test.luau run it
+-- outside Roblox. The server keeps one Body per dummy:
 --   local body = Bones.new()
---   local ev = Bones.hit(body, "LeftUpperLeg", 70, "blunt")  -> { broke = "Left Femur"?, died = bool, fainted = bool }
---   Bones.tick(body, dt)                                     -> blood loss, waking up, dying of blood loss
+--   local ev = Bones.hit(body, "LeftUpperLeg", 70, "blunt", path?) -> { broke = "Left Femur"?, died, fainted, new = {...} }
+--   Bones.tick(body, dt)                                     -> bleeding, breathing, waking up, dying
 --   Bones.mobility(body) -> "walk" | "limp" | "crawl" | "none";   Bones.armOk(body, "Left") -> bool
--- Hits to the head and torso hurt health most; limb hits mostly break bones. Bullets and blasts open wounds that
--- bleed. A hard knock to the head, or a lot of damage at once, knocks a dummy out for a while.
+-- `path` is what a bullet, fragment or blade went through (Anatomy.trace): what it hit decides what happens.
+--   brain or brainstem: dead at once.         spinal cord: legs paralysed (back), or everything (neck, and they stop
+--   breathing).   heart: it stops.   arteries: fast bleeding (out of the wound if near the skin).   lungs and
+--   windpipe: they can't breathe well.   liver, spleen, kidneys: heavy internal bleeding.   bones: they break.
+-- Without a path (a blow, a fall, a blast's shove) the part's bone, health and consciousness take it, and very
+-- hard blows can still break the spine, burst an organ, or fracture the skull into the brain.
+-- Death comes from the brain, from blood loss, or from the brain running out of oxygen (no heartbeat, no breath).
+
+-- in Roblox the module next to this one; outside it (the tests), the file next to this one
+local Anatomy = require((if script then (script :: any).Parent:WaitForChild("Anatomy") else "./Anatomy") :: any)
 
 local Bones = {}
 
 export type Bone = { part: string, name: string, hp: number, max: number, broken: boolean, side: string?, limb: string }
+export type Vert = { name: string, hp: number, max: number, broken: boolean }
 export type Body = {
 	bones: { [string]: Bone },
 	order: { string },
-	health: number, -- 0 = dead
+	spine: { [string]: Vert }, -- C (neck), T (back), L (low back)
+	hurt: { [string]: boolean }, -- structures already injured (Anatomy ids)
+	inj: { string }, -- what's wrong, in order, for the HUD and the logs
+	arteries: { { part: string, at: { number } } }, -- open arteries near the skin: they spurt
+	paralysis: string, -- "none" | "legs" | "full"
+	heart: boolean, -- beating
+	oxygen: number, -- 100 = fine; below 45 out cold; 0 = dead
+	brain: number, -- blunt injury to the brain (skull fractures): 60 = dead
+	health: number, -- 0 = dead (overall trauma)
 	blood: number, -- 100 = full; below 30 they pass out, 0 = dead
-	bleed: number, -- blood lost per second
+	bleed: number, -- blood lost per second from wounds that clot
+	fastBleed: number, -- from arteries and organs: doesn't clot, slows as the pressure drops
 	conscious: number, -- 100 = awake; below 35 they're out cold
 	shock: number, -- recent damage (decays); a big spike knocks them out
 	alive: boolean,
+	cause: string?, -- what killed it
 	outFor: number, -- seconds they stay out at least
 	breaks: number,
 }
-export type HitResult = { broke: string?, brokePart: string?, died: boolean, fainted: boolean, damage: number }
+export type HitResult = {
+	broke: string?,
+	brokePart: string?,
+	died: boolean,
+	fainted: boolean,
+	damage: number,
+	new: { Anatomy.Def }, -- structures injured by this hit
+	paralysed: string?, -- "legs" or "full", if this hit did it
+}
+export type PathHit = Anatomy.Hit
 
 -- part, bone name, bone hp, side, limb ("head", "torso", "arm", "leg")
 local DEFS = {
 	{ "Head", "Skull", 70, nil, "head" },
 	{ "UpperTorso", "Ribs", 95, nil, "torso" },
-	{ "LowerTorso", "Spine", 120, nil, "torso" },
+	{ "LowerTorso", "Pelvis", 120, nil, "torso" },
 	{ "LeftUpperArm", "Left Humerus", 55, "Left", "arm" },
 	{ "LeftLowerArm", "Left Forearm", 45, "Left", "arm" },
 	{ "LeftHand", "Left Hand", 32, "Left", "arm" },
@@ -57,19 +86,47 @@ local KIND = {
 	bullet = { bone = 0.55, health = 0.9, bleed = 0.9, daze = 0.5 },
 	blast = { bone = 0.9, health = 1.0, bleed = 0.35, daze = 1.2 },
 	cut = { bone = 0.25, health = 0.7, bleed = 1.2, daze = 0.3 },
+	shrapnel = { bone = 0.6, health = 0.6, bleed = 0.8, daze = 0.3 },
 }
+-- kinds that cut into the body (their path's structures are injured outright)
+local PIERCE = { bullet = true, cut = true, shrapnel = true }
+-- what a penetrating hit does to the bone it meets, by kind
+local BONE_HIT = { bullet = 2.2, shrapnel = 1.4, cut = 0.8 }
+local VERB = {
+	brain = "destroyed", stem = "destroyed", cord = "severed", heart = "hit", lung = "punctured", airway = "torn",
+	artery = "cut", organ = "ruptured", gut = "torn", jaw = "broken", vert = "fractured",
+}
+local CAUSE = { brain = "Shot through the brain", stem = "Brainstem destroyed" }
 Bones.KINDS = KIND
+
+local function spine(): { [string]: Vert }
+	return {
+		C = { name = "Neck vertebrae", hp = 45, max = 45, broken = false },
+		T = { name = "Thoracic spine", hp = 70, max = 70, broken = false },
+		L = { name = "Lumbar spine", hp = 65, max = 65, broken = false },
+	}
+end
 
 function Bones.new(): Body
 	local b: Body = {
 		bones = {},
 		order = {},
+		spine = spine(),
+		hurt = {},
+		inj = {},
+		arteries = {},
+		paralysis = "none",
+		heart = true,
+		oxygen = 100,
+		brain = 0,
 		health = 100,
 		blood = 100,
 		bleed = 0,
+		fastBleed = 0,
 		conscious = 100,
 		shock = 0,
 		alive = true,
+		cause = nil,
 		outFor = 0,
 		breaks = 0,
 	}
@@ -85,37 +142,178 @@ local function knockOut(b: Body, seconds: number)
 	b.outFor = math.max(b.outFor, seconds)
 end
 
--- One hit of `amount` to `part`. Returns what happened.
-function Bones.hit(b: Body, part: string, amount: number, kind: string?): HitResult
-	local res: HitResult = { broke = nil, brokePart = nil, died = false, fainted = false, damage = 0 }
+local function kill(b: Body, cause: string)
+	if not b.alive then
+		return
+	end
+	b.alive = false
+	b.health = 0
+	b.conscious = 0
+	b.cause = cause
+end
+
+local function note(b: Body, text: string)
+	if not table.find(b.inj, text) then
+		table.insert(b.inj, text)
+		if #b.inj > 14 then
+			table.remove(b.inj, 1)
+		end
+	end
+end
+
+-- one structure is injured: what that does (once per structure)
+local function injure(b: Body, def: Anatomy.Def, part: string, at: { number }, res: HitResult)
+	if b.hurt[def.id] then
+		return
+	end
+	b.hurt[def.id] = true
+	table.insert(res.new, def)
+	note(b, def.name .. " " .. (VERB[def.kind] or "hit"))
+	local k = def.kind
+	if k == "brain" or k == "stem" then
+		kill(b, CAUSE[k])
+	elseif k == "cord" then
+		if def.level == "C" then
+			b.paralysis = "full"
+			res.paralysed = "full"
+		elseif b.paralysis ~= "full" then
+			b.paralysis = "legs"
+			res.paralysed = "legs"
+		end
+	elseif k == "heart" then
+		b.heart = false
+		b.fastBleed += def.bleed
+		knockOut(b, 3)
+	elseif k == "artery" then
+		b.fastBleed += def.bleed
+		if def.ext then
+			table.insert(b.arteries, { part = part, at = at })
+		end
+	elseif k == "lung" or k == "airway" or k == "organ" then
+		b.fastBleed += def.bleed
+	elseif k == "gut" or k == "jaw" then
+		b.bleed = math.min(b.bleed + def.bleed, 9)
+		b.conscious -= 8
+	end
+end
+
+-- a vertebra takes `dmg`; a fracture can reach the cord
+local function hitVert(b: Body, def: Anatomy.Def, part: string, at: { number }, dmg: number, cordChance: number, res: HitResult)
+	local v = b.spine[def.level or "L"]
+	if not v or v.broken then
+		return
+	end
+	v.hp -= dmg
+	if v.hp <= 0 then
+		v.hp = 0
+		v.broken = true
+		b.breaks += 1
+		note(b, v.name .. " fractured")
+		res.broke = res.broke or v.name
+		res.brokePart = res.brokePart or part
+		if math.random() < cordChance then
+			for _, d in Anatomy.defs(part) do
+				if d.kind == "cord" then
+					injure(b, d, part, at, res)
+				end
+			end
+		end
+	end
+end
+
+local function breakBone(b: Body, bone: Bone, dmg: number, res: HitResult)
+	if bone.broken or dmg <= 0 then
+		return
+	end
+	bone.hp -= dmg
+	if bone.hp <= 0 then
+		bone.hp = 0
+		bone.broken = true
+		b.breaks += 1
+		res.broke = res.broke or bone.name
+		res.brokePart = res.brokePart or bone.part
+	end
+end
+
+-- One hit of `amount` to `part`. `path` (from Anatomy.trace) says what it went through. Returns what happened.
+function Bones.hit(b: Body, part: string, amount: number, kind: string?, path: { PathHit }?): HitResult
+	local res: HitResult = { broke = nil, brokePart = nil, died = false, fainted = false, damage = 0, new = {}, paralysed = nil }
 	local bone = b.bones[part]
 	if not bone or amount <= 0 or not b.alive then
 		return res
 	end
-	local k = KIND[kind or "blunt"] or KIND.blunt
+	local kindName = kind or "blunt"
+	local k = KIND[kindName] or KIND.blunt
+	local pierce = PIERCE[kindName] == true and path ~= nil
 	local wasBroken = bone.broken
 	local wasUp = b.conscious >= 35
-	-- bone
-	if not bone.broken then
-		bone.hp -= amount * k.bone
-		if bone.hp <= 0 then
-			bone.hp = 0
-			bone.broken = true
-			b.breaks += 1
-			res.broke = bone.name
-			res.brokePart = part
+	-- bone: a blow reaches the part's bone wherever it lands; a bullet only breaks the bones it meets
+	if not pierce then
+		breakBone(b, bone, amount * k.bone, res)
+	end
+	-- what it went through
+	if path then
+		for _, h in path do
+			if not b.alive then
+				break
+			end
+			local def = h.def
+			local hb = b.bones[h.part]
+			if def.kind == "bone" then
+				if pierce and hb then
+					breakBone(b, hb, amount * (BONE_HIT[kindName] or 1), res)
+				end
+			elseif def.kind == "vert" then
+				hitVert(b, def, h.part, h.at, amount * (if pierce then 2.0 else k.bone * 1.1), if pierce then 0.35 else 0.45, res)
+			elseif pierce then
+				injure(b, def, h.part, h.at, res)
+			elseif def.kind == "organ" then
+				-- a hard blow can burst the liver, spleen or a kidney
+				if amount >= 30 and math.random() < 0.35 then
+					injure(b, def, h.part, h.at, res)
+				end
+			elseif def.kind == "lung" then
+				-- broken ribs, driven in
+				if b.bones.UpperTorso.broken and amount >= 25 and math.random() < 0.4 then
+					injure(b, def, h.part, h.at, res)
+				end
+			elseif def.kind == "jaw" then
+				b.conscious -= amount * 2.6 -- a knock to the jaw rattles the brain: the knockout punch
+			end
 		end
 	end
-	-- health: a broken rib cage or skull lets more through
+	-- the skull: a hard blow on a fractured skull hurts the brain
+	if part == "Head" and not pierce then
+		-- a blow on a cracked skull reaches the brain; the blow that cracks it, only past what the bone took
+		local reach = if wasBroken then amount * k.bone elseif bone.broken then amount * k.bone - 50 else 0
+		if reach > 0 and amount >= 28 then
+			b.brain += reach
+			if b.brain >= 60 then
+				note(b, "Skull fractured into the brain")
+				kill(b, "Fatal head injury")
+			end
+		end
+	end
+	-- a very hard blow to the torso (a fall, a crash) can break the back
+	if not path and kindName == "impact" and amount >= 60 and (part == "LowerTorso" or part == "UpperTorso") then
+		for _, d in Anatomy.defs(part) do
+			if d.kind == "vert" then
+				hitVert(b, d, part, { 0, 0, 0 }, amount * 0.7, 0.5, res)
+			elseif d.kind == "organ" and math.random() < 0.15 then
+				injure(b, d, part, { 0, 0, 0 }, res)
+			end
+		end
+	end
+	-- health: a broken rib cage or skull lets more through. A piercing hit's real harm is in what it hit.
 	local vital = VITAL[bone.limb]
 	if wasBroken and bone.limb ~= "arm" and bone.limb ~= "leg" then
 		vital *= 1.3
 	end
-	local dmg = amount * k.health * vital
+	local dmg = amount * k.health * vital * (if pierce then 0.5 else 1)
 	res.damage = dmg
 	b.health -= dmg
 	-- bleeding: wounds add up, to a point
-	b.bleed = math.min(b.bleed + amount * k.bleed * 0.045, 9)
+	b.bleed = math.min(b.bleed + amount * k.bleed * (if pierce then 0.03 else 0.045), 9)
 	if res.broke and (bone.limb == "leg" or bone.limb == "arm") then
 		b.bleed = math.min(b.bleed + 0.4, 9) -- an open fracture
 	end
@@ -123,7 +321,7 @@ function Bones.hit(b: Body, part: string, amount: number, kind: string?): HitRes
 	b.shock += dmg
 	if bone.limb == "head" then
 		b.conscious -= amount * k.daze * 1.6
-		if res.broke then
+		if bone.broken and not wasBroken then
 			knockOut(b, 14)
 		elseif b.conscious < 35 then
 			knockOut(b, 4 + amount * 0.1)
@@ -137,40 +335,72 @@ function Bones.hit(b: Body, part: string, amount: number, kind: string?): HitRes
 		knockOut(b, 4)
 	end
 	if b.health <= 0 then
-		b.health = 0
-		b.alive = false
-		b.conscious = 0
-		res.died = true
+		kill(b, if part == "Head" then "Head trauma" else "Trauma")
 	end
+	res.died = not b.alive
 	res.fainted = wasUp and b.alive and b.conscious < 35
 	return res
 end
 
--- Time passes: shock fades, blood runs out of open wounds, the knocked-out come round. Returns "died", "fainted",
--- "woke" or nil.
+-- how well the lungs work: 1 = fine, 0 = not breathing
+function Bones.breathing(b: Body): number
+	if b.paralysis == "full" then
+		return 0 -- the neck: the diaphragm stops
+	end
+	local s = 1
+	if b.hurt.lungL then
+		s -= 0.15
+	end
+	if b.hurt.lungR then
+		s -= 0.15
+	end
+	if b.hurt.airway then
+		s -= 0.5
+	end
+	return math.max(0, s)
+end
+
+-- Time passes: shock fades, blood runs out, oxygen runs short or comes back, the knocked-out come round.
+-- Returns "died", "fainted", "woke" or nil.
 function Bones.tick(b: Body, dt: number): string?
 	if not b.alive then
 		return nil
 	end
 	b.shock = math.max(0, b.shock - dt * 22)
-	if b.bleed > 0 then
-		b.blood -= b.bleed * dt
+	-- blood: arteries and organs bleed with the pressure; other wounds clot
+	local pressure = if b.heart then math.clamp(b.blood / 100, 0.35, 1) else 0.12
+	local loss = b.bleed + b.fastBleed * pressure
+	if loss > 0 then
+		b.blood -= loss * dt
 		b.bleed = math.max(0, b.bleed - dt * 0.05) -- clotting
 		if b.blood <= 0 then
 			b.blood = 0
-			b.alive = false
-			b.health = 0
-			b.conscious = 0
+			kill(b, "Bled out")
 			return "died"
 		end
+	end
+	-- oxygen: the heart moves it, the lungs take it in, the blood carries it
+	local delivery = if b.heart then Bones.breathing(b) * math.clamp((b.blood - 15) / 50, 0, 1) else 0
+	if delivery >= 0.9 then
+		b.oxygen = math.min(100, b.oxygen + 12 * dt)
+	else
+		b.oxygen -= (1 - delivery) * 7 * dt
+	end
+	if b.oxygen <= 0 then
+		b.oxygen = 0
+		kill(b, if not b.heart then "Heart stopped"
+			elseif b.paralysis == "full" then "Stopped breathing"
+			elseif b.blood < 40 then "Bled out"
+			else "Suffocated")
+		return "died"
 	end
 	local wasUp = b.conscious >= 35
 	if b.outFor > 0 then
 		b.outFor = math.max(0, b.outFor - dt)
-	elseif b.blood >= 30 then
+	elseif b.blood >= 30 and b.oxygen >= 45 then
 		b.conscious = math.min(100, b.conscious + dt * 9)
 	end
-	if b.blood < 30 then
+	if b.blood < 30 or b.oxygen < 45 then
 		b.conscious = math.min(b.conscious, 20)
 	end
 	local up = b.conscious >= 35
@@ -194,14 +424,16 @@ function Bones.legOk(b: Body, side: string): boolean
 	return legOk(b, side)
 end
 
--- "walk": both legs fine; "limp": one leg broken; "crawl": can't stand (both legs, or the spine), but can drag
--- itself; "none": out cold or dead
+-- "walk": both legs fine; "limp": one leg broken; "crawl": can't stand (both legs, the pelvis, or a spinal cord
+-- injury below the neck) but can drag itself by an arm; "none": out cold, dead, paralysed from the neck down, or no
+-- limb left to move with
 function Bones.mobility(b: Body): string
-	if not Bones.awake(b) then
+	if not Bones.awake(b) or b.paralysis == "full" then
 		return "none"
 	end
-	if b.bones.LowerTorso.broken then
-		return "crawl"
+	local drag = Bones.armOk(b, "Left") or Bones.armOk(b, "Right")
+	if b.paralysis == "legs" or b.bones.LowerTorso.broken then
+		return if drag then "crawl" else "none"
 	end
 	local l, r = legOk(b, "Left"), legOk(b, "Right")
 	if l and r then
@@ -209,7 +441,7 @@ function Bones.mobility(b: Body): string
 	elseif l or r then
 		return "limp"
 	end
-	return "crawl"
+	return if drag then "crawl" else "none"
 end
 
 -- the arm can still be used (not broken anywhere)
@@ -224,10 +456,21 @@ function Bones.brokenList(b: Body): { string }
 			table.insert(out, b.bones[p].name)
 		end
 	end
+	for _, lv in { "C", "T", "L" } do
+		if b.spine[lv].broken then
+			table.insert(out, b.spine[lv].name)
+		end
+	end
 	return out
 end
 
--- Medkit: sets bones, stops bleeding, tops up blood and health. Revives the dead if `revive`.
+-- what's wrong with it, in the order it happened
+function Bones.injuries(b: Body): { string }
+	return table.clone(b.inj)
+end
+
+-- Medkit: sets bones, closes wounds and arteries, restarts the heart, tops up blood and health. Revives the dead if
+-- `revive` (it's a game).
 function Bones.heal(b: Body, revive: boolean?): boolean
 	if not b.alive and not revive then
 		return false
@@ -237,9 +480,19 @@ function Bones.heal(b: Body, revive: boolean?): boolean
 		bone.hp = bone.max
 		bone.broken = false
 	end
+	b.spine = spine()
+	table.clear(b.hurt)
+	table.clear(b.inj)
+	table.clear(b.arteries)
+	b.paralysis = "none"
+	b.heart = true
+	b.oxygen = 100
+	b.brain = 0
+	b.cause = nil
 	b.health = 100
 	b.blood = 100
 	b.bleed = 0
+	b.fastBleed = 0
 	b.shock = 0
 	b.alive = true
 	b.conscious = math.max(b.conscious, if revive then 40 else 60)

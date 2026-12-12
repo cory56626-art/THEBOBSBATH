@@ -5,7 +5,8 @@
 --                                              exclude = { Instance } }
 --   dummies:spawn(cf?)                  -> d
 --   dummies:find(part)                  -> d? (the dummy a part belongs to)
---   dummies:hit(d, part, amount, kind, dir, knock, pos, player?, weaponId?)
+--   dummies:trace(d, origin, dir, power, thick, onlyPart?, boneCost?) -> path, entryPart?, entryPos?
+--   dummies:hit(d, part, amount, kind, dir, knock, pos, player?, weaponId?, path?)
 --   dummies:blast(center, radius, damage, knock, player?, weaponId?)
 --   dummies:heal(d, player)
 --   dummies:update(dt)                  -- every Heartbeat
@@ -13,11 +14,14 @@
 -- full ragdoll; anything that stops it fast (the floor after a fall, a wall, the wrecking ball) hurts the part
 -- that hit, by how hard. Awake, it braces when it falls, curls up when it's hurt, gets up when it can, limps on a
 -- broken leg and drags itself along by its arms when it can't stand. Out cold, it's limp.
+-- Inside, each one has a hidden anatomy (Anatomy): a bullet is followed through the body, and what it passes
+-- through decides what happens (a brain, a spinal cord, the heart, an artery...).
 
 local Players = game:GetService("Players")
 local PhysicsService = game:GetService("PhysicsService")
 local RS = game:GetService("ReplicatedStorage")
 local Bones = require(RS:WaitForChild("Bones"))
+local Anatomy = require(RS:WaitForChild("Anatomy"))
 local Ragdoll = require(script.Parent:WaitForChild("Ragdoll"))
 local DummyBody = require(script.Parent:WaitForChild("DummyBody"))
 
@@ -256,6 +260,18 @@ function Dummies.publish(self: any, d: Dummy)
 	m:SetAttribute("Awake", Bones.awake(b))
 	m:SetAttribute("Bleeding", b.bleed > 0.3)
 	m:SetAttribute("Broken", table.concat(Bones.brokenList(b), ","))
+	m:SetAttribute("Injuries", table.concat(b.inj, "|"))
+	m:SetAttribute("Paralysis", b.paralysis)
+	m:SetAttribute("Cause", b.cause or "")
+	m:SetAttribute("Pulse", b.alive and b.heart)
+	m:SetAttribute("Oxygen", math.floor(b.oxygen + 0.5))
+	m:SetAttribute("Breath", math.floor(Bones.breathing(b) * 100 + 0.5))
+	-- open arteries near the skin, for the client to spurt: "Part:x,y,z;..." (part-local studs)
+	local art = table.create(#b.arteries)
+	for _, a in b.arteries do
+		table.insert(art, ("%s:%.2f,%.2f,%.2f"):format(a.part, a.at[1], a.at[2], a.at[3]))
+	end
+	m:SetAttribute("Arteries", table.concat(art, ";"))
 	-- one character per bone, in Bones.PARTS order: "X" broken, else 0-9 how hurt it is
 	local code = table.create(#Bones.PARTS)
 	for i, part in Bones.PARTS do
@@ -275,6 +291,46 @@ function Dummies.publish(self: any, d: Dummy)
 			limp[joint] = true
 		end
 	end
+	-- a cut spinal cord: nothing below it answers
+	if b.paralysis == "full" then
+		for joint in Ragdoll.CHILD do
+			limp[joint] = true
+		end
+	elseif b.paralysis == "legs" then
+		for _, j in { "LeftHip", "RightHip", "LeftKnee", "RightKnee", "LeftAnkle", "RightAnkle" } do
+			limp[j] = true
+		end
+	end
+end
+
+-- Follow a straight path through a dummy's body (Anatomy.trace): `origin` and `dir` in the world. Only the visible
+-- body counts. `onlyPart` limits it to one part (a blow lands on the part it lands on). Returns the path, the part
+-- it went in through and where (nil if it passed the body by).
+function Dummies.trace(self: any, d: Dummy, origin: Vector3, dir: Vector3, power: number, thick: number,
+	onlyPart: BasePart?, boneCost: number?): (Anatomy.Path, BasePart?, Vector3?)
+	local u = if dir.Magnitude > 1e-6 then dir.Unit else Vector3.new(0, 0, -1)
+	local rays = {}
+	for _, name in Bones.PARTS do
+		local p = d.rig.parts[name] :: BasePart?
+		if p and (not onlyPart or p == onlyPart) then
+			local o = p.CFrame:PointToObjectSpace(origin)
+			local v = p.CFrame:VectorToObjectSpace(u)
+			local inset = p:GetAttribute("SkinInset")
+			local iv = if typeof(inset) == "Vector3" then inset else Vector3.zero
+			table.insert(rays, {
+				name = name,
+				size = { p.Size.X, p.Size.Y, p.Size.Z },
+				inset = { iv.X, iv.Y, iv.Z },
+				o = { o.X, o.Y, o.Z },
+				d = { v.X, v.Y, v.Z },
+			})
+		end
+	end
+	local path = Anatomy.trace(rays, power, thick, nil, boneCost)
+	if not path.entry then
+		return path, nil, nil
+	end
+	return path, d.rig.parts[path.entry.part], origin + u * path.entry.t
 end
 
 local function credit(self: any, d: Dummy, event: string, tags: { string }, n: number?)
@@ -334,14 +390,47 @@ local function died(self: any, d: Dummy, tags: { string })
 	self:setState(d, "dead")
 	d.deadAt = os.clock()
 	Ragdoll.pose(d.rig, nil, 0)
-	self.ctx.fx("ko", { model = d.model, pos = d.hrp.Position })
+	if not d.body.cause then
+		d.body.cause = "Trauma"
+	end
+	d.model:SetAttribute("Cause", d.body.cause)
+	self.ctx.fx("ko", { model = d.model, pos = d.hrp.Position, cause = d.body.cause })
 	credit(self, d, "ko", tags)
 	self:publish(d)
 end
 
--- One hit. `dir` and `knock` shove it; `kind` is the kind of hurt (Bones.KINDS).
+-- what a new injury is called on screen
+local VITAL_LABEL: { [string]: { string } } = {
+	brain = { "HEADSHOT", "brain destroyed" },
+	stem = { "HEADSHOT", "brainstem destroyed" },
+	heart = { "HEART SHOT", "cardiac arrest" },
+	lung = { "LUNG", "punctured" },
+	airway = { "THROAT", "windpipe torn" },
+	organ = { "INTERNAL BLEEDING", "" },
+	gut = { "GUT SHOT", "" },
+	jaw = { "JAW", "broken" },
+}
+local function vitalLabel(def: Anatomy.Def, paralysed: string?): (string, string)
+	if def.kind == "cord" then
+		if paralysed == "full" or def.level == "C" then
+			return "NECK SHOT", "paralysed from the neck down"
+		end
+		return "SPINE SHOT", "legs paralysed"
+	elseif def.kind == "artery" then
+		return if def.id == "aorta" then "AORTA" else "ARTERY", def.name:lower()
+	end
+	local l = VITAL_LABEL[def.kind]
+	if not l then
+		return def.name:upper(), ""
+	end
+	local sub = if l[2] == "" then def.name:lower() else l[2]
+	return l[1], sub
+end
+
+-- One hit. `dir` and `knock` shove it; `kind` is the kind of hurt (Bones.KINDS); `path` is what it went through
+-- (dummies:trace), if anything was traced.
 function Dummies.hit(self: any, d: Dummy, part: BasePart, amount: number, kind: string, dir: Vector3, knock: number,
-	pos: Vector3, player: Player?, weaponId: string?)
+	pos: Vector3, player: Player?, weaponId: string?, path: { Anatomy.Hit }?)
 	local now = os.clock()
 	if player then
 		d.attacker = player
@@ -360,15 +449,24 @@ function Dummies.hit(self: any, d: Dummy, part: BasePart, amount: number, kind: 
 	end
 	local wasAlive = d.body.alive
 	local mob0 = Bones.mobility(d.body)
-	local res = Bones.hit(d.body, partName, amount, kind)
+	local res = Bones.hit(d.body, partName, amount, kind, path)
 	local tags = { weaponId or "trap", kind }
+	local worst = Anatomy.worst(res.new)
 	if player and wasAlive then
 		self.ctx.reward(player, "hit", tags)
-		if partName == "Head" and kind == "bullet" then
+		if worst and (worst.kind == "brain" or worst.kind == "stem") then
 			self.ctx.reward(player, "headshot", tags)
+		end
+		if worst and worst.kind ~= "gut" and worst.kind ~= "jaw" then
+			self.ctx.reward(player, "vital", { worst.name, weaponId or "trap" })
 		end
 	end
 	self.ctx.fx("hit", { model = d.model, part = part, pos = pos, dir = dir, amount = amount, kind = kind })
+	if worst then
+		local label, sub = vitalLabel(worst, res.paralysed)
+		self.ctx.fx("vital", { model = d.model, part = part, pos = pos, label = label, sub = sub, kind = worst.kind,
+			id = worst.id, died = res.died })
+	end
 	if res.broke then
 		self.ctx.fx("bone", { model = d.model, part = part, pos = part.Position, bone = res.broke })
 		local btags = { res.broke, weaponId or "trap", kind }
@@ -430,8 +528,42 @@ function Dummies.blast(self: any, center: Vector3, radius: number, damage: numbe
 			self:hit(d, closest, damage * f, "blast", dir, knock * (0.35 + 0.65 * f), closest.Position, player, weaponId)
 			-- the blast hurts every part a little, not just the closest
 			for _, p in d.rig.parts do
-				if p ~= closest and math.random() < 0.35 * f then
-					Bones.hit(d.body, p.Name, damage * f * 0.35, "blast")
+				if p ~= closest and math.random() < 0.25 * f then
+					Bones.hit(d.body, p.Name, damage * f * 0.3, "blast")
+				end
+			end
+			-- fragments: each one is followed into the body from the blast (an arm in the way shields the chest)
+			local injured = {}
+			local shown = 0
+			for _ = 1, math.floor(9 * f + 0.5) do
+				if not d.body.alive then
+					break
+				end
+				local p = d.rig.parts[Bones.PARTS[math.random(#Bones.PARTS)]] :: BasePart?
+				if p then
+					local aim = p.CFrame * Vector3.new((math.random() - 0.5) * p.Size.X * 0.6,
+						(math.random() - 0.5) * p.Size.Y * 0.6, (math.random() - 0.5) * p.Size.Z * 0.6)
+					local path, ep, epos = self:trace(d, center, aim - center, 1.0, 0)
+					if ep and epos then
+						local r = Bones.hit(d.body, ep.Name, 9 + 6 * f, "shrapnel", path.hits)
+						for _, def in r.new do
+							table.insert(injured, def)
+						end
+						if shown < 3 then
+							shown += 1
+							self.ctx.fx("hit", { model = d.model, part = ep, pos = epos, dir = (aim - center).Unit, amount = 9,
+								kind = "bullet" })
+						end
+					end
+				end
+			end
+			local worst = Anatomy.worst(injured)
+			if worst then
+				local label, sub = vitalLabel(worst, if d.body.paralysis ~= "none" then d.body.paralysis else nil)
+				self.ctx.fx("vital", { model = d.model, part = closest, pos = closest.Position, label = label, sub = sub,
+					kind = worst.kind, id = worst.id, died = not d.body.alive })
+				if player then
+					self.ctx.reward(player, "vital", { worst.name, weaponId or "trap" })
 				end
 			end
 			if not d.body.alive and d.state ~= "dead" then

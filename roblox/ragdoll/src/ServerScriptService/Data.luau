@@ -223,6 +223,8 @@ function Data.event(self: any, player: Player, event: string, tags: { string }?,
 		cash = if skull then R.skull.cash else R.breakBone.cash
 		why = bone
 		rec.stats.breaks += 1
+	elseif event == "vital" then
+		xp, cash, why = R.vital.xp, R.vital.cash, tags and tags[1] or "Vital hit"
 	elseif event == "ko" then
 		xp, cash, why = R.ko.xp, R.ko.cash, "KO"
 		rec.stats.kos += 1

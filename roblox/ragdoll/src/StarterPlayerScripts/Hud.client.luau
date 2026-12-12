@@ -234,7 +234,7 @@ local card = Ui.new("Frame", {
 	BackgroundTransparency = 0.18,
 	AnchorPoint = Vector2.new(0, 0.5),
 	Position = UDim2.new(0, 8, 0.5, 10),
-	Size = UDim2.fromOffset(156, 206),
+	Size = UDim2.fromOffset(210, 206),
 	Visible = false,
 }, sg)
 Ui.corner(card, 12)
@@ -261,7 +261,7 @@ local function statBar(y: number, label: string, color: Color3): Frame
 		Position = UDim2.fromOffset(8, y),
 		TextXAlignment = Enum.TextXAlignment.Left,
 	})
-	local _, fill = Ui.bar(card, color, { Position = UDim2.fromOffset(50, y + 1), Size = UDim2.fromOffset(96, 8) })
+	local _, fill = Ui.bar(card, color, { Position = UDim2.fromOffset(50, y + 1), Size = UDim2.fromOffset(150, 8) })
 	return fill
 end
 local healthFill = statBar(41, "HEALTH", Ui.GREEN)
@@ -297,11 +297,11 @@ for name, r in LAYOUT do
 	figParts[name] = f
 end
 local brokenText = Ui.label(card, "", {
-	TextSize = 11,
+	TextSize = 10,
 	TextColor3 = Ui.WHITE,
 	TextWrapped = true,
-	Size = UDim2.fromOffset(66, 124),
-	Position = UDim2.fromOffset(84, 70),
+	Size = UDim2.fromOffset(120, 128),
+	Position = UDim2.fromOffset(84, 68),
 	TextXAlignment = Enum.TextXAlignment.Left,
 	TextYAlignment = Enum.TextYAlignment.Top,
 	FontFace = Ui.BODY,
@@ -325,10 +325,15 @@ local function drawCard()
 	local awake = m:GetAttribute("Awake")
 	local mob = m:GetAttribute("Mobility")
 	local status, color
+	local para = m:GetAttribute("Paralysis")
 	if st == "dead" then
 		status, color = "DEAD", Ui.RED
 	elseif awake == false then
 		status, color = "OUT COLD", Ui.ORANGE
+	elseif para == "full" then
+		status, color = "PARALYSED", Ui.RED
+	elseif para == "legs" then
+		status, color = "LEGS PARALYSED", Ui.ORANGE
 	elseif mob == "crawl" then
 		status, color = "CRAWLING", Ui.ORANGE
 	elseif st == "down" then
@@ -340,7 +345,14 @@ local function drawCard()
 	else
 		status, color = "STANDING", Ui.GREEN
 	end
-	if m:GetAttribute("Bleeding") then
+	local breath = m:GetAttribute("Breath")
+	if st ~= "dead" and m:GetAttribute("Pulse") == false then
+		status ..= "  ·  NO PULSE"
+	elseif st ~= "dead" and type(breath) == "number" and breath < 60 then
+		status ..= "  ·  NOT BREATHING"
+	elseif (m:GetAttribute("Arteries") or "") ~= "" then
+		status ..= "  ·  ARTERY"
+	elseif m:GetAttribute("Bleeding") then
 		status ..= "  ·  BLEEDING"
 	end
 	cardStatus.Text = status
@@ -363,13 +375,30 @@ local function drawCard()
 			end
 		end
 	end
+	-- what's wrong with it: what it died of, the organs, nerves and arteries, then broken bones
+	local lines = {}
+	local cause = tostring(m:GetAttribute("Cause") or "")
+	if st == "dead" and cause ~= "" then
+		table.insert(lines, cause:upper())
+	end
+	local inj = tostring(m:GetAttribute("Injuries") or "")
+	for _, t in (if inj == "" then {} else inj:split("|")) do
+		table.insert(lines, t)
+	end
 	local broken = tostring(m:GetAttribute("Broken") or "")
-	if broken == "" then
-		brokenText.Text = "No broken bones"
+	for _, bone in (if broken == "" then {} else broken:split(",")) do
+		if not inj:find(bone, 1, true) then
+			table.insert(lines, bone .. " broken")
+		end
+	end
+	if #lines == 0 then
+		brokenText.Text = "No injuries"
 		brokenText.TextColor3 = Ui.GREY
 	else
-		local list = broken:split(",")
-		brokenText.Text = "BROKEN\n" .. table.concat(list, "\n")
+		while #lines > 9 do
+			table.remove(lines, if st == "dead" and cause ~= "" then 2 else 1)
+		end
+		brokenText.Text = table.concat(lines, "\n")
 		brokenText.TextColor3 = Color3.fromRGB(255, 120, 110)
 	end
 end
@@ -396,7 +425,7 @@ local function setCard(m: Model?)
 	drawCard()
 	if not card.Visible then
 		card.Visible = true
-		card.Position = UDim2.new(0, -170, 0.5, 10)
+		card.Position = UDim2.new(0, -224, 0.5, 10)
 		TweenService:Create(card, TweenInfo.new(0.22, Enum.EasingStyle.Quad), { Position = UDim2.new(0, 8, 0.5, 10) })
 			:Play()
 	end
