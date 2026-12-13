@@ -381,6 +381,100 @@ function Ragdoll.POSES.crawl(t: number): { [string]: CFrame }
 	}
 end
 
+-- one good arm: it reaches and pulls; the broken one hangs (limp anyway), the legs trail
+function Ragdoll.POSES.crawlOne(t: number, side: string): { [string]: CFrame }
+	local ph = t * 2.2
+	local l = (math.sin(ph) + 1) * 0.5
+	local out = if side == "Left" then -1 else 1
+	local p = {
+		Neck = A(rad(35), rad(8) * out, 0),
+		Waist = A(rad(8), rad(10) * out * math.sin(ph), 0),
+		LeftHip = A(rad(4), 0, 0),
+		RightHip = A(rad(4), 0, 0),
+		LeftKnee = A(rad(-12), 0, 0),
+		RightKnee = A(rad(-12), 0, 0),
+	}
+	p[side .. "Shoulder"] = A(rad(45 + 115 * l), 0, rad(14) * out)
+	p[side .. "Elbow"] = A(rad(100 - 80 * l), 0, 0)
+	return p
+end
+
+-- out of breath: lies on its front, head down on its arms, the back rising and falling
+function Ragdoll.POSES.crawlRest(t: number): { [string]: CFrame }
+	local b = math.sin(t * 3.4) * rad(4)
+	return {
+		LeftShoulder = A(rad(145), 0, rad(-20)),
+		RightShoulder = A(rad(145), 0, rad(20)),
+		LeftElbow = A(rad(110), 0, 0),
+		RightElbow = A(rad(110), 0, 0),
+		Neck = A(rad(-5) + b, rad(25), 0),
+		Waist = A(rad(4) + b, 0, 0),
+		LeftHip = A(rad(3), 0, 0),
+		RightHip = A(rad(3), 0, 0),
+		LeftKnee = A(rad(-10), 0, 0),
+		RightKnee = A(rad(-18), 0, 0),
+	}
+end
+
+-- reaching out to someone: head up, one arm stretched toward them, the other pushing the chest off the floor
+function Ragdoll.POSES.plead(t: number, side: string): { [string]: CFrame }
+	local other = if side == "Left" then "Right" else "Left"
+	local out = if side == "Left" then -1 else 1
+	local shake = math.sin(t * 9) * rad(4)
+	local p = {
+		Neck = A(rad(55), 0, 0),
+		Waist = A(rad(22), 0, 0),
+		LeftHip = A(rad(3), 0, 0),
+		RightHip = A(rad(3), 0, 0),
+		LeftKnee = A(rad(-15), 0, 0),
+		RightKnee = A(rad(-15), 0, 0),
+	}
+	p[side .. "Shoulder"] = A(rad(150) + shake, 0, rad(6) * out)
+	p[side .. "Elbow"] = A(rad(12), 0, 0)
+	p[side .. "Wrist"] = A(rad(-25), 0, 0)
+	p[other .. "Shoulder"] = A(rad(70), 0, rad(-10) * out)
+	p[other .. "Elbow"] = A(rad(70), 0, 0)
+	return p
+end
+
+-- on its back and it can't roll over: pushes with its elbows and heels, dragging itself head first
+function Ragdoll.POSES.scoot(t: number): { [string]: CFrame }
+	local ph = t * 2.4
+	local k = (math.sin(ph) + 1) * 0.5
+	return {
+		LeftShoulder = A(rad(-35 - 30 * k), 0, rad(-25)),
+		RightShoulder = A(rad(-35 - 30 * k), 0, rad(25)),
+		LeftElbow = A(rad(95 - 40 * k), 0, 0),
+		RightElbow = A(rad(95 - 40 * k), 0, 0),
+		Neck = A(rad(-35), 0, 0),
+		Waist = A(rad(-18), 0, 0),
+		LeftHip = A(rad(20 + 25 * (1 - k)), 0, 0),
+		RightHip = A(rad(20 + 25 * (1 - k)), 0, 0),
+		LeftKnee = A(rad(-40 - 40 * (1 - k)), 0, 0),
+		RightKnee = A(rad(-40 - 40 * (1 - k)), 0, 0),
+	}
+end
+
+-- rolling over onto its front: one arm across the body, the knees pulled the same way
+function Ragdoll.POSES.roll(t: number, side: string): { [string]: CFrame }
+	local out = if side == "Left" then -1 else 1
+	local other = if side == "Left" then "Right" else "Left"
+	local p = {
+		Neck = A(rad(-20), rad(30) * out, 0),
+		Waist = A(rad(-20), rad(20) * out, 0),
+		LeftHip = A(rad(55), 0, rad(15) * out),
+		RightHip = A(rad(55), 0, rad(15) * out),
+		LeftKnee = A(rad(-80), 0, 0),
+		RightKnee = A(rad(-80), 0, 0),
+	}
+	-- the arm on the far side reaches over the chest; the near one tucks in
+	p[other .. "Shoulder"] = A(rad(95), 0, rad(70) * out)
+	p[other .. "Elbow"] = A(rad(30), 0, 0)
+	p[side .. "Shoulder"] = A(rad(20), 0, rad(-20) * out)
+	p[side .. "Elbow"] = A(rad(60), 0, 0)
+	return p
+end
+
 -- held up by one limb (the Grabber): flails
 function Ragdoll.POSES.flail(t: number): { [string]: CFrame }
 	local a, b, c = math.sin(t * 7.1), math.sin(t * 6.3 + 1), math.sin(t * 5.2 + 2)

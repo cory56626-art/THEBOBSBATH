@@ -11,16 +11,25 @@ cash, unlock better tools, and come back for daily rewards and quests.
     ragdoll joints: ball sockets, hinged elbows and knees, and muscles (AlignOrientation).
   - Each of the 15 body parts has a named bone (Skull, Ribs, Spine, Humerus, Femur...) that breaks.
   - The dummy also tracks health, blood loss, bleeding and consciousness.
-  - Anything that stops a body fast hurts the part that hit.
-  - Awake dummies brace when they fall, curl up when hurt, get up when they can, limp on a broken leg, and crawl by
-    their arms with two.
+  - Anything that stops a body fast hurts the part that hit. A landing counts once, not once per body part: within
+    0.35 s the worst hit counts in full and the rest only a little (`Bones.landingShare`), so a dummy thrown 50
+    studs usually survives and a 120-stud fall still kills.
+  - Awake dummies brace when they fall, curl up when hurt, get up when they can (slower when hurt or limping), and
+    limp on a broken leg.
+  - Crawling (`Dummies.crawl`), when the legs don't work: it drags itself by both arms, or one if an arm is broken,
+    in bursts with rests that get longer as it weakens. It steers away from you (an angry one comes at you), turns
+    over first if it's on its back (or scoots on its back), strains and groans, and sometimes reaches out to a
+    nearby player and pleads.
+  - Walking and running (`Gait.luau`): joint angles from human gait curves, a stride sized to the speed so the
+    planted foot doesn't slide, the pelvis sinking and swaying, arms swinging against the legs, breathing, and a
+    real limp (short stance on the bad leg, a stiff knee, a dip and a lurch). Tests: `tests/gait.test.luau`.
   - Personalities: calm, scared (runs from you) and angry (chases and shoves you).
   - Look (`DummyBody.luau`): a crash-test dummy shell of welded, massless parts over the hidden R15 body: a moulded
     head, rubber neck, shoulder and hip balls, bolted elbows and knees, steel rods at the joints, mitts, boots and
     the yellow-black target markers. Each piece is scaled from the body part it sits on. Each body part also has a
     `SkinInset` attribute, so wounds are drawn on the shell's surface instead of on the hidden box.
   - Reactions: hurt dummies clutch the spot that was hit (`DummyAnim.client.luau`). They grunt on hits, scream when
-    a bone goes, wheeze when they fall and groan as they get up or lie there (formant-synthesized voices).
+    a bone goes, wheeze when they fall and groan as they get up or lie there. Footsteps play from each foot.
 - **Weapons** (`Weapons.luau`, `WeaponModels.luau`, `Combat.luau`): Fists, Grabber, Bat, Pistol, Medkit, Sledgehammer,
   Grenade, Katana, Shotgun, Gust Gun, Rocket Launcher. The server decides every hit.
 - **Anatomy** (`Anatomy.luau`, `Bones.luau`): every dummy has a hidden human anatomy, laid out in each body part's
@@ -66,15 +75,22 @@ cash, unlock better tools, and come back for daily rewards and quests.
   - A 7-day daily streak, playtime gifts, and 3 daily quests.
   - Saved in the DataStore `BonebreakData_v1`.
 - **Client** (`StarterPlayerScripts`)
-  - HUD, menus and a hotbar.
-  - Tap-to-hit, plus a USE button on phones.
+  - The look (`Ui.luau`): navy glass panels with an ink outline, chunky buttons with a lip they press into, a glint
+    on buttons worth pressing, Fredoka titles, sentence case. `tools/test_game.luau` builds every widget.
+  - HUD: level badge, XP bar and cash (top left; gains float up off the cash), toasts, a level-up banner, and the
+    dummy card (top right): status and alert chips, health and blood, the body map, injuries.
+  - Menus: four buttons on the left (Shop, Quests, Daily, Gifts) with a "!" and a wiggle when something is waiting.
+    The shop shows weapons by tier (Starter, Common, Rare, Epic, Legendary).
+  - A hotbar with 3D weapon pictures; tap-to-hit, plus a USE button and an aiming ring on phones.
   - Blood droplets and splats; wounds on the skin. Splats stay small, never merge into pools, and fade after
     about 7 seconds. Roblox's content-rating guide counts "pools of blood" as "a lot", which is 18+ only, and this
     keeps the game at "a medium amount" (a Moderate rating).
   - Bone-crack pop-ups, explosions and camera shake.
   - Procedural dummy animation: walk, limp, broken arms, stagger, and getting up from the exact pose they lay in.
-- **Assets**: every sound is synthesized (`tools/ragdoll_sounds.py`), the voices too. The blood splats, the marker
-  disc and the sky are drawn in code (`tools/make_textures.py`). All of them are uploaded through Open Cloud.
+- **Assets**: the sounds are real recordings (`tools/real_sounds.py`): 71 CC0 recordings from Freesound, each cut to
+  its event, cleaned, levelled, sometimes layered, and packed into 5 sheets. Credits are in `SOUND_CREDITS.md`.
+  The old synthesizer (`tools/ragdoll_sounds.py`) is kept but unused. The blood splats, the marker disc and the sky
+  are drawn in code (`tools/make_textures.py`). All of them are uploaded through Open Cloud.
   - Audio is private to its creator until a universe is granted use of it. `upload_sounds.py` does that grant
     after each upload (asset-permissions API). Without it every sound in the game is silent.
   - `upload_sounds.py <sheet>` uploads one sheet. The encoder isn't byte-for-byte stable, so don't re-upload sheets
@@ -90,7 +106,7 @@ python3 tools/build_place.py && ./tools/publish.sh          # publish live
 python3 tools/diag_report.py [hours]                       # live logs as a readable report (build/diag.json)
 python3 tools/preview.py <version>                          # render the map from a place version (build/preview)
 python3 tools/lint.py                                       # flags Studio-only property writes (runs in build_place)
-python3 tools/ragdoll_sounds.py && python3 tools/upload_sounds.py
+python3 tools/real_sounds.py && python3 tools/upload_sounds.py
 python3 tools/make_textures.py && python3 tools/upload_assets.py
 ```
 

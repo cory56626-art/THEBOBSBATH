@@ -69,6 +69,44 @@ check(pcall(function()
 	return u.OnServerEvent
 end), "UnreliableRemoteEvent.OnServerEvent")
 
+-- 3b. the interface kit builds every kind of widget the HUD and menus use
+local uiMod = game:GetService("StarterPlayer"):FindFirstChild("StarterPlayerScripts")
+uiMod = uiMod and uiMod:FindFirstChild("Ui")
+local okUi, UiKit = pcall(require, uiMod)
+check(okUi, "require Ui: " .. tostring(UiKit))
+if okUi then
+	local okBuild, errBuild = pcall(function()
+		local g = Instance.new("ScreenGui")
+		local p = UiKit.panel(g, { Size = UDim2.fromOffset(300, 200), ZIndex = 2 })
+		local c = UiKit.card(p, { Size = UDim2.fromOffset(100, 100) })
+		local b = UiKit.button(c, "Buy $250", { BackgroundColor3 = UiKit.PANEL2, TextColor3 = UiKit.INK })
+		assert(b.TextStrokeTransparency == 1, "dark text has no shadow")
+		b.TextColor3 = UiKit.WHITE
+		assert(b.TextStrokeTransparency < 1, "light text gets a shadow")
+		UiKit.shine(b)
+		UiKit.pop(c)
+		UiKit.chip(p, "Crawling", UiKit.ORANGE, { LayoutOrder = 2 })
+		local t = UiKit.title(p, "Level 2!", { StrokeThickness = 3, TextSize = 40 })
+		assert(t:FindFirstChildOfClass("UIStroke").Thickness == 3, "title outline")
+		UiKit.gradient(t, UiKit.YELLOW, UiKit.ORANGE)
+		UiKit.glyph(p, "🎁")
+		UiKit.bar(p, UiKit.GREEN, { Size = UDim2.fromOffset(100, 10) })
+		UiKit.icon("pistol", c)
+		UiKit.stroke(b, 3, UiKit.INK)
+		local strokes = 0
+		for _, x in b:GetChildren() do
+			if x:IsA("UIStroke") then
+				strokes += 1
+			end
+		end
+		assert(strokes == 1, "a button keeps one outline, got " .. strokes)
+		assert(UiKit.hex(UiKit.GREEN) == "#54D65C", "hex " .. UiKit.hex(UiKit.GREEN))
+		assert(UiKit.money(1234567) == "$1,234,567", UiKit.money(1234567))
+		g:Destroy()
+	end)
+	check(okBuild, "interface kit builds: " .. tostring(errBuild))
+end
+
 -- 4. every weapon builds, as a Tool and as a picture
 local W = mods.Weapons
 local WM = mods.WeaponModels
@@ -230,6 +268,12 @@ local function dummyChecks()
 			"a lower spine shot paralyses the legs")
 		check(d3.rig.limp.LeftHip and d3.rig.limp.RightKnee and not d3.rig.limp.LeftShoulder, "paralysed legs go limp, arms don't")
 		check(d3.state == "down", "and it goes down: " .. d3.state)
+		for _ = 1, 6 do
+			dm:update(0.1)
+		end
+		local awake = mods.Bones.awake(d3.body)
+		log(("after 0.6s down: crawling=%s awake=%s"):format(tostring(d3.crawl ~= nil), tostring(awake)))
+		check(d3.crawl ~= nil or not awake, "a dummy with paralysed legs drags itself along")
 		local d4 = dm:spawn()
 		part = shoot(d4, "RightUpperArm", Vector3.new(0.42, 0, -6), Vector3.new(0.42, 0, 0))
 		check(part == nil, "a shot past the visible arm misses: " .. tostring(part and part.Name))

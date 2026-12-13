@@ -1,0 +1,76 @@
+# Sound credits
+
+Every sound in the game is cut from these recordings on Freesound. All are CC0 1.0 (public domain), which
+needs no credit, but they made the game sound real, so thank you.
+
+- [20 gauge shotgun gunshot](https://freesound.org/s/427595/) by michorvath
+- [9mm pistol shoot short reverb.wav](https://freesound.org/s/217805/) by gattoangus
+- [9mm pistol shot](https://freesound.org/s/427592/) by michorvath
+- [Access Denied](https://freesound.org/s/249300/) by suntemple
+- [Achievement Happy Beeps Jingle](https://freesound.org/s/619838/) by CogFireStudios
+- [Axe Drop 1 Rear.wav](https://freesound.org/s/189217/) by Starvolt
+- [Bloody Blade.wav](https://freesound.org/s/323525/) by Kreastricon62
+- [BODY FALL - V HVY - DIRT](https://freesound.org/s/504626/) by leonelmail
+- [Body fall.wav](https://freesound.org/s/417994/) by DylanTheFish
+- [Body fall_01.wav](https://freesound.org/s/346695/) by deleted_user_2104797
+- [Body falling on the ground 1](https://freesound.org/s/395331/) by ihitokage
+- [Boing 2](https://freesound.org/s/540790/) by magnuswaker
+- [Bone Crunch Fast.wav](https://freesound.org/s/192146/) by BrassKnucklesFilms
+- [Bone Fracture](https://freesound.org/s/488659/) by Fission9
+- [BoneSnaping.mp3](https://freesound.org/s/578874/) by samueleunimancer
+- [BOOMING PUNCHY EXPLOSION - close, big SCHOEPS MK41.wav](https://freesound.org/s/251759/) by misosound
+- [BreakingNeck.wav](https://freesound.org/s/144159/) by cinevid
+- [Bullet Blood 4](https://freesound.org/s/138481/) by JustInvoke
+- [Cannonball.mp3](https://freesound.org/s/162455/) by Kastenfrosch
+- [Cash Register Purchase](https://freesound.org/s/209578/) by Zott820
+- [Chain rattling](https://freesound.org/s/593458/) by georgesavic
+- [Cloth Grab](https://freesound.org/s/667271/) by alegemaate
+- [coin object](https://freesound.org/s/146723/) by Leszek_Szary
+- [concrete footstep 2](https://freesound.org/s/166508/) by Yoyodaman234
+- [Concrete Footstep 2.mp3](https://freesound.org/s/690006/) by matth3wc04
+- [Deep Cut / Slash / Gash](https://freesound.org/s/420674/) by SypherZent
+- [Explosion](https://freesound.org/s/398283/) by FlashTrauma
+- [Falling body hits the floor](https://freesound.org/s/673424/) by courtneyeck
+- [genickbruch.wav](https://freesound.org/s/87570/) by huluvu42
+- [gotItem.mp3](https://freesound.org/s/162476/) by Kastenfrosch
+- [GrabItemCloth.wav](https://freesound.org/s/609569/) by CJspellsfish
+- [groan by adam.wav](https://freesound.org/s/387153/) by seachangeau
+- [Groan_male_normalised.wav](https://freesound.org/s/171758/) by deleted_user_2104797
+- [GROANING.wav](https://freesound.org/s/257706/) by vmgraw
+- [GRUNT 2.wav](https://freesound.org/s/257709/) by vmgraw
+- [Headshot.wav](https://freesound.org/s/511194/) by Pablobd
+- [Hurt  1 - (Male)](https://freesound.org/s/342229/) by Christopherderp
+- [Hurt 2 - (Male)](https://freesound.org/s/342230/) by Christopherderp
+- [Hurt 3 - (Male)](https://freesound.org/s/342231/) by Christopherderp
+- [Injury scream](https://freesound.org/s/221543/) by joseppujol
+- [Layered Powerful Punch](https://freesound.org/s/237982/) by Paul368
+- [Level Up](https://freesound.org/s/442943/) by qubodup
+- [Major punch](https://freesound.org/s/399183/) by janbezouska
+- [Male Grunting In Pain](https://freesound.org/s/464486/) by elynch0901
+- [Male Scream](https://freesound.org/s/353189/) by Guy110
+- [male_hurt9.ogg](https://freesound.org/s/413186/) by micahlg
+- [mancough.wav](https://freesound.org/s/554705/) by cbmontes
+- [Meaty Damage Impact](https://freesound.org/s/779805/) by modusmogulus
+- [Pistol Shot](https://freesound.org/s/163456/) by LeMudCrab
+- [Punch in the face](https://freesound.org/s/390462/) by Huminaatio
+- [punch.wav](https://freesound.org/s/104183/) by Ekokubza123
+- [Punch_02.wav](https://freesound.org/s/118513/) by thefsoundman
+- [real choking cough2.wav](https://freesound.org/s/252241/) by Reitanna
+- [Ricochet 2.wav](https://freesound.org/s/392975/) by morganpurkis
+- [ricochet.mp3](https://freesound.org/s/148840/) by cedarstudios
+- [Rocket Launch](https://freesound.org/s/521377/) by Jarusca
+- [shotgun.wav](https://freesound.org/s/266105/) by Marregheriti
+- [slashkut.wav](https://freesound.org/s/35213/) by Abyssmal
+- [snd_footsteps_concrete.wav](https://freesound.org/s/562192/) by gristi
+- [Swing Woosh](https://freesound.org/s/389590/) by Jofae
+- [swoosh.wav](https://freesound.org/s/263595/) by PorkMuncher
+- [Tape Bandages Rip](https://freesound.org/s/800275/) by SecureSubset
+- [Throw/Swipe](https://freesound.org/s/515625/) by mrickey13
+- [UI Button Click](https://freesound.org/s/467951/) by benzix2
+- [Very Big Whoosh](https://freesound.org/s/237980/) by Paul368
+- [VisceralBulletImpacts.wav](https://freesound.org/s/423301/) by u1769092
+- [Voice_AdultMale_PainGrunts_09.wav](https://freesound.org/s/547209/) by MrFossy
+- [Whoosh](https://freesound.org/s/60013/) by qubodup
+- [Woosh (stick swung in the air)](https://freesound.org/s/352719/) by Dalesome
+- [Wounded man scream](https://freesound.org/s/221544/) by joseppujol
+- [Wrapping cloth](https://freesound.org/s/718668/) by ChuckleNutsDev

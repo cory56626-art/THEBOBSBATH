@@ -61,28 +61,30 @@ local DEFS = {
 	{ "LowerTorso", "Pelvis", 120, nil, "torso" },
 	{ "LeftUpperArm", "Left Humerus", 55, "Left", "arm" },
 	{ "LeftLowerArm", "Left Forearm", 45, "Left", "arm" },
-	{ "LeftHand", "Left Hand", 32, "Left", "arm" },
+	{ "LeftHand", "Left Hand", 44, "Left", "arm" },
 	{ "RightUpperArm", "Right Humerus", 55, "Right", "arm" },
 	{ "RightLowerArm", "Right Forearm", 45, "Right", "arm" },
-	{ "RightHand", "Right Hand", 32, "Right", "arm" },
+	{ "RightHand", "Right Hand", 44, "Right", "arm" },
 	{ "LeftUpperLeg", "Left Femur", 85, "Left", "leg" },
 	{ "LeftLowerLeg", "Left Tibia", 62, "Left", "leg" },
-	{ "LeftFoot", "Left Ankle", 38, "Left", "leg" },
+	{ "LeftFoot", "Left Ankle", 52, "Left", "leg" },
 	{ "RightUpperLeg", "Right Femur", 85, "Right", "leg" },
 	{ "RightLowerLeg", "Right Tibia", 62, "Right", "leg" },
-	{ "RightFoot", "Right Ankle", 38, "Right", "leg" },
+	{ "RightFoot", "Right Ankle", 52, "Right", "leg" },
 }
 Bones.PARTS = {} :: { string }
 for _, d in DEFS do
 	table.insert(Bones.PARTS, d[1])
 end
 
--- how much of a hit reaches health, by where it lands
-local VITAL = { head = 1.6, torso = 1.0, arm = 0.3, leg = 0.38 }
+-- how much of a hit reaches health, by where it lands. Overall trauma is the slow way to die: what kills is what a
+-- hit reaches (the brain, the heart, an artery, the airway), so a dummy lives long enough to limp, crawl and bleed.
+local VITAL = { head = 0.8, torso = 0.7, arm = 0.15, leg = 0.2 }
+Bones.VITAL = VITAL
 -- by kind of hit: bone damage, health damage, bleeding opened, knock to consciousness
 local KIND = {
-	blunt = { bone = 1.0, health = 0.8, bleed = 0.0, daze = 1.0 },
-	impact = { bone = 1.0, health = 0.75, bleed = 0.0, daze = 0.9 },
+	blunt = { bone = 1.0, health = 0.65, bleed = 0.0, daze = 1.0 },
+	impact = { bone = 1.0, health = 0.7, bleed = 0.0, daze = 0.9 },
 	bullet = { bone = 0.55, health = 0.9, bleed = 0.9, daze = 0.5 },
 	blast = { bone = 0.9, health = 1.0, bleed = 0.35, daze = 1.2 },
 	cut = { bone = 0.25, health = 0.7, bleed = 1.2, daze = 0.3 },
@@ -235,8 +237,10 @@ local function breakBone(b: Body, bone: Bone, dmg: number, res: HitResult)
 	end
 end
 
--- One hit of `amount` to `part`. `path` (from Anatomy.trace) says what it went through. Returns what happened.
-function Bones.hit(b: Body, part: string, amount: number, kind: string?, path: { PathHit }?): HitResult
+-- One hit of `amount` to `part`. `path` (from Anatomy.trace) says what it went through. `share` (default 1) is how
+-- much of it reaches health and consciousness: a landing hits many parts at once but is one blow (Bones.landingShare).
+-- Returns what happened.
+function Bones.hit(b: Body, part: string, amount: number, kind: string?, path: { PathHit }?, share: number?): HitResult
 	local res: HitResult = { broke = nil, brokePart = nil, died = false, fainted = false, damage = 0, new = {}, paralysed = nil }
 	local bone = b.bones[part]
 	if not bone or amount <= 0 or not b.alive then
@@ -249,7 +253,9 @@ function Bones.hit(b: Body, part: string, amount: number, kind: string?, path: {
 	local wasUp = b.conscious >= 35
 	-- bone: a blow reaches the part's bone wherever it lands; a bullet only breaks the bones it meets
 	if not pierce then
-		breakBone(b, bone, amount * k.bone, res)
+		-- hands and feet meet the ground first in every fall: they're built for it, and only a hard landing breaks them
+		local distal = kindName == "impact" and (part:find("Foot") ~= nil or part:find("Hand") ~= nil)
+		breakBone(b, bone, amount * k.bone * (if distal then 0.75 else 1), res)
 	end
 	-- what it went through
 	if path then
@@ -309,7 +315,8 @@ function Bones.hit(b: Body, part: string, amount: number, kind: string?, path: {
 	if wasBroken and bone.limb ~= "arm" and bone.limb ~= "leg" then
 		vital *= 1.3
 	end
-	local dmg = amount * k.health * vital * (if pierce then 0.5 else 1)
+	local sh = math.clamp(share or 1, 0, 1)
+	local dmg = amount * k.health * vital * (if pierce then 0.5 else 1) * sh
 	res.damage = dmg
 	b.health -= dmg
 	-- bleeding: wounds add up, to a point
@@ -320,14 +327,17 @@ function Bones.hit(b: Body, part: string, amount: number, kind: string?, path: {
 	-- consciousness: head knocks, and shock from a lot of damage at once
 	b.shock += dmg
 	if bone.limb == "head" then
-		b.conscious -= amount * k.daze * 1.6
+		b.conscious -= amount * k.daze * 1.6 * math.max(sh, 0.5)
 		if bone.broken and not wasBroken then
 			knockOut(b, 14)
 		elseif b.conscious < 35 then
 			knockOut(b, 4 + amount * 0.1)
 		end
 	else
-		b.conscious -= amount * k.daze * 0.12
+		b.conscious -= amount * k.daze * 0.12 * sh
+	end
+	if kindName == "blast" and amount >= 50 then
+		knockOut(b, 3 + amount * 0.04) -- the blast wave: concussed
 	end
 	if b.shock > 70 then
 		knockOut(b, 6 + math.min(b.shock - 70, 60) * 0.12)
@@ -340,6 +350,39 @@ function Bones.hit(b: Body, part: string, amount: number, kind: string?, path: {
 	res.died = not b.alive
 	res.fainted = wasUp and b.alive and b.conscious < 35
 	return res
+end
+
+-- How much of a landing's part-hit reaches health: hitting the ground lands on many parts, frame after frame, but it
+-- is one blow. The worst hit counts in full; what lands with it (within `window`) counts for far less.
+--   local w = Bones.landingWindow()        one per body, kept by the caller
+--   local share = Bones.landingShare(w, part, amount, now)   then Bones.hit(b, part, amount, "impact", nil, share)
+export type Landing = { max: number, untilT: number }
+function Bones.landingWindow(): Landing
+	return { max = 0, untilT = -1 }
+end
+local CORE = { head = true, torso = true }
+function Bones.landingShare(w: Landing, part: string, amount: number, now: number): number
+	local def = nil
+	for _, d in DEFS do
+		if d[1] == part then
+			def = d
+			break
+		end
+	end
+	local limb = if def then def[5] else "torso"
+	local weight = amount * (VITAL[limb] or 0.5)
+	if weight <= 0 then
+		return 0
+	end
+	if now > w.untilT then
+		w.max = 0
+	end
+	local rest = if CORE[limb] then 0.15 else 0.06
+	local full = math.max(0, weight - w.max)
+	local share = (full + (weight - full) * rest) / weight
+	w.max = math.max(w.max, weight)
+	w.untilT = now + 0.35
+	return share
 end
 
 -- how well the lungs work: 1 = fine, 0 = not breathing

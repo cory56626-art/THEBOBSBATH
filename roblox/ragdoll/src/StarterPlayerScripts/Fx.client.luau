@@ -431,6 +431,16 @@ local function wound(model: Model, part: BasePart, pos: Vector3, kind: string, a
 end
 
 -------------------------------------------------------------------------------- popups over a dummy
+-- the server names injuries in capitals ("NECK SHOT"); on screen they read "Neck shot!"
+local function sentence(s: string): string
+	local low = s:lower()
+	local out = low:sub(1, 1):upper() .. low:sub(2)
+	if low:find("shot$") then
+		out ..= "!"
+	end
+	return out
+end
+
 local function popup(pos: Vector3, text: string, sub: string?, color: Color3, big: number?)
 	if not near(pos, 150) then
 		return
@@ -447,21 +457,20 @@ local function popup(pos: Vector3, text: string, sub: string?, color: Color3, bi
 	bb.MaxDistance = 150
 	bb.Parent = a
 	local scale = Ui.new("UIScale", { Scale = 0.3 }, bb)
-	local main = Ui.label(bb, text, {
-		FontFace = Ui.HEAVY,
+	local main = Ui.title(bb, text, {
 		TextSize = big or 34,
 		TextColor3 = color,
-		TextStrokeTransparency = 0,
 		Size = UDim2.new(1, 0, 0, 40),
 		Rotation = rnd(-8, 8),
+		StrokeThickness = 3,
 	})
 	local subl: TextLabel? = nil
-	if sub then
-		subl = Ui.label(bb, sub:upper(), {
-			TextSize = 15,
-			FontFace = Ui.HEAVY,
+	if sub and sub ~= "" then
+		subl = Ui.title(bb, sub, {
+			TextSize = 16,
 			Size = UDim2.new(1, 0, 0, 20),
 			Position = UDim2.fromOffset(0, 40),
+			StrokeThickness = 2,
 		})
 	end
 	TweenService:Create(scale, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
@@ -470,9 +479,12 @@ local function popup(pos: Vector3, text: string, sub: string?, color: Color3, bi
 	}):Play()
 	task.delay(0.75, function()
 		local info = TweenInfo.new(0.4)
-		TweenService:Create(main, info, { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
-		if subl then
-			TweenService:Create(subl, info, { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
+		for _, l in { main, subl } do
+			TweenService:Create(l, info, { TextTransparency = 1 }):Play()
+			local st = l:FindFirstChildOfClass("UIStroke")
+			if st then
+				TweenService:Create(st, info, { Transparency = 1 }):Play()
+			end
 		end
 	end)
 	Debris:AddItem(a, 1.3)
@@ -699,8 +711,8 @@ end
 local HIT_SOUND: { [string]: { string } } = {
 	blunt = { "Punch1", "Punch2", "Punch3" },
 	heavy = { "Smack1", "Smack2" },
-	bullet = { "Flesh1", "Flesh2" },
-	cut = { "Slash1", "Slash2" },
+	bullet = { "Flesh1", "Flesh2", "Flesh3" },
+	cut = { "Slash1", "Slash2", "Slash3" },
 }
 
 -------------------------------------------------------------------------------- voices
@@ -742,9 +754,9 @@ local function voice(m: Model?, names: { string }, gap: number, volume: number, 
 	Sfx.any("Voice", names, head, { volume = volume, pitch = pitchOf(m) * rnd(0.97, 1.03), range = 110, minRange = 8 })
 end
 
-local GRUNTS = { "Grunt1", "Grunt2", "Grunt3" }
-local CRIES = { "Cry1", "Cry2" }
-local GROANS = { "Groan1", "Groan2", "Groan3" }
+local GRUNTS = { "Grunt1", "Grunt2", "Grunt3", "Grunt4", "Grunt5", "Grunt6", "Grunt7" }
+local CRIES = { "Cry1", "Cry2", "Cry3" }
+local GROANS = { "Groan1", "Groan2", "Groan3", "Groan4" }
 
 local handlers: { [string]: (info: any) -> () } = {}
 
@@ -797,7 +809,7 @@ handlers.bone = function(info)
 	local pos: Vector3 = info.pos or (part and part.Position) or Vector3.zero
 	local bone = tostring(info.bone or "")
 	local skull = bone:find("Skull") ~= nil
-	popup(pos, if skull then "SKULL CRACK!" else "CRACK!", bone, if skull then Color3.fromRGB(255, 90, 80) else Ui.WHITE, if skull then 30 else 36)
+	popup(pos, if skull then "Skull crack!" else "Crack!", bone, if skull then Color3.fromRGB(255, 90, 80) else Ui.WHITE, if skull then 30 else 36)
 	Sfx.any("Hits", { "Crack1", "Crack2", "Crack3", "Crack4" }, part, { volume = 1, pitch = rnd(0.92, 1.08), range = 140 })
 	-- the scream comes a beat after the crack
 	local m = part and part:FindFirstAncestorOfClass("Model")
@@ -813,7 +825,7 @@ end
 handlers.ko = function(info)
 	local pos: Vector3 = info.pos or Vector3.zero
 	local cause = if type(info.cause) == "string" and info.cause ~= "" then info.cause:lower() else "out for good"
-	popup(pos + Vector3.new(0, 1.5, 0), "DEAD", cause, Ui.RED, 40)
+	popup(pos + Vector3.new(0, 1.5, 0), "Dead", cause, Ui.RED, 42)
 	Sfx.at("Ui", "Ko", pos, { volume = 0.7, range = 100 })
 end
 
@@ -824,10 +836,14 @@ handlers.vital = function(info)
 	local pos: Vector3 = info.pos or (part and part.Position) or Vector3.zero
 	local kind = tostring(info.kind)
 	local deadly = LETHAL[kind] or (kind == "cord" and info.label == "NECK SHOT") or info.id == "aorta"
-	popup(pos + Vector3.new(0, 0.6, 0), tostring(info.label), tostring(info.sub or ""),
+	popup(pos + Vector3.new(0, 0.6, 0), sentence(tostring(info.label)), tostring(info.sub or ""),
 		if deadly then Color3.fromRGB(255, 70, 60) else Ui.ORANGE, if deadly then 40 else 32)
 	if kind == "cord" or kind == "brain" or kind == "stem" then
 		shakeAt(pos, 0.6, 35)
+	end
+	if (kind == "brain" or kind == "stem") and near(pos, 200) then
+		-- the skull going: its own sound, over the bullet's
+		Sfx.at("Hits", "Headshot", pos, { volume = 1.1, pitch = rnd(0.95, 1.05), range = 160 })
 	end
 	local m = part and part:FindFirstAncestorOfClass("Model")
 	if m and not info.died then
@@ -837,9 +853,18 @@ handlers.vital = function(info)
 	end
 end
 
+-- dragging itself along: effort, and pain
+handlers.strain = function(info)
+	local m = info.model :: Model?
+	if m then
+		local weak = if type(info.weak) == "number" then info.weak else 0
+		voice(m, if weak > 0.5 or math.random() < 0.4 then GROANS else GRUNTS, 1.8, 0.45 + 0.25 * weak)
+	end
+end
+
 handlers.heal = function(info)
 	local pos: Vector3 = info.pos or Vector3.zero
-	popup(pos, "+", "patched up", Ui.GREEN, 44)
+	popup(pos, "+", "patched up", Ui.GREEN, 46)
 	burst(pos, {
 		Texture = SPARK,
 		Color = ColorSequence.new(Color3.fromRGB(120, 255, 140)),
@@ -871,7 +896,7 @@ handlers.thud = function(info)
 		return
 	end
 	dust(pos, power)
-	Sfx.at("Hits", ({ "Thud1", "Thud2", "Thud3", "Thud4" })[math.random(4)], pos, {
+	Sfx.at("Hits", ({ "Thud1", "Thud2", "Thud3", "Thud4", "Thud5" })[math.random(5)], pos, {
 		volume = math.clamp(power / 90, 0.35, 1.2),
 		pitch = rnd(0.85, 1.05),
 		range = 120,
@@ -903,9 +928,9 @@ handlers.shot = function(info)
 		Arms.play(p.Character, MOVE[info.weapon] or "recoil")
 		local parent = m or (p.Character and p.Character:FindFirstChild("Head"))
 		if info.weapon == "shotgun" then
-			Sfx.play("Guns", "Shotgun", parent, { volume = 1, range = 300 })
+			Sfx.any("Guns", { "Shotgun", "Shotgun2" }, parent, { volume = 1, range = 300 })
 		else
-			Sfx.any("Guns", { "Pistol1", "Pistol2" }, parent, { volume = 0.9, range = 300 })
+			Sfx.any("Guns", { "Pistol1", "Pistol2", "Pistol3" }, parent, { volume = 0.9, range = 300 })
 		end
 	end
 end
@@ -914,7 +939,7 @@ handlers.swing = function(info)
 	local p = info.player :: Player?
 	if p and p ~= player then
 		Arms.play(p.Character, MOVE[info.weapon] or "side")
-		Sfx.any("Hits", { "Whoosh1", "Whoosh2" }, p.Character and p.Character:FindFirstChild("HumanoidRootPart"), { volume = 0.4 })
+		Sfx.any("Hits", { "Whoosh1", "Whoosh2", "Whoosh3" }, p.Character and p.Character:FindFirstChild("HumanoidRootPart"), { volume = 0.4 })
 	end
 end
 
@@ -1141,7 +1166,7 @@ RunService.Heartbeat:Connect(function(dt)
 			if head and near(head.Position, 100) then
 				local mouth = head.CFrame:PointToWorldSpace(Vector3.new(0, -0.32, -0.55))
 				spray(mouth, head.CFrame.LookVector + Vector3.new(0, -0.3, 0), 2, 5, 0.5, 0.09)
-				voice(m, { "Wheeze" }, 2, 0.55)
+				voice(m, { "Wheeze", "Cough" }, 2, 0.55)
 			end
 		end
 	end

@@ -67,11 +67,11 @@ for _ = 1, 600 do
 end
 check(died, "bleeds out in under a minute")
 
--- headshots: two pistol rounds to the head kill
+-- two rounds to the head with no traced path (anatomy.test has the real headshots): badly hurt
 b = Bones.new()
 Bones.hit(b, "Head", 30, "bullet")
 r = Bones.hit(b, "Head", 30, "bullet")
-check(r.died or b.health < 20, "two headshots nearly or fully kill: " .. b.health)
+check(r.died or b.health < 70, "two untraced head rounds hurt: " .. b.health)
 
 -- a grenade-like blast on the torso: big damage, knocked out
 b = Bones.new()
@@ -99,5 +99,54 @@ b = Bones.new()
 r = Bones.hit(b, "LeftFoot", 60, "impact")
 Bones.hit(b, "LeftLowerLeg", 75, "impact")
 check(b.alive and b.bones.LeftLowerLeg.broken, "a big fall breaks a leg")
+
+-- a landing is one blow: the same fall that hits all 15 parts at once doesn't do 15 times the harm
+b = Bones.new()
+local w = Bones.landingWindow()
+local now = 0
+for _, part in Bones.PARTS do
+	Bones.hit(b, part, 30, "impact", nil, Bones.landingShare(w, part, 30, now))
+	now += 1 / 60
+end
+check(b.alive and b.health > 55, "a sledge-launch landing on every part: health " .. b.health)
+check(not b.bones.LeftFoot.broken and not b.bones.RightFoot.broken, "a sledge-launch landing breaks no ankle")
+-- the same landing, unshared, as it used to be: far worse
+local b2 = Bones.new()
+for _, part in Bones.PARTS do
+	Bones.hit(b2, part, 30, "impact")
+end
+check(b2.health < b.health - 25, "unshared is far worse: " .. b2.health .. " vs " .. b.health)
+-- a sledgehammer swing to the arm, its landing, then another swing: hurt, not dead
+b = Bones.new()
+w = Bones.landingWindow()
+Bones.hit(b, "RightUpperArm", 62, "blunt")
+for i, part in Bones.PARTS do
+	Bones.hit(b, part, 30, "impact", nil, Bones.landingShare(w, part, 30, i / 60))
+end
+Bones.hit(b, "UpperTorso", 62, "blunt")
+for i, part in Bones.PARTS do
+	Bones.hit(b, part, 30, "impact", nil, Bones.landingShare(w, part, 30, 5 + i / 60))
+end
+check(b.alive, "two sledge hits and their landings: alive, health " .. b.health)
+-- a fall off the tower (about 50 studs: impact ~95 on every part): broken, maybe paralysed, not dead on the spot
+local survived = 0
+for trial = 1, 20 do
+	b = Bones.new()
+	w = Bones.landingWindow()
+	for i, part in Bones.PARTS do
+		Bones.hit(b, part, 95, "impact", nil, Bones.landingShare(w, part, 95, i / 60))
+	end
+	if b.alive then
+		survived += 1
+	end
+end
+check(survived >= 15, "a 50-stud fall: most survive the landing itself: " .. survived .. "/20")
+-- a 120-stud fall (~160) kills
+b = Bones.new()
+w = Bones.landingWindow()
+for i, part in Bones.PARTS do
+	Bones.hit(b, part, 160, "impact", nil, Bones.landingShare(w, part, 160, i / 60))
+end
+check(not b.alive, "a 120-stud fall kills")
 
 print(if fails == 0 then "ALL PASSED" else fails .. " FAILED")

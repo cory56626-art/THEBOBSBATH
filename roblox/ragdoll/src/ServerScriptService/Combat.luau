@@ -420,28 +420,61 @@ function Combat.heal(self: any, player: Player, w: any, target: Vector3, tapped:
 end
 
 -- ------------------------------------------------------------------------------------------------ grabber
+local function reject(player: Player, why: string, wid: string, detail: string?)
+	T.count("reject." .. why)
+	T.sample("reject." .. why, "combat", ("%s %s refused: %s%s"):format(T.tag(player), wid, why,
+		if detail then " (" .. detail .. ")" else ""))
+end
+
 function Combat.grab(self: any, player: Player, w: any, target: Vector3, tapped: Instance?)
 	if self.held[player] then
 		self:throwHeld(player, target)
 		return
 	end
 	local _, hrp, head = charOf(player)
-	if not hrp or not head or not tapped or not tapped:IsA("BasePart") then
+	if not hrp or not head then
 		return
 	end
-	local part = tapped :: BasePart
-	local d = self.ctx.dummies:find(part)
-	if not d or part.Name == "HumanoidRootPart" or not d.rig.parts[part.Name] then
-		return
+	local d = tapped and self.ctx.dummies:find(tapped)
+	if not d then
+		-- a near miss: the dummy closest to where you tapped, if it's right there
+		local best = 3.5
+		for _, dd in self.ctx.dummies.list do
+			for _, p in dd.rig.parts do
+				local dist = (p.Position - target).Magnitude
+				if dist < best then
+					d, best = dd, dist
+				end
+			end
+		end
 	end
-	if (part.Position - head.Position).Magnitude > w.range then
-		return
+	if not d then
+		return reject(player, "grab.nodummy", w.id, if tapped then tapped.Name else "nothing")
+	end
+	-- Whatever was tapped (the invisible root box around a standing body, a shell piece, a near miss), hold it by
+	-- the body part nearest that point.
+	local part = if tapped and tapped:IsA("BasePart") and d.rig.parts[tapped.Name] == tapped then tapped :: BasePart else nil
+	if not part then
+		local bd = math.huge
+		for _, p in d.rig.parts do
+			local dist = (p.Position - target).Magnitude
+			if dist < bd then
+				part, bd = p, dist
+			end
+		end
+	end
+	if not part then
+		return reject(player, "grab.nopart", w.id)
+	end
+	if (part.Position - head.Position).Magnitude > w.range + 4 then
+		return reject(player, "grab.far", w.id, ("%.0f studs"):format((part.Position - head.Position).Magnitude))
 	end
 	for _, h in self.held do
 		if h.d == d then
-			return -- someone else has it
+			return reject(player, "grab.taken", w.id) -- someone else has it
 		end
 	end
+	T.count("hit.grabber")
 	self.ctx.dummies:drop(d, 1.5)
 	d.heldBy = player
 	local a = Instance.new("Attachment")
@@ -526,12 +559,6 @@ function Combat.throwHeld(self: any, player: Player, target: Vector3)
 end
 
 -- ------------------------------------------------------------------------------------------------ dispatch
-local function reject(player: Player, why: string, wid: string, detail: string?)
-	T.count("reject." .. why)
-	T.sample("reject." .. why, "combat", ("%s %s refused: %s%s"):format(T.tag(player), wid, why,
-		if detail then " (" .. detail .. ")" else ""))
-end
-
 function Combat.use(self: any, player: Player, msg: any)
 	if type(msg) ~= "table" or type(msg.w) ~= "string" then
 		T.count("reject.badmsg")

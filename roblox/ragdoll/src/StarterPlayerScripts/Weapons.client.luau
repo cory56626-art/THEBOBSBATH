@@ -68,45 +68,49 @@ local function dummyOf(inst: Instance?): Model?
 end
 
 -------------------------------------------------------------------------------- hotbar
+local SLOT = 62
 local hotbar = Ui.new("ScrollingFrame", {
 	BackgroundTransparency = 1,
 	AnchorPoint = Vector2.new(0.5, 1),
-	Position = UDim2.new(0.5, 0, 1, -6),
-	Size = UDim2.fromOffset(420, 70),
+	Position = UDim2.new(0.5, 0, 1, -4),
+	Size = UDim2.fromOffset(420, SLOT + 12),
 	CanvasSize = UDim2.new(),
 	AutomaticCanvasSize = Enum.AutomaticSize.X,
 	ScrollingDirection = Enum.ScrollingDirection.X,
 	ScrollBarThickness = 0,
 	ElasticBehavior = Enum.ElasticBehavior.Always,
 }, sg)
-local hbList = Ui.list(hotbar, Enum.FillDirection.Horizontal, 6, Enum.HorizontalAlignment.Center)
-hbList.VerticalAlignment = Enum.VerticalAlignment.Bottom
+local hbList = Ui.list(hotbar, Enum.FillDirection.Horizontal, 7, Enum.HorizontalAlignment.Center)
+hbList.VerticalAlignment = Enum.VerticalAlignment.Center
 
-local tip = Ui.label(sg, "", {
+local tip = Ui.title(sg, "", {
 	AnchorPoint = Vector2.new(0.5, 1),
-	Position = UDim2.new(0.5, 0, 1, -80),
-	Size = UDim2.fromOffset(420, 40),
-	TextSize = 14,
+	Position = UDim2.new(0.5, 0, 1, -(SLOT + 22)),
+	Size = UDim2.fromOffset(460, 40),
+	TextSize = 16,
 	TextWrapped = true,
 	TextYAlignment = Enum.TextYAlignment.Bottom,
 	TextTransparency = 1,
-	TextStrokeTransparency = 1,
 })
+local tipStroke = tip:FindFirstChildOfClass("UIStroke") :: UIStroke
+tipStroke.Transparency = 1
 local tipToken = 0
 local function showTip(text: string, secs: number?)
 	tipToken += 1
 	local my = tipToken
 	tip.Text = text
 	tip.TextTransparency = 0
-	tip.TextStrokeTransparency = 0.35
+	tipStroke.Transparency = 0
+	Ui.pop(tip, 0.1)
 	task.delay(secs or 2.6, function()
 		if my == tipToken then
-			TweenService:Create(tip, TweenInfo.new(0.4), { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
+			Ui.tween(tip, 0.4, { TextTransparency = 1 })
+			Ui.tween(tipStroke, 0.4, { Transparency = 1 })
 		end
 	end)
 end
 
-type Slot = { tool: Tool, button: TextButton, stroke: UIStroke, id: string }
+type Slot = { tool: Tool, button: TextButton, stroke: UIStroke, id: string, name: TextLabel }
 local slots: { Slot } = {}
 
 local function tools(): { Tool }
@@ -129,12 +133,15 @@ local function tools(): { Tool }
 	return out
 end
 
+local SLOT_ON = Ui.BLUE
 local function paintSlots()
 	for _, s in slots do
 		local on = s.tool == current
-		s.stroke.Color = if on then Ui.YELLOW else Ui.BLACK
-		s.stroke.Thickness = if on then 3 else 2
-		s.button.BackgroundColor3 = if on then Ui.PANEL2 else Ui.DARK
+		s.stroke.Color = if on then Ui.WHITE else Ui.INK
+		s.stroke.Thickness = if on then 3 else 2.5
+		s.button.BackgroundColor3 = if on then SLOT_ON else Ui.DARK
+		s.button.BackgroundTransparency = if on then 0 else 0.08
+		s.name.TextColor3 = if on then Ui.WHITE else Ui.GREY
 	end
 end
 
@@ -160,33 +167,36 @@ local function rebuild()
 		local id = tool:GetAttribute("WeaponId") :: string
 		local w = Weapons.BY_ID[id]
 		local b = Ui.button(hotbar, "", {
-			Size = UDim2.fromOffset(58, 58),
+			Size = UDim2.fromOffset(SLOT, SLOT),
 			BackgroundColor3 = Ui.DARK,
-			BackgroundTransparency = 0.1,
 			LayoutOrder = i,
 		}, function()
 			equip(tool)
 		end)
-		local stroke = Ui.stroke(b, 2, Ui.BLACK)
-		Ui.icon(id, b, { Size = UDim2.new(1, -6, 1, -14), Position = UDim2.fromOffset(3, 2) })
-		Ui.label(b, w.name:upper(), {
-			TextSize = 9,
-			FontFace = Ui.HEAVY,
-			Size = UDim2.new(1, 0, 0, 11),
-			Position = UDim2.new(0, 0, 1, -12),
+		local stroke = Ui.stroke(b, 2.5, Ui.INK)
+		Ui.icon(id, b, { Size = UDim2.new(1, -8, 1, -14), Position = UDim2.fromOffset(4, 2) })
+		local name = Ui.title(b, w.name, {
+			TextSize = 11,
+			TextColor3 = Ui.GREY,
+			Size = UDim2.new(1, -4, 0, 12),
+			Position = UDim2.new(0, 2, 1, -12),
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			StrokeThickness = 1.5,
 		})
 		if not touch and i <= 9 then
-			Ui.label(b, tostring(i), {
-				TextSize = 11,
-				TextColor3 = Ui.YELLOW,
-				Size = UDim2.fromOffset(12, 12),
-				Position = UDim2.fromOffset(3, 2),
-				TextXAlignment = Enum.TextXAlignment.Left,
-			})
+			local key = Ui.new("Frame", {
+				BackgroundColor3 = Ui.INK,
+				BackgroundTransparency = 0.2,
+				Size = UDim2.fromOffset(16, 16),
+				Position = UDim2.fromOffset(-4, -4),
+				ZIndex = 3,
+			}, b)
+			Ui.round(key)
+			Ui.title(key, tostring(i), { TextSize = 11, TextColor3 = Ui.YELLOW, ZIndex = 3, StrokeThickness = 1 })
 		end
-		table.insert(slots, { tool = tool, button = b, stroke = stroke, id = id })
+		table.insert(slots, { tool = tool, button = b, stroke = stroke, id = id, name = name })
 	end
-	hotbar.Size = UDim2.fromOffset(math.min(#slots * 64, 7 * 64), 70)
+	hotbar.Size = UDim2.fromOffset(math.min(#slots * (SLOT + 7) + 8, 7 * (SLOT + 7) + 8), SLOT + 12)
 	paintSlots()
 end
 local function queueRebuild()
@@ -197,27 +207,50 @@ local function queueRebuild()
 end
 
 -------------------------------------------------------------------------------- the USE and DROP buttons (touch)
-local useBtn = Ui.button(sg, "USE", {
+local useBtn = Ui.button(sg, "Use", {
 	AnchorPoint = Vector2.new(0.5, 0.5),
 	Position = UDim2.new(1, -150, 1, -120),
-	Size = UDim2.fromOffset(78, 78),
-	BackgroundColor3 = Ui.YELLOW,
-	BackgroundTransparency = 0.12,
-	TextSize = 20,
+	Size = UDim2.fromOffset(84, 84),
+	BackgroundColor3 = Ui.ORANGE,
+	TextSize = 22,
 	Visible = false,
 })
 Ui.round(useBtn)
-Ui.stroke(useBtn, 3, Ui.BLACK)
-local dropBtn = Ui.button(sg, "DROP", {
+Ui.stroke(useBtn, 3, Ui.INK)
+local dropBtn = Ui.button(sg, "Drop", {
 	AnchorPoint = Vector2.new(0.5, 0.5),
 	Position = UDim2.new(1, -150, 1, -190),
-	Size = UDim2.fromOffset(64, 40),
-	BackgroundColor3 = Ui.DARK,
-	TextColor3 = Ui.YELLOW,
-	TextSize = 16,
+	Size = UDim2.fromOffset(70, 40),
+	BackgroundColor3 = Ui.PANEL2,
+	TextSize = 17,
 	Visible = false,
 })
-Ui.stroke(dropBtn, 2, Ui.YELLOW)
+
+-- where USE aims (the middle of the screen, a little high): a small ring, on touch screens
+local aimGui = Ui.new("ScreenGui", {
+	Name = "Aim",
+	ResetOnSpawn = false,
+	IgnoreGuiInset = true,
+	ScreenInsets = Enum.ScreenInsets.None,
+	DisplayOrder = 0,
+}, player:WaitForChild("PlayerGui"))
+local reticle = Ui.new("Frame", {
+	BackgroundTransparency = 1,
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.45),
+	Size = UDim2.fromOffset(22, 22),
+	Visible = false,
+}, aimGui)
+Ui.round(reticle)
+Ui.stroke(reticle, 2, Color3.new(1, 1, 1), 0.25)
+local reticleDot = Ui.new("Frame", {
+	BackgroundColor3 = Color3.new(1, 1, 1),
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.5),
+	Size = UDim2.fromOffset(4, 4),
+}, reticle)
+Ui.round(reticleDot)
+Ui.stroke(reticleDot, 1, Ui.INK, 0.4)
 
 -- sit the USE button just up and left of Roblox's jump button, wherever that is on this screen
 local function placeButtons()
@@ -230,7 +263,8 @@ local function placeButtons()
 		local c = (jump.AbsolutePosition + jump.AbsoluteSize / 2 - origin) / sc
 		local r = jump.AbsoluteSize.X / sc
 		useBtn.Position = UDim2.fromOffset(c.X - r * 0.95, c.Y - r * 0.6)
-		dropBtn.Position = UDim2.fromOffset(c.X - r * 0.95, c.Y - r * 0.6 - 70)
+		-- up and to the left of USE, clear of the dummy card above it
+		dropBtn.Position = UDim2.fromOffset(c.X - r * 0.95 - 72, c.Y - r * 0.6 - 46)
 	end
 end
 task.spawn(function()
@@ -243,13 +277,19 @@ end)
 local function updateButtons()
 	useBtn.Visible = touch and currentW ~= nil
 	dropBtn.Visible = holding ~= nil
+	reticle.Visible = touch and currentW ~= nil and holding == nil
+	local color = Ui.ORANGE
 	if holding then
-		useBtn.Text = "THROW"
-		useBtn.TextSize = 17
+		useBtn.Text = "Throw"
+		useBtn.TextSize = 19
+		color = Ui.RED
 	else
-		useBtn.Text = if currentW and currentW.kind == "grab" then "GRAB" elseif currentW and currentW.kind == "heal" then "HEAL" else "USE"
-		useBtn.TextSize = 20
+		local kind = currentW and currentW.kind
+		useBtn.Text = if kind == "grab" then "Grab" elseif kind == "heal" then "Heal" else "Use"
+		useBtn.TextSize = 22
+		color = if kind == "grab" then Ui.BLUE elseif kind == "heal" then Ui.GREEN else Ui.ORANGE
 	end
+	useBtn.BackgroundColor3 = color
 end
 
 -------------------------------------------------------------------------------- aiming
@@ -362,10 +402,10 @@ local function localShot(w: any)
 	end
 	local parent: Instance? = if m then m else (char and char:FindFirstChild("Head"))
 	if w.id == "pistol" then
-		Sfx.any("Guns", { "Pistol1", "Pistol2" }, parent, { volume = 0.9, pitch = 0.95 + math.random() * 0.1, range = 300 })
+		Sfx.any("Guns", { "Pistol1", "Pistol2", "Pistol3" }, parent, { volume = 0.9, pitch = 0.95 + math.random() * 0.1, range = 300 })
 		State.shake(0.25)
 	elseif w.id == "shotgun" then
-		Sfx.play("Guns", "Shotgun", parent, { volume = 1, pitch = 0.95 + math.random() * 0.08, range = 300 })
+		Sfx.any("Guns", { "Shotgun", "Shotgun2" }, parent, { volume = 1, pitch = 0.95 + math.random() * 0.08, range = 300 })
 		State.shake(0.6)
 	elseif w.id == "rocket" then
 		Sfx.play("Guns", "Rocket", parent, { volume = 1, range = 250 })
@@ -409,6 +449,10 @@ local function use(target: Vector3, part: Instance?)
 			return
 		end
 		if not d then
+			-- a near miss still grabs the dummy right there (the server holds it by the nearest body part)
+			d = nearestDummy(target, 4)
+		end
+		if not d then
 			if now - lastGrabHint > 3 then
 				lastGrabHint = now
 				showTip("Tap a dummy to grab it")
@@ -441,7 +485,7 @@ local function use(target: Vector3, part: Instance?)
 	if w.kind == "gun" or w.kind == "rocket" then
 		localShot(w)
 	elseif w.kind == "melee" or w.kind == "throw" or w.kind == "gust" then
-		Sfx.any("Hits", { "Whoosh1", "Whoosh2" }, char and char:FindFirstChild("HumanoidRootPart"), {
+		Sfx.any("Hits", { "Whoosh1", "Whoosh2", "Whoosh3" }, char and char:FindFirstChild("HumanoidRootPart"), {
 			volume = if w.id == "fists" then 0.3 else 0.5,
 			pitch = if w.id == "sledge" then 0.75 elseif w.id == "fists" then 1.3 else 1,
 		})
@@ -577,7 +621,7 @@ FxRemote.OnClientEvent:Connect(function(kind: string, info: any)
 		if not touch then
 			showTip("Click to throw it  ·  Q to drop it", 4)
 		else
-			showTip("Turn the camera to swing it. THROW to fling it.", 4)
+			showTip("Turn the camera to swing it. Throw to fling it.", 4)
 		end
 		updateButtons()
 	elseif kind == "drop" or kind == "fling" then
@@ -626,7 +670,7 @@ local function onTool(tool: Instance, added: boolean)
 		local id = tool:GetAttribute("WeaponId")
 		currentW = if type(id) == "string" then Weapons.BY_ID[id] else nil
 		if currentW then
-			showTip(currentW.name:upper() .. ": " .. currentW.blurb)
+			showTip(currentW.name .. ": " .. currentW.blurb)
 			Sfx.play("Ui", "Click", nil, { volume = 0.35, pitch = 0.8 })
 		end
 	elseif tool == current then
