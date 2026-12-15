@@ -15,6 +15,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Assets = require(ReplicatedStorage:WaitForChild("Assets"))
 
 local Facility = require(script.Parent:WaitForChild("Facility"))
+local Depot = require(script.Parent:WaitForChild("Depot"))
 local MapBuild = {}
 
 local C = Color3.fromRGB
@@ -897,9 +898,9 @@ function MapBuild.build(): any
 	car(decor, CF(166, 0, -96) * ANG(0, RAD(-110), 0), "wreck", C(160, 150, 120))
 	car(decor, CF(134, 0, -142) * ANG(0, RAD(20), 0), "wreck", C(110, 120, 96))
 	car(decor, CF(-118, SLAB, -26) * ANG(0, RAD(185), 0), "clean")
-	car(decor, CF(26, SLAB, 124) * ANG(0, RAD(90), 0), "clean")
+	out.depot = Depot.build(root, { part=part, deco=deco, sign=sign, paint=paint, column=column })
 	local stacks: { { any } } = { { V(-36, 0, 150), 5 }, { V(-33, 0, 152), 4 }, { V(-30, 0, 150), 3 },
-		{ V(120, 0, 160), 5 }, { V(123, 0, 158), 3 }, { V(-130, 0, 40), 4 }, { V(-127, 0, 42), 6 }, { V(60, 0, -150), 4 },
+		{ V(130, 0, 157), 5 }, { V(133, 0, 155), 3 }, { V(-130, 0, 40), 4 }, { V(-127, 0, 42), 6 }, { V(60, 0, -150), 4 },
 		{ V(64, 0, -148), 3 }, { V(-60, 0, -150), 5 }, { V(180, 0, 160), 4 } }
 	for _, t in stacks do
 		tyres(decor, t[1], t[2])
@@ -1338,7 +1339,10 @@ function MapBuild.build(): any
 	end
 
 	-- where dummies spawn and wander -------------------------------------------------------------------
-	out.spawns = { CF(-125, 0, -10), CF(-129, 0, -15), CF(-9, 0, 90), CF(-14, 0, 89) }
+	out.spawns = {
+		CF(-9,0,126), CF(-11,0,132), CF(-105,0,109), CF(-100,0,109), CF(90,0,122),
+		CF(-126,0,-10), CF(-131,0,-14), CF(21,0,133), CF(-15,0,87), CF(40,0,66),
+	}
 	for _, p in { V(-20, 0, 6), V(20, 0, 6), V(-22, 0, 34), V(22, 0, 34), V(0, 0, 46), V(-95, 0, 30), V(100, 0, 20),
 		V(-55, 0, 82), V(55, 0, 82), V(0, 0, -20) } do
 		table.insert(out.spawns, CF(p) * ANG(0, math.random() * 6.28, 0))

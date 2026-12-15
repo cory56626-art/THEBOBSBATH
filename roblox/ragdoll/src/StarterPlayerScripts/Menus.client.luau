@@ -29,7 +29,7 @@ local TILE = 60
 local bar = Ui.new("Frame", {
 	BackgroundTransparency = 1,
 	AnchorPoint = Vector2.new(0, 0.5),
-	Position = UDim2.new(0, 8, 0.5, 4),
+	Position = UDim2.new(0, 8, 0.5, -16),
 	Size = UDim2.fromOffset(TILE * 2 + 8, TILE * 2 + 8),
 }, sg)
 Ui.new("UIGridLayout", {
@@ -37,6 +37,12 @@ Ui.new("UIGridLayout", {
 	CellPadding = UDim2.fromOffset(8, 8),
 	SortOrder = Enum.SortOrder.LayoutOrder,
 }, bar)
+
+-- The permanent pass has its own details screen. This button opens it without a purchase prompt.
+Ui.button(sg, "Sandbox", {
+	Name="SandboxEntry", Position=UDim2.new(0,8,0.5,56), Size=UDim2.fromOffset(128,36),
+	BackgroundColor3=Ui.YELLOW,TextColor3=Ui.INK,TextSize=17,
+})
 
 local dots: { [string]: Frame } = {}
 local tiles: { [string]: TextButton } = {}

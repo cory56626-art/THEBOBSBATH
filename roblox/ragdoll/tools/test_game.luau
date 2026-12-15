@@ -34,12 +34,12 @@ log("compiled scripts: " .. compiled)
 
 -- 2. modules load
 local mods: { [string]: any } = {}
-for _, n in { "Bones", "Anatomy", "Weapons", "Progress", "WeaponModels", "Sfx", "SoundBank", "Assets" } do
+for _, n in { "Bones", "Anatomy", "Weapons", "Progress", "StormRules", "FleetRules", "WeaponModels", "Sfx", "SoundBank", "Assets" } do
 	local ok, v = pcall(require, RS:FindFirstChild(n))
 	check(ok, "require " .. n .. ": " .. tostring(v))
 	mods[n] = v
 end
-for _, n in { "Ragdoll", "Dummies", "Combat", "MapBuild", "Facility", "SiteControl", "Destruction", "SocialMind", "Traps", "Data", "SelfTest" } do
+for _, n in { "Ragdoll", "Dummies", "Combat", "MapBuild", "Facility", "SiteControl", "Destruction", "SocialMind", "Traps", "Data", "SelfTest", "Crew", "Fleet", "Disasters", "Sandbox" } do
 	local ok, v = pcall(require, SSS:FindFirstChild(n))
 	check(ok, "require " .. n .. ": " .. tostring(v))
 	mods[n] = v
@@ -303,13 +303,27 @@ check(mainOk, "server start: " .. tostring(mainErr))
 local net = RS:FindFirstChild("Net")
 check(net, "Net remotes")
 if net then
-	for _, n in { "Use", "Hold", "Request", "Fx", "State", "Notify", "Shove" } do
+	for _, n in { "Use", "Hold", "Request", "Fx", "State", "Notify", "Shove", "Drive", "Sandbox" } do
 		check(net:FindFirstChild(n), "remote " .. n)
 	end
 end
 local map = workspace:FindFirstChild("TestSite7") or workspace:FindFirstChild("Map")
 local facility = map and map:FindFirstChild("ResearchDivision")
 check(facility, "research wing")
+local fleet=workspace:FindFirstChild("Fleet")
+check(fleet and #fleet:GetChildren()==4, "four civilian vehicles")
+if fleet then
+	local van=false
+	for _,v in fleet:GetChildren() do
+		check(v.PrimaryPart and v.PrimaryPart.Name=="Chassis" and not v.PrimaryPart.Anchored,"free chassis")
+		check(v:FindFirstChildOfClass("VehicleSeat") and v:FindFirstChildOfClass("Seat"),"driver and passenger")
+		check(v:FindFirstChild("Spoke4") and v:GetAttribute("Condition")==100,"ready for a drive")
+		if v:GetAttribute("Driver")=="Lou" then van=true end
+	end
+	check(van,"delivery driver")
+end
+check(map and map:FindFirstChild("PitStop"), "pit stop")
+check(workspace:FindFirstChild("Weather"),"weather replication")
 if facility then
 	local panes, sensors, cabins = 0,0,0
 	for _, item in facility:GetDescendants() do
@@ -371,11 +385,88 @@ conn:Disconnect()
 log(("heartbeats in ~6s: %d"):format(hb))
 local folder = workspace:FindFirstChild("Dummies")
 log("dummies stocked: " .. (folder and #folder:GetChildren() or -1))
+if folder then
+	local npc=folder:GetChildren()[1]
+	check(npc and npc:GetAttribute("Job") and npc:GetAttribute("Callsign") and npc:FindFirstChild("Invite",true),"NPC jobs and invitations")
+end
 local status = _G.GameStatus
 if type(status) == "function" then
 	log("status: " .. tostring(status()))
 end
 check(math.abs(workspace.Gravity - require(RS.Physics).GRAVITY) < 0.01, "gravity matches Physics.GRAVITY")
+
+-- Instantiate the new systems against a separate scene. No live player or purchase is needed.
+local integration,reason=pcall(function()
+	local storms=require(SSS.Disasters)
+	local SM=require(SSS.Sandbox)
+	local sound=require(RS.Sfx)
+	local R=require(RS.StormRules)
+	check(net.Sandbox:GetAttribute("PassId")==2123966668 and SM.pass==2123966668,"sandbox pass binding")
+	local emitter=Instance.new("ParticleEmitter")
+	emitter.Squash=NumberSequence.new(-2.2)
+	emitter.Orientation=Enum.ParticleOrientation.VelocityParallel
+	emitter:Destroy()
+	local scene=Instance.new("Folder")
+	scene.Parent=workspace
+	local char=Instance.new("Model")
+	char.Parent=scene
+	local root=Instance.new("Part")
+	root.Name,root.Position,root.Parent="HumanoidRootPart",Vector3.new(45,3,164),char
+	local hum=Instance.new("Humanoid")
+	hum.Parent=char
+	local s={owned=false,recheck=0,waitUntil=0,clock=1,gravity=1,rain=false}
+	local p={Character=char, UserId=-1, SetAttribute=function(t,k,v) t[k]=v end}
+	local function noop() end
+	local kit=setmetatable({sessions={[p]=s},props=scene,notify=noop},SM)
+	kit:command(p,"Gravity")
+	check(s.gravity==1 and not s.anchor,"unowned sandbox request ignored")
+	kit:grant(p,s)
+	s.waitUntil=0
+	kit:command(p,"Gravity")
+	check(s.gravity==2 and p.PersonalGravity==0.5 and workspace.Gravity==120,"personal gravity")
+	s.waitUntil=0
+	kit:command(p,"Time")
+	check(p.PersonalTime=="Dawn","personal time")
+	s.waitUntil=0
+	kit:command(p,"Rain")
+	check(p.PersonalRain==true,"personal weather")
+	kit:spawn(p,s,"Stack")
+	check(s.items and #s.items:GetChildren()==6,"sandbox six test crates")
+	local other=Instance.new("Folder")
+	other.Parent=scene
+	local held=Instance.new("Model")
+	held.Parent=other
+	s.d={heldBy=true,model=held}
+	s.v={seat={Occupant=true},passenger={},model=other}
+	kit:reset(p,s,false)
+	check(other.Parent==scene and held.Parent==other,"occupied pickup and held NPC protected")
+	s.v,s.d=nil,nil
+	other:Destroy()
+	check(s.items==nil and p.PersonalTime=="Site" and not p.PersonalRain and not s.anchor and s.gravity==1,"reset controls and props")
+	local v=mods.Fleet.build(scene,CFrame.new(28,2,180),4)
+	check(v.model.Name=="SandboxPickup" and v.seat and v.passenger,"private pickup construction")
+	local testSound=sound.loop("Road","Engine",root,{volume=0})
+	check(testSound and testSound.Looped and testSound.PlaybackRegion==testSound.LoopRegion,"loop region")
+	local rock,fractures=0,0
+	local mirror=Instance.new("Folder")
+	mirror.Parent=scene
+	local pane=Instance.new("Part")
+	pane.Anchored,pane.Position,pane.Parent=true,Vector3.new(0,1,110),scene
+	local set={glass=true,parts={pane},fracture=function() fractures+=1 end}
+	local storm=setmetatable({map={props=scene,facility={sets={set}}},fleet={list={v}},dummies={list={}},folder=mirror,
+		telemetry={log=noop},fx=function(key) if key=="fall" then rock+=1 end end},storms)
+	for _,name in R.cycle do
+		storm:begin(name,100,0)
+		storm:step(91,0.1)
+		check(mirror:GetAttribute("Kind")==name,"storm warning "..name)
+		for i=0,R.length[name]*10 do storm:step(100+i/10,0.1) end
+		check(mirror:GetAttribute("Kind")=="" and not storm.kind,"storm ended "..name)
+	end
+	log("Checked non-owner denial, five personal settings and placement/reset, held objects, storm cycles and "..rock.." meteor impacts")
+	check(rock==18 and fractures>=2,"impacts and damage "..rock.."/"..fractures)
+	scene:Destroy()
+end)
+check(integration,"road, sandbox and weather integration "..tostring(reason))
 
 -- 7. the save store answers
 local dsOk, dsErr = pcall(function()

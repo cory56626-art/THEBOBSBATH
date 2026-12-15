@@ -5,7 +5,20 @@
 A mobile-first Roblox physics sandbox at a desert crash-test facility. This is the existing BONEBREAK experience.
 The place, universe and player save keys stay the same.
 
-## Phase one
+## Living crew, driving, disasters and sound
+
+- **Crew**. Hold F near a worker or use the prompt to invite them along. Meet the crew at the plaza, the west cafe and the east repair garage. Characters take shifts, stop to chat and look for shelter during weather warnings. Memories last for the current NPC's lifetime.
+- **Driving**. Use E to drive, R to ride and Space or Exit to leave. On touch screens, use the seat prompts and the movement stick. Look for the pickup on the right at spawn, the roadster to the west, or Lou's gold delivery van. The van follows a loop with two stops. Hard impacts bend the bumper, shatter glass, reduce speed and can knock a wheel off. Drive through the east garage to repair your vehicle.
+- **Disasters**. In a new server the first warning appears eight seconds after the first player arrives. The tornado follows nine seconds later. Flash floods, meteor showers and earthquakes follow with a 76-second break between events. Every player can participate. Head north up the stairs when the flood starts and avoid the orange meteor circles.
+- **Sound**. Engine pitch tracks speed. Spatial crash, skid, rattle, glass and garage sounds share a 13-cue audio asset with wind, water, rain, thunder and tremors. See [recordings and credits](ROAD_CREDITS.md). The live experience already has permission to use asset 130647284400285.
+
+## Sandbox
+
+[Sandbox](https://www.roblox.com/game-pass/2123966668/Sandbox) costs 30 Robux once. Open the yellow button under Gifts to view the pass or use it. A purchase prompt appears only when the player explicitly selects Unlock. Roblox verifies the entitlement on the server. The user who owns the experience has access automatically. The eight historical passes remain unchanged.
+
+The owner can place one personal pickup, one extra worker when the server has capacity, and 18 prop pieces on clear ground. The crate stack uses six pieces. The server chooses the position and checks for obstacles. Personal gravity pauses in a seat and in the low-gravity lab. Rain and time apply to the owner's view. The reset clears personal settings and creations, leaving vehicles and dummies in use alone. The free fleet and shared disasters remain available to everyone.
+
+## Original facility
 
 - **Glass run** — Run north from spawn over the blue chevrons to smash three gates in a row. The glass also reacts
   to fast-moving objects. The server waits until an opening is clear before putting a pane back.
@@ -25,8 +38,7 @@ you press **Play**. Test both elevator stops with two players and check window r
 Use **File → Publish to Roblox As…** and select the existing start place **11697807657** in universe **4143610457**.
 Using the same experience preserves access to player saves and private audio.
 
-In [Creator Dashboard](https://create.roblox.com/dashboard/creations/experiences/4143610457/overview), set
-the name to **Ragdoll Crash Site 7**. Upload [the 16∶9 thumbnail](listing/thumbnail.jpg) and
+The experience is named **Ragdoll Crash Site 7**. In [Creator Dashboard](https://create.roblox.com/dashboard/creations/experiences/4143610457/overview), you can upload [the 16∶9 thumbnail](listing/thumbnail.jpg) and
 [the square icon](listing/icon.png), then select the new thumbnail once approved.
 
 The optional Open Cloud commands below support a managed proxy or a `ROBLOX_OPEN_CLOUD_API_KEY` environment
@@ -159,12 +171,3 @@ Logs (`Telemetry.luau`) go to the DataStore `BonebreakDiag` in hourly keys. They
 
 The cloud runner has no physics. Once per published version, the first live server with a player in it runs
 `SelfTest.luau` far from the map, and logs what it measures to the diagnostics store.
-
-## Planned
-
-- Phase 2: crash cars, and ragdolling yourself.
-- Phase 3: slow-motion replays, challenges, records and leaderboards.
-- Monetization, later (the owner said to wait): game passes for exclusive toys that cash can't buy, and Cash packs
-  (developer products, which need the key's `developer-product` permission). Mid-range prices, about 100-399 Robux.
-  Reuse the 8 old 2022 passes (renamed, new icons and prices) rather than making new ones, since passes can't be
-  deleted. Everything else stays earnable for free.

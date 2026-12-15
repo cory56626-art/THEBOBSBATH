@@ -51,6 +51,8 @@ local Fx = remote("RemoteEvent", "Fx")
 local State = remote("RemoteEvent", "State")
 local Notify = remote("RemoteEvent", "Notify")
 local Shove = remote("RemoteEvent", "Shove")
+local Drive = remote("RemoteEvent", "Drive")
+local Build = remote("RemoteEvent", "Sandbox")
 Net.Parent = RS
 
 local fxFolder = Instance.new("Folder")
@@ -138,6 +140,7 @@ local dummies = Dummies.new({
 	spawns = map.spawns,
 	zones = map.zones,
 	stock = 10,
+	crew = true,
 	fx = fx,
 	reward = reward,
 	shove = shove,
@@ -149,6 +152,10 @@ local SiteControl = require(SSS:WaitForChild("SiteControl"))
 local Destruction = require(SSS:WaitForChild("Destruction"))
 SiteControl.wire(map.facility, notify, fx)
 Destruction.wire(map.facility, fx, dummies)
+local fleet = require(SSS:WaitForChild("Fleet")).new(Drive,fx,dummies,notify,T)
+
+require(SSS:WaitForChild("Disasters")).new(map,fleet,dummies,fx,T)
+require(SSS:WaitForChild("Sandbox")).new(Build,map.props,fleet,dummies,notify)
 
 local combat = Combat.new({
 	dummies = dummies,

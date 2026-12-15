@@ -84,6 +84,11 @@ local function wireSet(set, onBreak)
 		if count >= 2 then collapse() end
 	end
 
+	-- Weather uses the same repair queue and occupied-space check as an ordinary impact.
+	set.fracture=function()
+		if set.glass then strike(set.parts[1]) else collapse() end
+	end
+
 	-- A narrow layer on either face sees incoming velocity before the physics solver stops the object.
 	for _, p in (set.supports or set.parts) do
 		local sensor = Instance.new("Part")

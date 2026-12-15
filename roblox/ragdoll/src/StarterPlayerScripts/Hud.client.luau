@@ -141,6 +141,15 @@ local toasts = Ui.new("Frame", {
 	Size = UDim2.fromOffset(380, 150),
 }, sg)
 Ui.list(toasts, Enum.FillDirection.Vertical, 5, Enum.HorizontalAlignment.Center)
+task.spawn(function()
+	local weather=workspace:WaitForChild("Weather")
+	local function layout()
+		local kind=weather:GetAttribute("Kind")
+		toasts.Position=UDim2.new(0.5,0,0,if kind and kind~="" and Ui.room(uiScale).X>=795 then 60 else 6)
+	end
+	weather:GetAttributeChangedSignal("Kind"):Connect(layout)
+	layout()
+end)
 
 local function toast(text: string, color: Color3?, secs: number?, glyph: string?)
 	local items = {}
@@ -453,7 +462,7 @@ local function drawCard()
 	end
 	local id = m.Name:match("%d+") or ""
 	local look = tostring(m:GetAttribute("Look") or "")
-	cardTitle.Text = "Dummy " .. id .. (if look ~= "" then "  ·  " .. look else "")
+	cardTitle.Text = (m:GetAttribute("Callsign") or "Dummy") .. " #" .. id .. "  ·  " .. (m:GetAttribute("Job") or look)
 	local st = m:GetAttribute("State")
 	local trait = tostring(m:GetAttribute("Trait") or "")
 	local friend = m:GetAttribute("Friend")

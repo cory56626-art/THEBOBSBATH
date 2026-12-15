@@ -25,6 +25,7 @@ local Anatomy = require(RS:WaitForChild("Anatomy"))
 local Ragdoll = require(script.Parent:WaitForChild("Ragdoll"))
 local DummyBody = require(script.Parent:WaitForChild("DummyBody"))
 
+local Crew = require(script.Parent:WaitForChild("Crew"))
 local Mind = require(script.Parent:WaitForChild("SocialMind"))
 local Dummies = {}
 Dummies.__index = Dummies
@@ -61,6 +62,7 @@ export type Dummy = {
 	look: string,
 	persona: string,
 	mind: Mind.Memory,
+	crew: any?,
 	state: string, -- "stand" | "down" | "getup" | "dead"
 	stateAt: number,
 	downMin: number,
@@ -210,7 +212,7 @@ function Dummies.spawn(self: any, cf: CFrame?, lookIndex: number?): Dummy?
 		hrp = hrp,
 		look = look.name,
 		persona = persona,
-	mind = Mind.new(self.nextId),
+		mind = Mind.new(self.nextId),
 		state = "stand",
 		stateAt = now,
 		downMin = 0,
@@ -242,6 +244,7 @@ function Dummies.spawn(self: any, cf: CFrame?, lookIndex: number?): Dummy?
 	model:SetAttribute("Persona", persona)
 	model:SetAttribute("Trait", d.mind.trait)
 	model:SetAttribute("Thought", "Exploring")
+	if self.ctx.crew then Crew.attach(d) end
 	self:publish(d)
 	table.insert(self.list, d)
 	self.byModel[model] = d
@@ -353,6 +356,7 @@ function Dummies.setState(self: any, d: Dummy, state: string)
 	d.state = state
 	d.stateAt = os.clock()
 	d.model:SetAttribute("State", state)
+	if d.crew then d.crew.prompt.Enabled=state=="stand" end
 end
 
 -- into a full ragdoll
@@ -694,6 +698,7 @@ end
 function Dummies.socialTick(self: any, now: number)
 	local candidates = {}
 	for i, a in self.list do
+		if a.crew and not a.crew.alert then Crew.chat(a,self.list,now) end
 		for j = i+1, #self.list do
 			local b = self.list[j]
 			local dist = (a.hrp.Position-b.hrp.Position).Magnitude
@@ -760,17 +765,16 @@ local function socialWalk(self: any, d: Dummy, now: number): boolean
 	local target, radius = nil, 7
 	if action == "Checking in" or action == "Catching up" then
 		target, radius = buddy.hrp.Position, if action == "Checking in" then 4.5 else 8
-		thought(d,action.." #"..buddy.id)
 		-- Take turns leading instead of both stopping at the same distance.
 		if action == "Catching up" and d.id < buddy.id then
-			hum:Move(Vector3.zero)
-			return true
+			return false
 		end
+		thought(d,action.." #"..buddy.id)
 	elseif action == "Grateful" then
 		target = helper.Position
 		thought(d,"Thanks, "..helper.Parent.Name.."!")
 	elseif action == "Exploring" then
-		thought(d,"Exploring")
+		if not d.crew then thought(d,"Exploring") end
 		return false
 	else
 		target = m.event
@@ -824,8 +828,10 @@ function Dummies.think(self: any, d: Dummy, now: number)
 		end
 	end
 	hum.WalkSpeed = speed
+	if Crew.priority(d,now) then return end
 	if socialWalk(self,d,now) then return end
 	if not d.goal and now < d.goalAt then hum:Move(Vector3.zero) return end
+	if Crew.routine(d,now) then return end
 	if not d.goal or now > d.goalAt then
 		if d.goal and math.random() < 0.4 then
 			-- stand about for a bit
@@ -1197,7 +1203,7 @@ function Dummies.update(self: any, dt: number)
 	-- keep the yard stocked
 	if self:aliveCount() < self.ctx.stock and now > (self.restockAt or 0) then
 		self.restockAt = now + 2.5
-		local start = if self.nextId < 4 then self.ctx.spawns[self.nextId+1] else nil
+		local start = if self.nextId < self.ctx.stock then self.ctx.spawns[self.nextId+1] else nil
 		local ok, err = pcall(self.spawn, self, start)
 		if not ok then
 			-- back off, and say why (a live server once refused a property every single time)

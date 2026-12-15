@@ -6,7 +6,8 @@
 -- A sound whose sheet isn't uploaded yet plays nothing.
 local SoundService = game:GetService("SoundService")
 local Debris = game:GetService("Debris")
-local Bank = require(script.Parent:WaitForChild("SoundBank"))
+local Bank = table.clone(require(script.Parent:WaitForChild("SoundBank")))
+Bank.Road = require(script.Parent:WaitForChild("RoadAudio"))
 
 local Sfx = {}
 

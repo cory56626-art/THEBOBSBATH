@@ -11,7 +11,14 @@ folder.Name, folder.Parent = "Fragments", workspace
 
 net:WaitForChild("Fx").OnClientEvent:Connect(function(kind,info)
 	if kind == "facility" then
-		Sfx.at("Ui","Click",info.pos,{ pitch = 0.8, range = 35 })
+		Sfx.at("Road","Bell",info.pos,{ volume=0.32, pitch=0.78, range=50 })
+		return
+	end
+	if kind=="road" then
+		Sfx.at("Road",info.cue,info.pos,{volume=info.cue=="Crash" and 0.78 or 0.48, pitch=rng:NextNumber(0.94,1.05), range=125})
+		return
+	elseif kind=="fall" then
+		Sfx.at("Road","Rumble",info.pos,{volume=0.62,pitch=rng:NextNumber(1.3,1.85),range=220,minRange=24})
 		return
 	end
 	if kind ~= "fracture" then return end
@@ -19,7 +26,8 @@ net:WaitForChild("Fx").OnClientEvent:Connect(function(kind,info)
 	local center = info.cf.Position
 	if not camera or (camera.CFrame.Position-center).Magnitude > 140 then return end
 	local glass = info.kind == "glass"
-	Sfx.at("Hits",glass and "Crack2" or "Thud2",center,{ pitch = glass and 1.45 or 0.8, range = 100 })
+	Sfx.at(glass and "Road" or "Hits",glass and "Glass" or "Thud2",center,
+		{ volume=0.52, pitch = glass and rng:NextNumber(0.88,1.12) or 0.8, range = 100 })
 	local amount = (camera.CFrame.Position-center).Magnitude > 70 and 6 or 19
 	for _ = 1,math.min(amount,60-count) do
 		local p = Instance.new(glass and "WedgePart" or "Part")
@@ -48,20 +56,23 @@ local cast = workspace:WaitForChild("Dummies")
 local function listen(model)
 	if not model:IsA("Model") then return end
 	local nextBubble = 0
-	local function say(text)
+	local function say(text,priority)
 		local head = model:FindFirstChild("Head")
 		local camera = workspace.CurrentCamera
-		if not head or not camera or os.clock() < nextBubble or model:GetAttribute("State") ~= "stand"
+		if not head or not camera or (not priority and os.clock() < nextBubble) or model:GetAttribute("State") ~= "stand"
 			or (camera.CFrame.Position-head.Position).Magnitude > 48 then return end
 		nextBubble = os.clock()+6
+		local old = head:FindFirstChild("Reaction")
+		if old then old:Destroy() end
 		local bubble = Instance.new("BillboardGui")
 		bubble.Name, bubble.Adornee = "Reaction", head
 		bubble.StudsOffsetWorldSpace = V(0,2.15,0)
-		bubble.Size, bubble.MaxDistance = UDim2.fromOffset(132,27), 48
+		bubble.Size, bubble.MaxDistance = UDim2.fromOffset(priority and 216 or 132,priority and 48 or 27), 48
 		bubble.LightInfluence = 0
 		local label = Instance.new("TextLabel")
 		label.Size, label.Font, label.TextSize = UDim2.fromScale(1,1), Enum.Font.GothamBold, 13
 		label.TextColor3, label.BackgroundColor3 = Color3.fromRGB(255,219,95),Color3.fromRGB(23,31,40)
+		label.TextWrapped=true
 		label.Text = text
 		label.Parent = bubble
 		local corner = Instance.new("UICorner")
@@ -71,6 +82,10 @@ local function listen(model)
 		TweenService:Create(label,fade,{TextTransparency=1, BackgroundTransparency=1}):Play()
 		Debris:AddItem(bubble,2.1)
 	end
+	model:GetAttributeChangedSignal("SpeechAt"):Connect(function()
+		local msg=model:GetAttribute("Speech")
+		if msg then say((model:GetAttribute("Callsign") or "Crew").."  •  "..msg,true) end
+	end)
 	model:GetAttributeChangedSignal("Friend"):Connect(function()
 		local id = model:GetAttribute("Friend")
 		if id then say("Hey, #"..id.."!") end
