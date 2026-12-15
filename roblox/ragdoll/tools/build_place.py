@@ -1,4 +1,4 @@
-"""Build BONEBREAK's place file: build/place.rbxl.
+"""Build Ragdoll Crash Site 7's place file: build/place.rbxl.
 
     python3 tools/build_place.py          # build/place.rbxl
     python3 tools/build_place.py --test   # build/place-test.rbxl (adds compile-only copies of every script)

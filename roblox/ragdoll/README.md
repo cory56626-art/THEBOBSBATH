@@ -1,8 +1,38 @@
-# BONEBREAK (working title)
+# Ragdoll Crash Site 7
 
-A realistic ragdoll sandbox for Roblox, built for phones first. Crash-test dummies wander Test Site 7. They have
-real joints, a bone in every body part, blood, and a small mind. You break them with weapons and traps, earn XP and
-cash, unlock better tools, and come back for daily rewards and quests.
+![Ragdoll Crash Site 7](listing/thumbnail.jpg)
+
+A mobile-first Roblox physics sandbox at a desert crash-test facility. This is the existing BONEBREAK experience.
+The place, universe and player save keys stay the same.
+
+## Phase one
+
+- **Glass run** — Run north from spawn over the blue chevrons to smash three gates in a row. The glass also reacts
+  to fast-moving objects. The server waits until an opening is clear before putting a pane back.
+- **Hangar 07** — Use the orange console to drop a test weight. Two failed supports will also bring down the deck.
+  The server simulates the falling planks. Each client draws up to 60 short-lived fragments nearby.
+- **Research division** — Ride Lift A in the hangar or Lift B inside Test Control. The lower level links the motion
+  and optics labs. Connect all three violet relays to open a low-gravity jump room for everyone on the server.
+  Look for a loose orange tile in the gallery to find the records room and its shortcut back to the plaza.
+- **Dummies** — Curious, loyal, cautious and friendly traits affect how a dummy reacts to a crash, helps a friend
+  or remembers a player who healed it. Memories last for that dummy's lifetime and expire over time.
+  The focus card shows its current thought and friend number.
+
+## Open and publish
+
+Build with `python3 tools/build_place.py` or open the supplied `.rbxl` in Roblox Studio. The map appears when
+you press **Play**. Test both elevator stops with two players and check window resets on a phone-sized screen.
+Use **File → Publish to Roblox As…** and select the existing start place **11697807657** in universe **4143610457**.
+Using the same experience preserves access to player saves and private audio.
+
+In [Creator Dashboard](https://create.roblox.com/dashboard/creations/experiences/4143610457/overview), set
+the name to **Ragdoll Crash Site 7**. Upload [the 16∶9 thumbnail](listing/thumbnail.jpg) and
+[the square icon](listing/icon.png), then select the new thumbnail once approved.
+
+The optional Open Cloud commands below support a managed proxy or a `ROBLOX_OPEN_CLOUD_API_KEY` environment
+secret scoped to this experience. Keep the value out of source control. A Git push alone does not deploy to Roblox.
+The place file, title change and thumbnail submission are separate operations. The thumbnail command leaves existing
+active thumbnails intact.
 
 ## What's in it
 
@@ -99,10 +129,13 @@ cash, unlock better tools, and come back for daily rewards and quests.
 ## Tools
 
 ```sh
-LUAU=/path/to/luau tests/run.sh                  # body + progress rules, offline
+LUAU=/path/to/luau bash tests/run.sh                       # offline rules and social memory
+python3 tools/build_place.py && lune run tests/site.luau   # Lune 0.11, simulated input and collisions
 python3 tools/build_place.py --test && PUBLISHED=false ./tools/publish.sh build/place-test.rbxl
 python3 tools/run_luau.py tools/test_game.luau <version>   # cloud checks: compile, modules, rig, server start
 python3 tools/build_place.py && ./tools/publish.sh          # publish live
+python3 tools/listing.py rename                            # update the root place title
+python3 tools/listing.py thumbnail                         # submit homepage image for moderation
 python3 tools/diag_report.py [hours]                       # live logs as a readable report (build/diag.json)
 python3 tools/preview.py <version>                          # render the map from a place version (build/preview)
 python3 tools/lint.py                                       # flags Studio-only property writes (runs in build_place)
@@ -110,11 +143,9 @@ python3 tools/real_sounds.py && python3 tools/upload_sounds.py
 python3 tools/make_textures.py && python3 tools/upload_assets.py
 ```
 
-The Open Cloud key (injected by the session proxy, never stored here) can: publish places, upload assets, grant
-asset permissions, run Luau execution tasks, read and write game passes (`game-passes/v1/.../game-passes/{id}`,
-multipart `isForSale`), write universe and place settings (name, description, `:restartServers`), and query
-analytics (`analytics-query-api/v1/universes/{id}/metrics`). It has no data-store or messaging scopes: the logs
-are read by running Luau inside the place instead. The 8 old 2022 game passes were taken off sale on 2026-12-12.
+The publishing commands need Roblox permissions for the specific operation. The root place name uses
+`universe.place:write` and thumbnail submission uses `universe.thumbnail:write`. Running the cloud tests also
+requires Luau execution access. The scripts use the configured universe and place in `tools/place.json`.
 
 Live servers refuse some properties that Studio allows (CollisionFidelity once stopped every dummy from spawning),
 so `build_place.py` refuses to build while `lint.py` finds one.

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Publish build/place.rbxl to the game's place (tools/place.json) through the Roblox Open Cloud Assets API.
-# The API key is added by the session's network proxy (x-api-key header); it is never stored here.
+# Uses ROBLOX_OPEN_CLOUD_API_KEY when bound, otherwise the session proxy.
 #   ./tools/publish.sh                    -> publish build/place.rbxl (players get it)
 #   PUBLISHED=false ./tools/publish.sh    -> save a new version without publishing it (for tests)
 #   ./tools/publish.sh build/place-test.rbxl
@@ -10,7 +10,15 @@ PLACE_ID="${PLACE_ID:-$(python3 -c 'import json,sys; print(json.load(open(sys.ar
 PUBLISHED="${PUBLISHED:-true}"
 FILE="${1:-$HERE/build/place.rbxl}"
 
-resp=$(curl -sS -X PATCH "https://apis.roblox.com/assets/v1/assets/${PLACE_ID}" \
+roblox_curl() {
+  if [[ -n "${ROBLOX_OPEN_CLOUD_API_KEY:-}" ]]; then
+    printf 'x-api-key: %s\n' "$ROBLOX_OPEN_CLOUD_API_KEY" | curl -sS --header @- "$@"
+  else
+    curl -sS "$@"
+  fi
+}
+
+resp=$(roblox_curl -X PATCH "https://apis.roblox.com/assets/v1/assets/${PLACE_ID}" \
   --form-string "request={\"assetId\": ${PLACE_ID}, \"assetType\": \"Place\", \"published\": ${PUBLISHED}}" \
   --form "fileContent=@${FILE};type=application/octet-stream")
 echo "upload: $resp"
@@ -19,7 +27,7 @@ op=$(printf '%s' "$resp" | python3 -c 'import json,sys; print(json.load(sys.stdi
 
 for _ in $(seq 1 40); do
   sleep 2
-  status=$(curl -sS "https://apis.roblox.com/assets/v1/${op}")
+  status=$(roblox_curl "https://apis.roblox.com/assets/v1/${op}")
   if printf '%s' "$status" | grep -q '"done": *true'; then
     echo "result: $status"
     printf '%s' "$status" | grep -q '"error"' && exit 1

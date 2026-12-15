@@ -25,6 +25,7 @@ local Anatomy = require(RS:WaitForChild("Anatomy"))
 local Ragdoll = require(script.Parent:WaitForChild("Ragdoll"))
 local DummyBody = require(script.Parent:WaitForChild("DummyBody"))
 
+local Mind = require(script.Parent:WaitForChild("SocialMind"))
 local Dummies = {}
 Dummies.__index = Dummies
 
@@ -59,6 +60,7 @@ export type Dummy = {
 	hrp: BasePart,
 	look: string,
 	persona: string,
+	mind: Mind.Memory,
 	state: string, -- "stand" | "down" | "getup" | "dead"
 	stateAt: number,
 	downMin: number,
@@ -208,6 +210,7 @@ function Dummies.spawn(self: any, cf: CFrame?, lookIndex: number?): Dummy?
 		hrp = hrp,
 		look = look.name,
 		persona = persona,
+	mind = Mind.new(self.nextId),
 		state = "stand",
 		stateAt = now,
 		downMin = 0,
@@ -223,7 +226,8 @@ function Dummies.spawn(self: any, cf: CFrame?, lookIndex: number?): Dummy?
 		attackerAt = 0,
 		heldBy = nil,
 		goal = nil,
-		goalAt = 0,
+		-- The first two pairs have a moment to meet before exploring.
+		goalAt = if self.nextId <= 4 and self.ctx.stock > 0 then now+6.5 else 0,
 		brainAt = now + math.random(),
 		poseAt = 0,
 		fleeFrom = nil,
@@ -236,6 +240,8 @@ function Dummies.spawn(self: any, cf: CFrame?, lookIndex: number?): Dummy?
 		landing = Bones.landingWindow(),
 	}
 	model:SetAttribute("Persona", persona)
+	model:SetAttribute("Trait", d.mind.trait)
+	model:SetAttribute("Thought", "Exploring")
 	self:publish(d)
 	table.insert(self.list, d)
 	self.byModel[model] = d
@@ -590,6 +596,7 @@ function Dummies.heal(self: any, d: Dummy, player: Player?): boolean
 	d.balance = 60
 	self.ctx.fx("heal", { model = d.model, pos = d.hrp.Position })
 	if player then
+		Mind.helped(d.mind,player.UserId,os.clock())
 		self.ctx.reward(player, "heal", { "medkit" })
 	end
 	self:publish(d)
@@ -683,6 +690,105 @@ function Dummies.randomGoal(self: any, d: Dummy): Vector3
 	return z.center
 end
 
+-- Keep pair selection outside the 4 Hz walking loop. Match the closest available neighbors first.
+function Dummies.socialTick(self: any, now: number)
+	local candidates = {}
+	for i, a in self.list do
+		for j = i+1, #self.list do
+			local b = self.list[j]
+			local dist = (a.hrp.Position-b.hrp.Position).Magnitude
+			if a.mind.friend == b.id then
+				if not a.body.alive or not b.body.alive or now-a.mind.lastSeen > 65 then
+					Mind.forget(a.mind)
+					Mind.forget(b.mind)
+					a.model:SetAttribute("Friend",nil)
+					b.model:SetAttribute("Friend",nil)
+				elseif dist < 35 then
+					a.mind.lastSeen, b.mind.lastSeen = now, now
+				end
+			elseif not a.mind.friend and not b.mind.friend and a.state == "stand" and b.state == "stand" and dist < 15 then
+				table.insert(candidates, { a = a, b = b, dist = dist })
+			end
+		end
+	end
+	table.sort(candidates, function(a,b) return a.dist < b.dist end)
+	local paired = {}
+	for _, pair in candidates do
+		local a, b = pair.a, pair.b
+		if paired[a] or paired[b] then continue end
+		paired[a], paired[b] = true, true
+		if Mind.meet(a.mind,b.mind,now) then
+			a.model:SetAttribute("Friend",b.id)
+			b.model:SetAttribute("Friend",a.id)
+		end
+	end
+end
+
+function Dummies.notice(self: any, pos: Vector3, kind: string)
+	local now = os.clock()
+	for _, d in self.list do
+		local delta = d.hrp.Position-pos
+		if math.abs(delta.Y) < 17 and delta.Magnitude < (if kind == "glass" then 42 else 60) then
+			Mind.notice(d.mind,pos,now)
+		end
+	end
+end
+
+local function thought(d: Dummy, text: string)
+	if d.model:GetAttribute("Thought") ~= text then d.model:SetAttribute("Thought",text) end
+end
+
+local function socialWalk(self: any, d: Dummy, now: number): boolean
+	local m, pos, hum = d.mind, d.hrp.Position, d.hum
+	local buddy, helper
+	if m.friend then
+		for _, other in self.list do
+			if other.id == m.friend then buddy = other break end
+		end
+	end
+	if m.helper and m.gratefulUntil > now then
+		local p = Players:GetPlayerByUserId(m.helper)
+		helper = p and p.Character and p.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	end
+	local function distance(p: Vector3?): number
+		if not p or math.abs(p.Y-pos.Y) > 16 then return math.huge end
+		return (pos-p).Magnitude
+	end
+	if distance(m.event) == math.huge then m.event = nil end
+	local action = Mind.choose(m,now,distance(m.event),distance(buddy and buddy.hrp.Position),
+		buddy ~= nil and buddy.state == "down",distance(helper and helper.Position))
+	local target, radius = nil, 7
+	if action == "Checking in" or action == "Catching up" then
+		target, radius = buddy.hrp.Position, if action == "Checking in" then 4.5 else 8
+		thought(d,action.." #"..buddy.id)
+		-- Take turns leading instead of both stopping at the same distance.
+		if action == "Catching up" and d.id < buddy.id then
+			hum:Move(Vector3.zero)
+			return true
+		end
+	elseif action == "Grateful" then
+		target = helper.Position
+		thought(d,"Thanks, "..helper.Parent.Name.."!")
+	elseif action == "Exploring" then
+		thought(d,"Exploring")
+		return false
+	else
+		target = m.event
+		radius = if action == "Startled" then 24 elseif action == "Watching" then 15 else 9
+		thought(d,action)
+	end
+	d.goal, d.goalAt = nil, 0
+	local away = Vector3.new(pos.X-target.X,0,pos.Z-target.Z)
+	local unit = if away.Magnitude < 0.1 then Vector3.xAxis else away.Unit
+	if action == "Startled" then hum.WalkSpeed = math.min(10,hum.WalkSpeed*1.6) end
+	if (action == "Watching" and away.Magnitude > radius) or math.abs(away.Magnitude-radius) < 1.7 then
+		hum:Move(Vector3.zero)
+	else
+		hum:MoveTo(Vector3.new(target.X,pos.Y,target.Z)+unit*radius)
+	end
+	return true
+end
+
 function Dummies.think(self: any, d: Dummy, now: number)
 	local hum = d.hum
 	local mob = Bones.mobility(d.body)
@@ -693,6 +799,7 @@ function Dummies.think(self: any, d: Dummy, now: number)
 		local c = d.angryAt.Character
 		local r = c and c:FindFirstChild("HumanoidRootPart") :: BasePart?
 		if r then
+			thought(d,"Annoyed")
 			hum.WalkSpeed = if mob == "limp" then 2.8 else 12.5
 			hum:MoveTo(r.Position)
 			if (r.Position - d.hrp.Position).Magnitude < 4.2 and now > d.shoveAt then
@@ -709,6 +816,7 @@ function Dummies.think(self: any, d: Dummy, now: number)
 		local away = d.hrp.Position - (threat.Character :: Model):GetPivot().Position
 		away = Vector3.new(away.X, 0, away.Z)
 		if away.Magnitude > 0.1 then
+			thought(d,"Backing away")
 			hum.WalkSpeed = if mob == "limp" then 3.2 else 12
 			hum:MoveTo(d.hrp.Position + away.Unit * 18)
 			d.goal = nil
@@ -716,6 +824,8 @@ function Dummies.think(self: any, d: Dummy, now: number)
 		end
 	end
 	hum.WalkSpeed = speed
+	if socialWalk(self,d,now) then return end
+	if not d.goal and now < d.goalAt then hum:Move(Vector3.zero) return end
 	if not d.goal or now > d.goalAt then
 		if d.goal and math.random() < 0.4 then
 			-- stand about for a bit
@@ -975,6 +1085,12 @@ function Dummies.remove(self: any, d: Dummy)
 	if i then
 		table.remove(self.list, i)
 	end
+	for _, other in self.list do
+		if other.mind.friend == d.id then
+			Mind.forget(other.mind)
+			other.model:SetAttribute("Friend",nil)
+		end
+	end
 	self.byModel[d.model] = nil
 	d.model:Destroy()
 end
@@ -1062,6 +1178,11 @@ end
 
 function Dummies.update(self: any, dt: number)
 	local now = os.clock()
+	if now >= (self.nextSocial or 0) then
+		self.nextSocial = now + 0.5
+		local ok, err = pcall(self.socialTick,self,now)
+		if not ok then warn("Dummy friendships: "..tostring(err)) end
+	end
 	for _, d in table.clone(self.list) do
 		-- one broken dummy must not stop the others
 		local ok, err = pcall(step, self, d, dt, now)
@@ -1076,7 +1197,8 @@ function Dummies.update(self: any, dt: number)
 	-- keep the yard stocked
 	if self:aliveCount() < self.ctx.stock and now > (self.restockAt or 0) then
 		self.restockAt = now + 2.5
-		local ok, err = pcall(self.spawn, self)
+		local start = if self.nextId < 4 then self.ctx.spawns[self.nextId+1] else nil
+		local ok, err = pcall(self.spawn, self, start)
 		if not ok then
 			-- back off, and say why (a live server once refused a property every single time)
 			self.spawnFails = (self.spawnFails or 0) + 1

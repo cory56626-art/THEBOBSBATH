@@ -1,7 +1,7 @@
 """Run a Luau file inside the game via Open Cloud Luau Execution and print the result.
 
     python3 tools/run_luau.py tools/test_game.luau [version]
-The place comes from tools/place.json. The API key is added by the session proxy; nothing secret is stored here.
+The place comes from tools/place.json. Use the environment's Roblox credential or the managed proxy.
 """
 import json
 import os
@@ -16,7 +16,11 @@ BASE = "https://apis.roblox.com/cloud/v2"
 
 
 def curl(*args):
-    out = subprocess.run(["curl", "-sS", *args], capture_output=True, text=True, check=True).stdout
+    key = os.environ.get("ROBLOX_OPEN_CLOUD_API_KEY")
+    # Supply the header on stdin so the credential never enters command arguments or error reports.
+    header = f"x-api-key: {key}\n" if key else ""
+    out = subprocess.run(["curl", "-sS", "-H", "@-", *args], input=header,
+                         capture_output=True, text=True, check=True).stdout
     return json.loads(out) if out.strip() else {}
 
 

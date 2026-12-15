@@ -14,6 +14,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Assets = require(ReplicatedStorage:WaitForChild("Assets"))
 
+local Facility = require(script.Parent:WaitForChild("Facility"))
 local MapBuild = {}
 
 local C = Color3.fromRGB
@@ -575,8 +576,8 @@ local function gate(root: Instance)
 	end
 	part(root, "GantryBeam", V(36, 1.6, 1.6), CF(0, 23.2, z), YELLOW, M.Metal)
 	local board = part(root, "GateSign", V(30, 5.6, 0.5), CF(0, 19.2, z), DARK, M.SmoothPlastic)
-	sign(board, NID.Back, "TEST SITE 7", YELLOW)
-	sign(board, NID.Front, "TEST SITE 7", YELLOW)
+	sign(board, NID.Back, "RAGDOLL CRASH SITE 7", YELLOW)
+	sign(board, NID.Front, "RAGDOLL CRASH SITE 7", YELLOW)
 	local under = part(root, "GateSign2", V(22, 1.8, 0.4), CF(0, 15.4, z), YELLOW, M.SmoothPlastic)
 	sign(under, NID.Back, "CRASH RESEARCH DIVISION", DARK, YELLOW)
 	sign(under, NID.Front, "DRIVE SLOW · DUMMIES CROSSING", DARK, YELLOW)
@@ -653,29 +654,6 @@ end
 
 local function bunker(root: Instance)
 	local c = CF(-150, 0, 172) -- the front (windows) faces north
-	part(root, "BunkerApron", V(56, 0.6, 40), c * CF(0, -0.1, -6), CONCRETE, M.Concrete)
-	local body = part(root, "Bunker", V(44, 12, 24), c * CF(0, 6, 0), C(164, 158, 148), M.Concrete)
-	decal(body, TEX.grime, NID.Front, nil, 0.2)
-	decal(body, TEX.grime, NID.Left, nil, 0.3)
-	decal(body, TEX.grime, NID.Right, nil, 0.3)
-	part(root, "BunkerParapet", V(45, 1.2, 25), c * CF(0, 12.6, 0), CONCRETE_DARK, M.Concrete)
-	part(root, "BunkerCanopy", V(46, 0.8, 5), c * CF(0, 10.2, -14), CONCRETE_DARK, M.Concrete)
-	-- a control room behind tinted glass: screens glowing in the dark
-	part(root, "BunkerRoom", V(34, 3.6, 1), c * CF(-3, 7.6, -11.6), C(14, 16, 20), M.SmoothPlastic)
-	local glass = part(root, "BunkerGlass", V(34, 3.2, 0.3), c * CF(-3, 7.6, -12.1), GLASS, M.Glass)
-	glass.Transparency = 0.35
-	glass.Reflectance = 0.25
-	for i = 0, 7 do
-		local col = if i % 3 == 0 then C(60, 230, 140) elseif i % 3 == 1 then C(70, 190, 255) else C(255, 176, 60)
-		deco(part(root, "Screen", V(2.2, 1.4, 0.1), c * CF(-17 + i * 4.2, 7.3, -11.05), col, M.Neon))
-	end
-	-- the door
-	part(root, "BunkerDoor", V(4.4, 7.4, 0.4), c * CF(17, 3.7, -12.1), C(80, 86, 92), M.DiamondPlate)
-	hazard(root, "DoorFrame", V(5.6, 0.6, 0.5), c * CF(17, 7.7, -12.15))
-	local dsign = part(root, "DoorSign", V(4, 1, 0.1), c * CF(17, 9, -12.3), WHITE, M.SmoothPlastic)
-	sign(dsign, NID.Front, "CONTROL", DARK, WHITE)
-	local name = part(root, "BunkerName", V(20, 2.6, 0.1), c * CF(-6, 11.4, -12.06), C(164, 158, 148), M.Concrete)
-	sign(name, NID.Front, "TEST CONTROL 7", DARK)
 	-- the roof: air units, a mast, a dish and the radar
 	for _, x in { -14, -6 } do
 		local ac = part(root, "AirUnit", V(5, 2.4, 4), c * CF(x, 14.4, 4), C(190, 190, 184), M.Metal)
@@ -696,7 +674,7 @@ local function bunker(root: Instance)
 	dm.MeshType = Enum.MeshType.Sphere
 	dm.Scale = V(1, 1, 0.35)
 	dm.Parent = dish
-	span(root, "DishFeed", dish.Position, (dish.CFrame * CF(0, 0, -3.4)).Position, 0.2, DARK, M.Metal)
+	span(root, "DishFeed", dish.CFrame.Position, (dish.CFrame * CF(0, 0, -3.4)).Position, 0.2, DARK, M.Metal)
 	-- the radar turns (on each client)
 	local radar = Instance.new("Model")
 	radar.Name = "Radar"
@@ -733,26 +711,6 @@ local function bunker(root: Instance)
 		part(root, "Sandbag", V(2.4, 0.9, 1.3), c * CF(22 + (i % 3) * 2.3, 0.45 + math.floor(i / 3) * 0.85, -16)
 			* ANG(0, (i % 2) * 0.12, 0), C(176, 154, 112), M.Fabric)
 	end
-end
-
-local function hangar(root: Instance)
-	local c = CF(-171, 0, -12) -- a half-buried tube running east-west; the doors face east
-	part(root, "HangarApron", V(34, 0.6, 40), CF(-128, -0.1, -12), CONCRETE, M.Concrete)
-	local shell = part(root, "Hangar", V(56, 42, 42), c, C(150, 152, 146), M.Metal, Enum.PartType.Cylinder)
-	local _ = shell
-	for i = -3, 3 do
-		deco(part(root, "HangarRib", V(0.8, 43, 43), c * CF(i * 8.6, 0, 0), C(118, 120, 116), M.Metal,
-			Enum.PartType.Cylinder))
-	end
-	part(root, "HangarDoorway", V(0.4, 15, 19), c * CF(28.1, 7.5, 0), C(16, 16, 18), M.SmoothPlastic)
-	for _, z in { -12.5, 12.5 } do
-		local leaf = part(root, "HangarDoor", V(0.8, 13.6, 6.2), c * CF(28.6, 6.8, z), C(126, 132, 128), M.Metal)
-		texture(leaf, TEX.corrugated, { NID.Right, NID.Left }, 2.4, 13.6, C(126, 132, 128))
-	end
-	hazard(root, "HangarLintel", V(0.6, 1, 19.4), c * CF(28.4, 15.4, 0))
-	local s = part(root, "HangarSign", V(0.3, 3, 14), c * CF(28.3, 18.4, 0), DARK, M.SmoothPlastic)
-	sign(s, NID.Right, "HANGAR 07", YELLOW)
-	car(root, CF(-136, SLAB, 6) * ANG(0, RAD(70), 0), "flipped", C(52, 92, 150))
 end
 
 local function waterTower(root: Instance)
@@ -881,7 +839,7 @@ function MapBuild.build(): any
 	if not okDesert then
 		warn("MapBuild: the desert failed: " .. tostring(err))
 		-- a plain floor so the yard still works
-		part(root, "Ground", V(FENCE * 2 + 40, 4, FENCE * 2 + 40), CF(0, -2, 0), DIRT, M.Ground)
+		Facility.fallbackGround(root, part, FENCE + 20, DIRT)
 	end
 
 	-- roads and stains ----------------------------------------------------------------------------------------
@@ -927,7 +885,11 @@ function MapBuild.build(): any
 
 	-- the buildings round the edges, wrecks and clutter --------------------------------------------------
 	bunker(root)
-	hangar(root)
+	car(root, CF(-136, SLAB, 6) * ANG(0, RAD(70), 0), "flipped", C(52, 92, 150))
+	out.facility = Facility.build(root, {
+		part = part, deco = deco, span = span, column = column, sign = sign, hazard = hazard,
+		prompt = prompt, texture = texture, sheet = TEX.corrugated, paint = paint,
+	})
 	waterTower(root)
 	fuelTanks(root)
 	containers(root)
@@ -1376,13 +1338,15 @@ function MapBuild.build(): any
 	end
 
 	-- where dummies spawn and wander -------------------------------------------------------------------
-	out.spawns = {}
+	out.spawns = { CF(-125, 0, -10), CF(-129, 0, -15), CF(-9, 0, 90), CF(-14, 0, 89) }
 	for _, p in { V(-20, 0, 6), V(20, 0, 6), V(-22, 0, 34), V(22, 0, 34), V(0, 0, 46), V(-95, 0, 30), V(100, 0, 20),
 		V(-55, 0, 82), V(55, 0, 82), V(0, 0, -20) } do
 		table.insert(out.spawns, CF(p) * ANG(0, math.random() * 6.28, 0))
 	end
 	out.zones = {
 		{ center = yard, radius = 32 },
+		{ center = V(-126, 0, -12), radius = 15 },
+		{ center = V(-10, 0, 90), radius = 12 },
 		{ center = wb, radius = 11 },
 		{ center = V(100, 0, 20), radius = 22 },
 		{ center = tr + V(0, 0, -10), radius = 10 },

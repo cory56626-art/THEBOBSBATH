@@ -340,7 +340,7 @@ local CARD_W = 236
 local card = Ui.panel(sg, {
 	AnchorPoint = Vector2.new(1, 0),
 	Position = UDim2.new(1, -8, 0, 8),
-	Size = UDim2.fromOffset(CARD_W, 214),
+	Size = UDim2.fromOffset(CARD_W, 237),
 	Visible = false,
 	BackgroundTransparency = 0.12,
 }, 14)
@@ -350,6 +350,11 @@ local cardTitle = Ui.title(card, "Dummy", {
 	Position = UDim2.fromOffset(10, 7),
 	TextXAlignment = Enum.TextXAlignment.Left,
 	TextTruncate = Enum.TextTruncate.AtEnd,
+})
+local thoughtText = Ui.title(card, "", {
+	TextSize = 13, TextColor3 = Ui.YELLOW, TextTruncate = Enum.TextTruncate.AtEnd,
+	Size = UDim2.new(1, -20, 0, 20), Position = UDim2.fromOffset(10, 210),
+	TextXAlignment = Enum.TextXAlignment.Left,
 })
 local chips = Ui.new("Frame", { BackgroundTransparency = 1, Position = UDim2.fromOffset(10, 30), Size = UDim2.new(1, -20, 0, 20) }, card)
 Ui.list(chips, Enum.FillDirection.Horizontal, 6)
@@ -450,6 +455,11 @@ local function drawCard()
 	local look = tostring(m:GetAttribute("Look") or "")
 	cardTitle.Text = "Dummy " .. id .. (if look ~= "" then "  ·  " .. look else "")
 	local st = m:GetAttribute("State")
+	local trait = tostring(m:GetAttribute("Trait") or "")
+	local friend = m:GetAttribute("Friend")
+	local thought = if st == "stand" then tostring(m:GetAttribute("Thought") or "") else ""
+	thoughtText.Text = trait .. (if friend then "  ·  ♡ #" .. tostring(friend) else "")
+		.. (if thought ~= "" then "  ·  " .. thought else "")
 	local awake = m:GetAttribute("Awake")
 	local mob = m:GetAttribute("Mobility")
 	local para = m:GetAttribute("Paralysis")

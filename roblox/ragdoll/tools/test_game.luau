@@ -39,7 +39,7 @@ for _, n in { "Bones", "Anatomy", "Weapons", "Progress", "WeaponModels", "Sfx", 
 	check(ok, "require " .. n .. ": " .. tostring(v))
 	mods[n] = v
 end
-for _, n in { "Ragdoll", "Dummies", "Combat", "MapBuild", "Traps", "Data", "SelfTest" } do
+for _, n in { "Ragdoll", "Dummies", "Combat", "MapBuild", "Facility", "SiteControl", "Destruction", "SocialMind", "Traps", "Data", "SelfTest" } do
 	local ok, v = pcall(require, SSS:FindFirstChild(n))
 	check(ok, "require " .. n .. ": " .. tostring(v))
 	mods[n] = v
@@ -308,6 +308,17 @@ if net then
 	end
 end
 local map = workspace:FindFirstChild("TestSite7") or workspace:FindFirstChild("Map")
+local facility = map and map:FindFirstChild("ResearchDivision")
+check(facility, "research wing")
+if facility then
+	local panes, sensors, cabins = 0,0,0
+	for _, item in facility:GetDescendants() do
+		if item.Name == "Cabin" and item:IsA("Model") and item.PrimaryPart then cabins += 1 end
+		if item.Name == "ImpactSensor" then sensors += 1 end
+		if item:GetAttribute("Fracture") == "glass" then panes += 1 end
+	end
+	check(panes == 11 and sensors == 15 and cabins == 2, "glass, contacts and lifts")
+end
 local parts = 0
 for _, x in workspace:GetDescendants() do
 	if x:IsA("BasePart") then
@@ -340,6 +351,10 @@ tparams.FilterDescendantsInstances = { workspace.Terrain }
 local groundHit = workspace:Raycast(Vector3.new(60, 80, 100), Vector3.new(0, -160, 0), tparams)
 log("terrain inside the fence at y=" .. (groundHit and string.format("%.2f", groundHit.Position.Y) or "nothing"))
 check(groundHit and math.abs(groundHit.Position.Y) < 0.6, "terrain floor at y=0")
+for _, xz in { {-188,-12}, {-164,172}, {-136,83} } do
+	local rock = workspace:Raycast(Vector3.new(xz[1], xz[2]==83 and -21 or 1, xz[2]), Vector3.new(0,-31,0), tparams)
+	check(not rock, "terrain blocks the lab or lift at "..tostring(xz[1]))
+end
 local highest = -100
 for a = 0, 359, 3 do
 	for d = 780, 1350, 60 do

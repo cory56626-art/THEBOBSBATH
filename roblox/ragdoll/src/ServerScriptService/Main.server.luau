@@ -1,5 +1,5 @@
 --!strict
--- BONEBREAK's server. It builds Test Site 7, keeps a yard full of dummies and connects everything to the players:
+-- Ragdoll Crash Site 7 server. It builds Test Site 7, keeps a yard full of dummies and connects everything to the players:
 --   Use      client -> server   a weapon was used: { w = weapon id, target = Vector3, part = Instance?, a = "drop"? }
 --   Hold     client -> server   (unreliable) where the Grabber is pulling the dummy it holds
 --   Request  client -> server   the menus: state, buy, daily, playtime, quest
@@ -144,6 +144,11 @@ local dummies = Dummies.new({
 	markerDecal = if Assets.marker ~= "" then Assets.marker else nil,
 	notify = notify,
 })
+
+local SiteControl = require(SSS:WaitForChild("SiteControl"))
+local Destruction = require(SSS:WaitForChild("Destruction"))
+SiteControl.wire(map.facility, notify, fx)
+Destruction.wire(map.facility, fx, dummies)
 
 local combat = Combat.new({
 	dummies = dummies,
