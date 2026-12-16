@@ -19,30 +19,27 @@ test('real hybrid search expands tactical positions offline and rejects a poison
   await expect.poll(() => page.evaluate(() => window.__INTUITION__.fen)).toBe(POISONED_PAWN);
 
   // The deployed worker must perform the whole decision locally once its model
-  // has loaded; no network requests should be needed for verification.
+  // has loaded; an external chess engine cannot supply these search results.
   await context.setOffline(true);
   await page.locator('#compare-modes').click();
   await expect(page.locator('#comparison-results tbody tr')).toHaveCount(3);
   await expect.poll(() => page.evaluate(() => window.__INTUITION__.busy)).toBe(false);
   const report = await page.evaluate(() => window.__INTUITION__.latestReport);
-  expect(report.engineVersion).toBe('gato4-hybrid-1');
+  expect(report.engineVersion).toBe('intuition-hybrid-6');
 
   for (const mode of ['search', 'selective']) {
     const decision = report.rows.find(row => row.mode === mode);
-    expect(decision.engineVersion).toBe('gato4-hybrid-1');
-    expect(decision.searchKind).toBe('gato4-multipv');
+    expect(decision.engineVersion).toBe('intuition-hybrid-6');
+    expect(decision.searchKind).toBe('neural-ordered-pvs');
     expect(decision.nodeUnit).toBe('tactical-position');
     expect(decision.inferenceCalls).toBe(1);
     expect(decision.nodes).toBeGreaterThan(100);
     expect(decision.nodes).toBeLessThanOrEqual(32768);
     expect(decision.tacticalNodes).toBe(decision.nodes);
-    // UCI exposes aggregate work. qNodes counts only the short Gato 3 proposal.
-    expect(decision.verifierNodes).toBeGreaterThan(100);
-    expect(decision.qNodes).toBeLessThanOrEqual(decision.nodes - decision.verifierNodes);
-    expect(initial.moves({ verbose: true }).some(move => move.lan === decision.proposal)).toBe(true);
+    expect(decision.qNodes).toBeGreaterThan(0);
     expect(decision.depth).toBeGreaterThanOrEqual(2);
     expect(decision.completedIterations).toBeGreaterThanOrEqual(2);
-    expect(decision.valueSource).toBe('stockfish-19-lite');
+    expect(decision.valueSource).toBe('tactical-search');
     expect(Number.isFinite(decision.scoreCp)).toBe(true);
     expect(decision.move).not.toBe('e2e5');
     const replay = new Chess(POISONED_PAWN);

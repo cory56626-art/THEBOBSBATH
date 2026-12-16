@@ -35,13 +35,3 @@ Research papers linked in README.md provide context only. No Elo result or
 strength claim from an external paper is attributed to this implementation.
 
 The old combat, house, and archived game assets are not used by this replacement.
-
-Stockfish.js
-------------
-Gato 4 communicates over UCI with a separate, unmodified single-thread
-Stockfish 19 Lite WASM worker from npm stockfish 19.0.2. Copyright
-Stockfish developers and Stockfish.js contributors. GPL version 3.
-Corresponding source, build instructions and license:
-https://github.com/nmrugg/stockfish.js/tree/v19.0.2
-The build copies the license to stockfish-GPL.txt beside the worker.
-The sf10 npm alias is a test-only opponent and is excluded from the site.
