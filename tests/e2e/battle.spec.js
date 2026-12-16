@@ -5,8 +5,8 @@ import { Chess } from 'chess.js';
 test('older Gatos stay playable with their own measured profile and engine', async ({ page }) => {
   await page.goto('./');
   await page.waitForFunction(() => window.__INTUITION__?.ready);
-  await expect(page.locator('#opponent option')).toHaveCount(3);
-  await expect(page.locator('#opponent')).toHaveValue('gato-3');
+  await expect(page.locator('#opponent option')).toHaveCount(4);
+  await expect(page.locator('#opponent')).toHaveValue('gato-4');
   await page.locator('#opponent').selectOption('gato-1');
   await expect(page.locator('#bot-name')).toHaveText('Gato 1');
   await expect(page.locator('#play-heading')).toHaveText('Play Gato 1.');
@@ -34,8 +34,8 @@ test('a bot battle plays a complete color-swapped series on the board and export
   await page.goto('./');
   await page.waitForFunction(() => window.__INTUITION__?.ready);
   await page.locator('[data-tab="battle"]').click();
-  await expect(page.locator('#battle-white')).toHaveValue('gato-3');
-  await expect(page.locator('#battle-black')).toHaveValue('gato-2');
+  await expect(page.locator('#battle-white')).toHaveValue('gato-4');
+  await expect(page.locator('#battle-black')).toHaveValue('gato-3');
   await page.locator('#battle-white').selectOption('gato-3');
   await page.locator('#battle-black').selectOption('gato-1');
   await page.locator('#battle-games').selectOption('2');

@@ -1,10 +1,15 @@
-# Gato 3 — Bobs Bath Chess
+# Gato 4 — Bobs Bath Chess
 
-[Play Gato 3](https://cory56626-art.github.io/THEBOBSBATH/), our third bot. Its provisional Stockfish-scale estimate is **≈2334**, with a conservative 95% sampling interval of **2087–2528**. It was measured over 96 games (32 points) at Search / 150 ms / 1,000,000 positions. Before rating, Gato 3 beat Gato 2 **85.5–34.5** in a predeclared 120-game color-reversed match. Every earlier Gato stays playable, and the Battle tab sets any two against each other. This is not a FIDE, Chess.com or Lichess rating; calibration error is outside the interval.
+[Play on GitHub Pages](https://cory56626-art.github.io/THEBOBSBATH/) · [Gato 4 report and games](docs/AI-STRENGTH-GATO4.md)
+
+Gato 4 won all 24 games against Gato 3 at 150 ms per move, with colors reversed across 12 openings. Gato 3 proposes a move and an on-device Stockfish 19 Lite worker checks two lines. This release changes how moves are chosen and keeps the original neural weights. All three previous bots remain playable.
+
+The provisional rating is **2966** on the Stockfish 19 Lite nominal scale (16/24 points, conservative 95% interval from 2571 with no finite upper bound). Gato 4 lost the separate five-game Stockfish 10 match 2–3.
 
 | Bot | Engine | Provisional Elo (Stockfish scale) | 95% interval | Report |
 | --- | --- | ---: | --- | --- |
-| **Gato 3** | Gato 2's search + Texel-tuned evaluation + in-game search memory | ≈2334 | 2087–2528 | [Gato 3](docs/AI-STRENGTH-GATO3.md) |
+| **Gato 4** | Gato 3 proposal + Stockfish 19 Lite verification | ≈2966 | 2571 – unbounded | [Gato 4](docs/AI-STRENGTH-GATO4.md) |
+| Gato 3 | Gato 2's search + Texel-tuned evaluation + in-game search memory | ≈2334 | 2087–2528 | [Gato 3](docs/AI-STRENGTH-GATO3.md) |
 | Gato 2 | Fast PVS search on its own board | ≈2278 | 1933 – unbounded | [Gato 2](docs/AI-STRENGTH-GATO2.md) |
 | Gato 1 | Neural ordering + chess.js tactical search | ≈1650 | 1289–2047 | [Gato 1](docs/AI-STRENGTH-V4.md) |
 
@@ -17,7 +22,7 @@ This is an experiment, **not a claim to have surpassed Stockfish**. The small pr
 ## Try it
 
 - **Play:** choose a decision mode, your side, and a search budget. Click a piece and a destination to make a legal move. Start a new game, undo, flip the board, or export the game as PGN.
-- **Pick your Gato:** every released bot stays playable. Choose Gato 3, Gato 2 or Gato 1 as your opponent; each plays the exact engine that earned its rating, and the profile card shows that bot's own measured strength.
+- **Pick your Gato:** every released bot stays playable. Choose Gato 4, Gato 3, Gato 2 or Gato 1 as your opponent; each plays the exact engine that earned its rating, and the profile card shows that bot's own measured strength.
 - **Battle:** pick any two Gatos (or one against itself) and watch a 1–10 game series on the board, with colors swapping after each game, a live score and PGN export. Battles are for exploration; official comparisons are the predeclared matches in `docs/`.
 - **Position lab:** load a FEN position and compare all three modes. Inspect each move, its inference/search time, and its search work. Direct scores come from the neural model; hybrid search uses its own positional evaluation. Neither is an independent assessment of correctness.
 - **Benchmark:** run the supplied position suite or paired games. A game pair uses the same opening with colors reversed. Export raw results instead of relying only on the summary.
@@ -32,7 +37,7 @@ The model and engine run locally in your browser. No API key, account, paid infe
 | Mode | Decision procedure | What it tests |
 | --- | --- | --- |
 | Direct | Select the strongest legal move predicted by the policy, without expanding a future-position search tree. | What the pretrained model can do directly. |
-| Search | Order moves with the neural policy, then use iterative deepening, alpha-beta, capture quiescence, and positional evaluation. | Whether the hybrid decision engine improves on the raw policy. |
+| Search | Run neural-ordered tactical search. Gato 4 checks the proposal using Stockfish 19 Lite at normal budgets. | Whether the hybrid decision engine improves on the raw policy. |
 | Selective | Use the direct policy unless the controller decides additional computation is worthwhile. | Whether an allocation rule can save computation while preserving decision quality. |
 
 Every mode uses the same neural weights, legal-move rules, and initial position. Search also has a handcrafted evaluation function, so this compares complete decision procedures rather than isolating computation alone. Direct still performs neural inference and legal move generation; “no search” does not mean zero computation. A high policy probability is not a calibrated guarantee that a move is correct. Two methods can also agree on a mistake.
@@ -72,7 +77,7 @@ The previous engine examined only about five or six neural tree positions in its
 - Draw detection preserves repetition history and the fifty-move counter. Exact mate selection and final mate-in-one safety checks remain in place.
 - The position cap now counts tactical search positions, including quiescence, rather than neural tree visits. The default is 32,768 positions. Reports include `nodeUnit`, `searchKind`, `qNodes`, completed depth, and the single neural inference separately.
 
-The new evaluation and search are original project code; Stockfish remains an external test opponent and judge. The neural weights have not been retrained. See [version 3 strength tests and replayable matches](docs/AI-STRENGTH-V3.md) for the fixed time limits, results, and remaining weaknesses.
+The new evaluation and search are original project code; through Gato 3, Stockfish served only as an external test opponent and judge. The neural weights have not been retrained. See [version 3 strength tests and replayable matches](docs/AI-STRENGTH-V3.md) for the fixed time limits, results, and remaining weaknesses.
 
 ## Earlier AI version 2
 

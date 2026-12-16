@@ -1,5 +1,6 @@
 import { Chess } from 'chess.js';
-import { chooseMove, playUci, throwIfAborted, ENGINE_VERSION } from './engine.js';
+import { playUci, throwIfAborted } from './engine.js';
+import { chooseMove, ENGINE_VERSION } from './gato4.js';
 import { extractFeatures, trainController, canonicalPositionKey } from './controller.js';
 
 export const MODES = Object.freeze(['direct', 'search', 'selective']);

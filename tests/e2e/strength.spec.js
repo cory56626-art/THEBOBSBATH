@@ -19,18 +19,18 @@ test('real hybrid search expands tactical positions offline and rejects a poison
   await expect.poll(() => page.evaluate(() => window.__INTUITION__.fen)).toBe(POISONED_PAWN);
 
   // The deployed worker must perform the whole decision locally once its model
-  // has loaded; an external chess engine cannot supply these search results.
+  // has loaded; no network requests should be needed for verification.
   await context.setOffline(true);
   await page.locator('#compare-modes').click();
   await expect(page.locator('#comparison-results tbody tr')).toHaveCount(3);
   await expect.poll(() => page.evaluate(() => window.__INTUITION__.busy)).toBe(false);
   const report = await page.evaluate(() => window.__INTUITION__.latestReport);
-  expect(report.engineVersion).toBe('intuition-hybrid-6');
+  expect(report.engineVersion).toBe('gato4-hybrid-1');
 
   for (const mode of ['search', 'selective']) {
     const decision = report.rows.find(row => row.mode === mode);
-    expect(decision.engineVersion).toBe('intuition-hybrid-6');
-    expect(decision.searchKind).toBe('neural-ordered-pvs');
+    expect(decision.engineVersion).toBe('gato4-hybrid-1');
+    expect(decision.searchKind).toBe('gato4-multipv');
     expect(decision.nodeUnit).toBe('tactical-position');
     expect(decision.inferenceCalls).toBe(1);
     expect(decision.nodes).toBeGreaterThan(100);

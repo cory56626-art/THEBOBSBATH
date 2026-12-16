@@ -1,6 +1,7 @@
 import { Chess } from 'chess.js';
 import { renderBoard } from './board.js';
-import { serializePosition, playUci, ENGINE_VERSION } from './engine.js';
+import { serializePosition, playUci } from './engine.js';
+import { ENGINE_VERSION } from './gato4.js';
 import { BENCHMARK_SUITES, rowsToCSV } from './benchmark.js';
 import defaultGate from './default-controller.json';
 import { BOT_PROFILE, BOTS, botById, formatInterval, generationLabel } from './bot-profile.js';
@@ -177,7 +178,7 @@ function updateControls(redraw = true) {
   if ($('play-engine') && battleRunning()) $('play-engine').disabled = true;
   $('play-engine').textContent = $('side')?.value === 'watch' ? watchRunning ? 'Pause watching' : 'Watch engines play' : 'Let engine move';
   if ($('mode-description')) $('mode-description').textContent = {
-    direct: 'One neural prediction. No tree search.', search: 'Neural move ordering with tactical search and capture analysis.', selective: 'A learned controller decides when to search. Untrained controllers always search.',
+    direct: 'One neural prediction. No tree search.', search: opponent().id === 'gato-4' ? 'Gato 3 proposes a move. Stockfish 19 Lite checks two lines locally.' : 'Neural move ordering with tactical search and capture analysis.', selective: 'A learned controller decides when to search. Untrained controllers always search.',
   }[$('mode')?.value || 'direct'];
   if (redraw && $('board')) renderBoard($('board'), game.fen(), { orientation, selected, targets: selected ? game.moves({ square: selected, verbose: true }).map(m => m.to) : [], lastMove, onSquareClick: handle(onSquare), disabled: !humanCanMove() });
 }

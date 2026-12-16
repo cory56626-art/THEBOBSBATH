@@ -1,10 +1,11 @@
 import { loadNeuralModel } from '../model/index.js';
+import { verifier } from './gato4.js';
 import { restorePosition } from './engine.js';
 import { engineFor } from './bots/engines.js';
 import { runSuite, runPairedMatches, calibrateController } from './benchmark.js';
 
 let active = null;
-const modelPromise = loadNeuralModel(message => postMessage({ type: 'loading', message }));
+const modelPromise = Promise.all([loadNeuralModel(message => postMessage({ type: 'loading', message })), verifier()]).then(([model]) => model);
 modelPromise.then(model => postMessage({ type: 'ready', metadata: model.metadata, modelId: model.metadata.modelId })).catch(error => postMessage({ type: 'init-error', error: error.message }));
 
 self.onmessage = async event => {

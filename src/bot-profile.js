@@ -3,6 +3,17 @@
  * applies only to that bot's own rated configuration. Engines live in the
  * worker (src/bots/engines.js); this module stays data-only for the page.
  */
+const GATO_4 = Object.freeze({
+  id: 'gato-4', name: 'Gato 4', engineVersion: 'gato4-hybrid-1', generation: 4,
+  summary: 'Gato 3 proposals checked by Stockfish 19 Lite in your browser.',
+  ratingNote: 'Stockfish 19 Lite verifies Gato 3’s proposals. 15 wins, 2 draws and 7 losses against Stockfish 19 Lite at nominal settings 2500–3100. 24 wins in 24 games against Gato 3.',
+  report: 'docs/AI-STRENGTH-GATO4.md',
+  rating: Object.freeze({
+    estimate: 2966, lower: 2571, upper: null, games: 24,
+    scale: 'Stockfish 19 Lite nominal UCI_Elo', provisional: true,
+    mode: 'search', budgetMs: 150, maxNodes: 1000000,
+  }),
+});
 const GATO_3 = Object.freeze({
   id: 'gato-3', name: 'Gato 3', engineVersion: 'intuition-hybrid-6', generation: 3,
   summary: 'Gato 2’s search with a Texel-tuned evaluation and in-game search memory.',
@@ -39,11 +50,11 @@ const GATO_1 = Object.freeze({
   }),
 });
 
-export const BOTS = Object.freeze([GATO_3, GATO_2, GATO_1]);
+export const BOTS = Object.freeze([GATO_4, GATO_3, GATO_2, GATO_1]);
 /** The newest released bot: the site's default opponent. */
 export const BOT_PROFILE = Object.freeze({
-  ...GATO_3,
-  previous: Object.freeze({ ...GATO_2, estimate: GATO_2.rating.estimate, lower: GATO_2.rating.lower, upper: GATO_2.rating.upper, headToHead: 'Gato 3 scored 85.5 of 120 color-reversed games against Gato 2' }),
+  ...GATO_4,
+  previous: Object.freeze({ ...GATO_3, ...GATO_3.rating, headToHead: '24 wins in 24 games against Gato 3' }),
 });
 export const botById = id => BOTS.find(bot => bot.id === id) || BOTS[0];
 const ORDINALS = ['', 'FIRST', 'SECOND', 'THIRD', 'FOURTH', 'FIFTH', 'SIXTH', 'SEVENTH', 'EIGHTH', 'NINTH', 'TENTH'];
