@@ -6,11 +6,11 @@
 const GATO_4 = Object.freeze({
   id: 'gato-4', name: 'Gato 4', engineVersion: 'gato4-bitboard-1', generation: 4,
   summary: 'Our own WebAssembly bitboard search with Gato self-play weights.',
-  ratingNote: '47 wins, one draw and no losses in 48 games against Gato 3 at 150 ms per move. The estimate extrapolates from one opponent, using Gato 3’s earlier 2334 rating. Its upper bound is unknown.',
+  ratingNote: 'Gato 4 scored 428.5 points in 1,000 games against five engines at 150 ms per move. We estimated its Elo using historical CCRL Blitz ratings. CCRL has not rated Gato 4 in this test.',
   report: 'docs/AI-STRENGTH-GATO4.md',
   rating: Object.freeze({
-    estimate: 3125, lower: 2492, upper: null, games: 48,
-    scale: 'Relative to Gato 3 (2334)', provisional: true,
+    estimate: 2795, lower: 2771, upper: 2819, games: 1000,
+    scale: 'Local estimate using historical CCRL Blitz ratings', provisional: true,
     mode: 'search', budgetMs: 150, maxNodes: 1000000,
   }),
 });
