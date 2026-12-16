@@ -1,0 +1,7 @@
+[
+ {"file":"Blunder","id":"Blunder 7.4.0","elo":2532,"source":"deanmchris/blunder","revision":"71dbc46371c64597de6d32ac8090e415e7278d58","options":{"UseBook":false}},
+ {"file":"Apotheosis","id":"Apotheosis v4.0.0","elo":2745,"source":"spamdrew128/Apotheosis","revision":"905b47aae6c62d85aa5e080a77a827fd15d63600","options":{"Overhead":1}},
+ {"file":"Mess","id":"Mess v0.3.0","elo":2780,"source":"raklaptudirm/mess","revision":"2e0c0544e7f43f29cacbca694805b92453114b05","options":{"Threads":1,"Ponder":false}},
+ {"file":"Polaris","id":"Polaris OpenBench","elo":3049,"source":"Ciekce/Polaris","revision":"42a205afec3ca5e0abf74ada1b78cb863ad9390e","options":{"Threads":1,"Move Overhead":1}},
+ {"file":"Weiss","id":"Weiss 2.0","elo":3335,"source":"TerjeKir/weiss","revision":"0db49c7270f5c6286a983390a5ea2780e1e0c9f4","options":{"Threads":1,"NoobBook":false,"OnlineSyzygy":false}}
+]
