@@ -227,7 +227,11 @@ async function engineMove() {
   if (!ready || busy || startingGame || game.isGameOver()) return;
   const expectedEpoch = gameEpoch;
   const expectedFen = game.fen();
+  const watching = watchRunning;
   const result = await request('choose', { ...settings(), mode: $('mode').value });
+  // A synchronous WASM iteration can finish before the worker reads
+  // cancel. Discard that reply if the viewer paused during the search.
+  if (watching && !watchRunning) return;
   if (gameEpoch !== expectedEpoch || game.fen() !== expectedFen || !result.move) return;
   const move = playUci(game, result.move);
   gameNotice = null;
