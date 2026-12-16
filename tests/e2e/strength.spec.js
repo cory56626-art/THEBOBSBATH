@@ -25,14 +25,14 @@ test('real hybrid search expands tactical positions offline and rejects a poison
   await expect(page.locator('#comparison-results tbody tr')).toHaveCount(3);
   await expect.poll(() => page.evaluate(() => window.__INTUITION__.busy)).toBe(false);
   const report = await page.evaluate(() => window.__INTUITION__.latestReport);
-  expect(report.engineVersion).toBe('intuition-hybrid-6');
+  expect(report.engineVersion).toBe('gato4-bitboard-1');
 
   for (const mode of ['search', 'selective']) {
     const decision = report.rows.find(row => row.mode === mode);
-    expect(decision.engineVersion).toBe('intuition-hybrid-6');
-    expect(decision.searchKind).toBe('neural-ordered-pvs');
+    expect(decision.engineVersion).toBe('gato4-bitboard-1');
+    expect(decision.searchKind).toBe('gato4-bitboard-pvs');
     expect(decision.nodeUnit).toBe('tactical-position');
-    expect(decision.inferenceCalls).toBe(1);
+    expect(decision.inferenceCalls).toBe(mode === 'search' ? 0 : 1);
     expect(decision.nodes).toBeGreaterThan(100);
     expect(decision.nodes).toBeLessThanOrEqual(32768);
     expect(decision.tacticalNodes).toBe(decision.nodes);

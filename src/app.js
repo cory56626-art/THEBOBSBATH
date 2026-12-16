@@ -1,6 +1,7 @@
 import { Chess } from 'chess.js';
 import { renderBoard } from './board.js';
-import { serializePosition, playUci, ENGINE_VERSION } from './engine.js';
+import { serializePosition, playUci } from './engine.js';
+import { ENGINE_VERSION } from './gato4.js';
 import { BENCHMARK_SUITES, rowsToCSV } from './benchmark.js';
 import defaultGate from './default-controller.json';
 import { BOT_PROFILE, BOTS, botById, formatInterval, generationLabel } from './bot-profile.js';
@@ -43,7 +44,7 @@ function request(type, options = {}, position = serializePosition(game), onProgr
   busy = true; activeId = id; updateControls();
   return new Promise((resolve, reject) => {
     pending.set(id, { resolve, reject, onProgress, type });
-    worker.postMessage({ id, type, position, options });
+    worker.postMessage({ id, type, position, options, gameEpoch });
     log('request', { id, type, options: { ...options, gate: options.gate ? { trained: options.gate.trained, modelId: options.gate.modelId } : null }, fen: position.fen });
   });
 }
@@ -177,7 +178,7 @@ function updateControls(redraw = true) {
   if ($('play-engine') && battleRunning()) $('play-engine').disabled = true;
   $('play-engine').textContent = $('side')?.value === 'watch' ? watchRunning ? 'Pause watching' : 'Watch engines play' : 'Let engine move';
   if ($('mode-description')) $('mode-description').textContent = {
-    direct: 'One neural prediction. No tree search.', search: 'Neural move ordering with tactical search and capture analysis.', selective: 'A learned controller decides when to search. Untrained controllers always search.',
+    direct: 'One neural prediction. No tree search.', search: opponent().id === 'gato-4' ? 'Gato 4 searches legal moves with its own bitboard engine.' : 'Neural move ordering with tactical search and capture analysis.', selective: 'A learned controller decides when to search. Untrained controllers always search.',
   }[$('mode')?.value || 'direct'];
   if (redraw && $('board')) renderBoard($('board'), game.fen(), { orientation, selected, targets: selected ? game.moves({ square: selected, verbose: true }).map(m => m.to) : [], lastMove, onSquareClick: handle(onSquare), disabled: !humanCanMove() });
 }
@@ -226,7 +227,11 @@ async function engineMove() {
   if (!ready || busy || startingGame || game.isGameOver()) return;
   const expectedEpoch = gameEpoch;
   const expectedFen = game.fen();
+  const watching = watchRunning;
   const result = await request('choose', { ...settings(), mode: $('mode').value });
+  // A synchronous WASM iteration can finish before the worker reads
+  // cancel. Discard that reply if the viewer paused during the search.
+  if (watching && !watchRunning) return;
   if (gameEpoch !== expectedEpoch || game.fen() !== expectedFen || !result.move) return;
   const move = playUci(game, result.move);
   gameNotice = null;

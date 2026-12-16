@@ -4,17 +4,18 @@
  * tests/bot-snapshots.test.js), so playing "Gato 1" here plays the same engine
  * that earned Gato 1's rating.
  */
-import * as active from '../engine.js';
+import * as active from '../gato4.js';
+import * as gato3 from '../engine.js';
 import * as gato2 from './gato2/engine.js';
 import * as gato1 from './gato1/engine.js';
 
 export const ENGINES = Object.freeze({
-  // Gato 3 is the active engine; tests pin its source graph to the rated 94eab0e.
-  'gato-3': active,
+  'gato-4': active,
+  'gato-3': gato3,
   'gato-2': gato2,
   'gato-1': gato1,
 });
-/** The engine in src/engine.js: the newest released Gato until the next one is frozen. */
+/** The newest released Gato until the next one is frozen. */
 export const ACTIVE_ENGINE = active;
 
 export function engineFor(botId) {
