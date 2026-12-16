@@ -44,7 +44,7 @@ function request(type, options = {}, position = serializePosition(game), onProgr
   busy = true; activeId = id; updateControls();
   return new Promise((resolve, reject) => {
     pending.set(id, { resolve, reject, onProgress, type });
-    worker.postMessage({ id, type, position, options });
+    worker.postMessage({ id, type, position, options, gameEpoch });
     log('request', { id, type, options: { ...options, gate: options.gate ? { trained: options.gate.trained, modelId: options.gate.modelId } : null }, fen: position.fen });
   });
 }
@@ -178,7 +178,7 @@ function updateControls(redraw = true) {
   if ($('play-engine') && battleRunning()) $('play-engine').disabled = true;
   $('play-engine').textContent = $('side')?.value === 'watch' ? watchRunning ? 'Pause watching' : 'Watch engines play' : 'Let engine move';
   if ($('mode-description')) $('mode-description').textContent = {
-    direct: 'One neural prediction. No tree search.', search: opponent().id === 'gato-4' ? 'Gato 3 proposes a move. Stockfish 19 Lite checks two lines locally.' : 'Neural move ordering with tactical search and capture analysis.', selective: 'A learned controller decides when to search. Untrained controllers always search.',
+    direct: 'One neural prediction. No tree search.', search: opponent().id === 'gato-4' ? 'Gato 4 searches legal moves with its own bitboard engine.' : 'Neural move ordering with tactical search and capture analysis.', selective: 'A learned controller decides when to search. Untrained controllers always search.',
   }[$('mode')?.value || 'direct'];
   if (redraw && $('board')) renderBoard($('board'), game.fen(), { orientation, selected, targets: selected ? game.moves({ square: selected, verbose: true }).map(m => m.to) : [], lastMove, onSquareClick: handle(onSquare), disabled: !humanCanMove() });
 }
