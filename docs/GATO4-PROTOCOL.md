@@ -16,3 +16,12 @@ historical 2334 as a rough reference. Use the repository's conservative
 paired sampling interval. The reference itself has uncertainty. This
 comparison neither runs an external engine nor consumes any more of
 the five games already played by the withdrawn version.
+
+## Separate rating sample
+
+Added after the comparison started, before any games in this sample.
+Keep the first 24 as the selection test. Also play lines 13–24 with
+colors reversed under identical settings, regardless of the outcome
+of the first 24. Report each half and use all 48 games for the main
+rating fit. A perfect score has no finite logistic estimate. In that
+case publish only a lower bound.
