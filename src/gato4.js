@@ -92,7 +92,9 @@ export async function chooseMove(game, model, options = {}) {
   const { best, variations, work } = await engine.search(
     game,
     Math.max(1, Math.floor(budget - (performance.now() - start))),
-    cap - proposal.nodes,
+    // UCI polls its stop condition periodically. Leave a polling allowance
+    // on the smaller node presets where the node limit usually binds.
+    cap - proposal.nodes - (cap < 1000000 ? 1024 : 0),
   );
   options.signal?.throwIfAborted();
   const move = selectMove(proposal.move, best, variations);
