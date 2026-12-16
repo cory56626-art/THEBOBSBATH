@@ -36,10 +36,13 @@ test('real hybrid search expands tactical positions offline and rejects a poison
     expect(decision.nodes).toBeGreaterThan(100);
     expect(decision.nodes).toBeLessThanOrEqual(32768);
     expect(decision.tacticalNodes).toBe(decision.nodes);
-    expect(decision.qNodes).toBeGreaterThan(0);
+    // UCI exposes aggregate work. qNodes counts only the short Gato 3 proposal.
+    expect(decision.verifierNodes).toBeGreaterThan(100);
+    expect(decision.qNodes).toBeLessThanOrEqual(decision.nodes - decision.verifierNodes);
+    expect(initial.moves({ verbose: true }).some(move => move.lan === decision.proposal)).toBe(true);
     expect(decision.depth).toBeGreaterThanOrEqual(2);
     expect(decision.completedIterations).toBeGreaterThanOrEqual(2);
-    expect(decision.valueSource).toBe('tactical-search');
+    expect(decision.valueSource).toBe('stockfish-19-lite');
     expect(Number.isFinite(decision.scoreCp)).toBe(true);
     expect(decision.move).not.toBe('e2e5');
     const replay = new Chess(POISONED_PAWN);

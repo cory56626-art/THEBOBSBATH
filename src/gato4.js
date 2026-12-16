@@ -115,6 +115,7 @@ export async function chooseMove(game, model, options = {}) {
     depth: line?.depth || 0,
     completedIterations: line?.depth || 0,
     pv: line?.pv || [move],
+    valueSource: 'stockfish-19-lite',
     scoreCp: line?.cp ?? null,
     value: Math.tanh((line?.cp || 0) / 600),
     proven: false,
