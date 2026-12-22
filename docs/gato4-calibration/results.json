@@ -1,0 +1,108 @@
+{
+  "games": 1000,
+  "points": 428.5,
+  "estimate": 2795,
+  "lower": 2771,
+  "upper": 2819,
+  "samples": 20000,
+  "seed": 271828,
+  "byOpponent": [
+    {
+      "name": "Blunder",
+      "elo": 2532,
+      "points": 149,
+      "games": 200,
+      "performance": 2718,
+      "without": 2813,
+      "wins": 137,
+      "draws": 24,
+      "losses": 39,
+      "timing": {
+        "count": 12378,
+        "meanMs": 154.1,
+        "medianMs": 153,
+        "p95Ms": 161,
+        "maxMs": 329
+      }
+    },
+    {
+      "name": "Apotheosis",
+      "elo": 2745,
+      "points": 100,
+      "games": 200,
+      "performance": 2745,
+      "without": 2816,
+      "wins": 73,
+      "draws": 54,
+      "losses": 73,
+      "timing": {
+        "count": 13557,
+        "meanMs": 123.4,
+        "medianMs": 121,
+        "p95Ms": 153,
+        "maxMs": 290
+      }
+    },
+    {
+      "name": "Mess",
+      "elo": 2780,
+      "points": 111.5,
+      "games": 200,
+      "performance": 2820,
+      "without": 2784,
+      "wins": 98,
+      "draws": 27,
+      "losses": 75,
+      "timing": {
+        "count": 12563,
+        "meanMs": 154.6,
+        "medianMs": 153,
+        "p95Ms": 163,
+        "maxMs": 368
+      }
+    },
+    {
+      "name": "Polaris",
+      "elo": 3049,
+      "points": 57,
+      "games": 200,
+      "performance": 2889,
+      "without": 2770,
+      "wins": 35,
+      "draws": 44,
+      "losses": 121,
+      "timing": {
+        "count": 13278,
+        "meanMs": 148,
+        "medianMs": 150,
+        "p95Ms": 156,
+        "maxMs": 282
+      }
+    },
+    {
+      "name": "Weiss",
+      "elo": 3335,
+      "points": 11,
+      "games": 200,
+      "performance": 2841,
+      "without": 2792,
+      "wins": 3,
+      "draws": 16,
+      "losses": 181,
+      "timing": {
+        "count": 10618,
+        "meanMs": 138.8,
+        "medianMs": 145,
+        "p95Ms": 150,
+        "maxMs": 259
+      }
+    }
+  ],
+  "gatoTime": {
+    "count": 62317,
+    "meanMs": 140.3,
+    "medianMs": 149,
+    "p95Ms": 151,
+    "maxMs": 342
+  }
+}

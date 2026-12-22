@@ -2,18 +2,18 @@
 
 [Play on GitHub Pages](https://cory56626-art.github.io/THEBOBSBATH/) · [Match report and replays](docs/AI-STRENGTH-GATO4.md)
 
-Gato 4 won **23 of 24 games** against Gato 3 in the selection match. The remaining game was drawn. Both had 150 ms per move and played each opening as White and Black.
+Gato 4 measured **about 2795 Elo** over **1,000 games** against five reference engines at 150 ms per move. It scored 346 wins, 165 draws and 489 losses. Each opening was played with both colors.
 
 Gato 4 runs our own [bitboard engine](native/gato4.c) in WebAssembly. Search uses our Gato self-play evaluation weights, with new terms for king pressure, loose pieces and pawn races. It needs no external engine or neural inference. All three older bots remain playable.
 
 | Bot | Engine | Provisional Elo | 95% interval | Report |
 | --- | --- | ---: | --- | --- |
-| **Gato 4** | Independent bitboard search | ≈3125 | 2492 – unbounded | [Gato 4](docs/AI-STRENGTH-GATO4.md) |
+| **Gato 4** | Independent bitboard search | ≈2795 | 2771–2819 | [Gato 4](docs/AI-STRENGTH-GATO4.md) |
 | Gato 3 | Gato 2's search + Texel-tuned evaluation + in-game search memory | ≈2334 | 2087–2528 | [Gato 3](docs/AI-STRENGTH-GATO3.md) |
 | Gato 2 | Fast PVS search on its own board | ≈2278 | 1933 – unbounded | [Gato 2](docs/AI-STRENGTH-GATO2.md) |
 | Gato 1 | Neural ordering + chess.js tactical search | ≈1650 | 1289–2047 | [Gato 1](docs/AI-STRENGTH-V4.md) |
 
-Gato 4’s provisional estimate uses Gato 3’s historical 2334 as its reference. The earlier estimates come from separate opponent ladders. The intervals cover sampling only. No estimate represents a human or online rating. [Comparison protocol](docs/GATO4-PROTOCOL.md) · [Earlier Elo methodology](docs/ELO-METHODOLOGY.md)
+Gato 4’s estimate uses historical CCRL Blitz ratings as references. The 95% interval covers sampling error only. Hardware, clocks and the opponent pool can also affect results. This local test gives no official CCRL or human rating. Older bots used different rating scales. [Calibration protocol](docs/gato4-calibration/protocol.md) · [Earlier Elo methodology](docs/ELO-METHODOLOGY.md)
 
 ## Try it
 
