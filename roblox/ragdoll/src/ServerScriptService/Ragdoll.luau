@@ -1,6 +1,7 @@
 --!strict
 -- Active ragdoll for an R15 model.
---   local rig = Ragdoll.setup(model)        -- once: builds the joints (disabled) next to the Motor6Ds
+--   Ragdoll.weigh(model, stuff)             -- once per kind of body: what each part weighs, how it grips and bounces
+--   local rig = Ragdoll.setup(model, stuff) -- once: builds the joints (disabled) next to the Motor6Ds
 --   Ragdoll.fall(rig)                       -- motors off, joints on: the body is all physics
 --   Ragdoll.pose(rig, "brace", strength, t) -- "muscles": each joint pulls toward a pose (0 = limp)
 --   local blend = Ragdoll.stand(rig, cf)    -- back on its feet at cf; returns the lying pose as Motor6D
@@ -75,6 +76,7 @@ export type Rig = {
 	collide: { [BasePart]: boolean },
 	ragdolled: boolean,
 	limp: { [string]: boolean }, -- joints whose bone is broken: no muscle
+	stiff: number, -- how strong its joints are (Characters.STUFF)
 }
 
 -- a frame whose X (primary) axis is `axis`, with Y as close to `up` as possible
@@ -97,9 +99,35 @@ local function attach(parent: BasePart, name: string, cf: CFrame): Attachment
 	return a
 end
 
-local PHYS = PhysicalProperties.new(0.9, 0.55, 0.04, 1, 1)
+-- how a person's weight is shared out, and what a whole rubber body weighs (Roblox mass units)
+local WEIGHT = 14
+local SHARE = { Head = 0.075, UpperTorso = 0.27, LowerTorso = 0.15, UpperArm = 0.032, LowerArm = 0.022, Hand = 0.012,
+	UpperLeg = 0.115, LowerLeg = 0.05, Foot = 0.02 }
+-- what touches the world while it stands: arms and legs swing freely until it goes down
+local STANDING = { Head = true, UpperTorso = true, LowerTorso = true }
 
-function Ragdoll.setup(model: Model): Rig
+-- Every character is made of parts of its own size, so each part's density is set to give it a person's share of the
+-- weight: heavy trunk and thighs, light forearms and hands. That is most of what makes a fall look right.
+function Ragdoll.weigh(model: Model, stuff: any)
+	for _, p in model:GetChildren() do
+		if not p:IsA("BasePart") then
+			continue
+		end
+		p.CollisionGroup = "Dummies"
+		if p.Name == "HumanoidRootPart" then
+			p.CustomPhysicalProperties = PhysicalProperties.new(0.01, 0.3, 0)
+			continue
+		end
+		local share = SHARE[(p.Name:gsub("^Left", ""):gsub("^Right", ""))] or 0.02
+		p.CustomPhysicalProperties = PhysicalProperties.new(1, stuff.friction, stuff.bounce, 1, 1)
+		local density = math.clamp(WEIGHT * stuff.mass * share / math.max(p:GetMass(), 1e-3), 0.02, 60)
+		-- weights of 1: a body slides and bounces by what it's made of, not by an average with the floor
+		p.CustomPhysicalProperties = PhysicalProperties.new(density, stuff.friction, stuff.bounce, 1, if stuff.bounce > 0.3 then 4 else 1)
+		p.CanCollide = STANDING[p.Name] == true
+	end
+end
+
+function Ragdoll.setup(model: Model, stuff: any?): Rig
 	local hum = model:FindFirstChildOfClass("Humanoid") :: Humanoid
 	local hrp = model:FindFirstChild("HumanoidRootPart") :: BasePart
 	local rig: Rig = {
@@ -112,6 +140,7 @@ function Ragdoll.setup(model: Model): Rig
 		collide = {},
 		ragdolled = false,
 		limp = {},
+		stiff = if stuff then stuff.stiff else 1,
 	}
 	hum.BreakJointsOnDeath = false
 	hum.RequiresNeck = false
@@ -121,8 +150,6 @@ function Ragdoll.setup(model: Model): Rig
 		if p:IsA("BasePart") and p ~= hrp and p.Parent == model then
 			rig.parts[p.Name] = p
 			rig.collide[p] = p.CanCollide
-			p.CustomPhysicalProperties = PHYS
-			-- (CollisionFidelity can only be set in Studio, not by a running game: the body keeps its default)
 		end
 	end
 	local folder = Instance.new("Folder")
@@ -276,7 +303,7 @@ function Ragdoll.pose(rig: Rig, pose: { [string]: CFrame }?, strength: number)
 			continue
 		end
 		j.musc.Enabled = true
-		j.musc.MaxTorque = j.spec.torque * s
+		j.musc.MaxTorque = j.spec.torque * s * rig.stiff
 		local q = pose and pose[name] or CFrame.identity
 		j.target.CFrame = j.base * q
 	end

@@ -1,6 +1,7 @@
 -- A shift is a loop of short visits. Direct wandering stays cheap. Route around
 -- obstacles only when an NPC actually stops making progress toward its next stop.
 local Players=game:GetService("Players")
+local Characters=require(game:GetService("ReplicatedStorage"):WaitForChild("Characters"))
 local Paths=game:GetService("PathfindingService")
 local Crew={}
 local V=Vector3.new
@@ -31,6 +32,9 @@ local routes={
 	{"Inspector","glass","yard","control","pumps"},
 	{"Spotter","crossing","dispatch","garage","plaza"},
 }
+-- the jobs, in the order the crew turns up (Dummies.pick)
+Crew.JOBS={}
+for i,r in routes do Crew.JOBS[i]=r[1] end
 local names={"Pip","Nico","Jo","Bea","Milo","Tess","Otis","Rae","Kim","Kit","Remy","Ash","Bo","Jules","Sam","Kai","Finn","Lou"}
 local exchange={
 	{"Do you still have my keys?","Check the pickup. Again."},
@@ -55,20 +59,23 @@ function Crew.release(d)
 	c.prompt.ActionText="Walk with me"
 end
 function Crew.attach(d)
-	local route=routes[(d.id-1)%#routes+1]
+	local who=Characters.LIST[d.character]
+	-- everyone dresses for their own job; the odd ones (a skeleton, a snowman...) tag along on anyone's round
+	local route=routes[table.find(Crew.JOBS,who.job or "") or math.random(#routes)]
+	local job=who.job or who.title
 	local name=names[(d.id-1)%#names+1]
 	d.model:SetAttribute("Callsign",name)
-	d.model:SetAttribute("Job",route[1])
+	d.model:SetAttribute("Job",job)
 	local pp=Instance.new("ProximityPrompt")
 	pp.Name="Invite"
 	pp.ActionText="Walk with me"
-	pp.ObjectText=name.."  •  "..route[1]
+	pp.ObjectText=name.."  •  "..job
 	pp.KeyboardKeyCode=Enum.KeyCode.F
 	pp.MaxActivationDistance=7
 	pp.HoldDuration=0.28
 	pp.RequiresLineOfSight=false
 	pp.Parent=d.hrp
-	local c={route=route,name=name,index=2,quiet=0,ready=0,delay=0,waitUntil=0,stuck=0,
+	local c={route=route,name=name,hello=who.hello,index=2,quiet=0,ready=0,delay=0,waitUntil=0,stuck=0,
 		nextTalk=os.clock()+7,blockedUntil=0,waitFor=0,started=os.clock(),prompt=pp,serial=0}
 	d.crew=c
 	pp.Triggered:Connect(function(p)
@@ -178,7 +185,7 @@ function Crew.routine(d,now)
 	if (d.hrp.Position-target).Magnitude<4.2 or now-c.started>48 then
 		if now-c.started<=48 then
 			label(d,stop[3])
-			say(d,stop[4],now)
+			say(d,if c.hello and math.random()<0.6 then c.hello[math.random(#c.hello)] else stop[4],now)
 			c.delay=now+math.random(5,10)
 		end
 		c.started=now

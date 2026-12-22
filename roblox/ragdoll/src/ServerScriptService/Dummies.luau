@@ -1,9 +1,10 @@
 --!strict
--- The dummies: R15 bodies with real joints (Ragdoll), a body model (Bones) and a small mind.
+-- The dummies: whole characters (Characters, ServerStorage.Characters) with real joints (Ragdoll), a body model (Bones)
+-- and a small mind.
 --   local dummies = Dummies.new(ctx)   ctx = { folder, spawns = { CFrame }, zones = { {center, radius} },
 --                                              fx = function(kind, data), reward = function(player, event, tags, n),
 --                                              exclude = { Instance } }
---   dummies:spawn(cf?)                  -> d
+--   dummies:spawn(cf?, character?, colour?) -> d   (without a character: whoever is next, Dummies.pick)
 --   dummies:find(part)                  -> d? (the dummy a part belongs to)
 --   dummies:trace(d, origin, dir, power, thick, onlyPart?, boneCost?) -> path, entryPart?, entryPos?
 --   dummies:hit(d, part, amount, kind, dir, knock, pos, player?, weaponId?, path?)
@@ -20,10 +21,11 @@
 local Players = game:GetService("Players")
 local PhysicsService = game:GetService("PhysicsService")
 local RS = game:GetService("ReplicatedStorage")
+local ServerStorage = game:GetService("ServerStorage")
 local Bones = require(RS:WaitForChild("Bones"))
 local Anatomy = require(RS:WaitForChild("Anatomy"))
 local Ragdoll = require(script.Parent:WaitForChild("Ragdoll"))
-local DummyBody = require(script.Parent:WaitForChild("DummyBody"))
+local Characters = require(RS:WaitForChild("Characters"))
 
 local Crew = require(script.Parent:WaitForChild("Crew"))
 local Mind = require(script.Parent:WaitForChild("SocialMind"))
@@ -43,13 +45,6 @@ pcall(function()
 	PhysicsService:RegisterCollisionGroup("Dummies")
 end)
 
-local LOOKS = {
-	{ name = "Crash Test", body = Color3.fromRGB(240, 196, 40), joint = Color3.fromRGB(30, 30, 32), marker = true },
-	{ name = "Lab Grey", body = Color3.fromRGB(196, 198, 204), joint = Color3.fromRGB(60, 62, 70), marker = true },
-	{ name = "Safety Orange", body = Color3.fromRGB(236, 120, 36), joint = Color3.fromRGB(34, 34, 36), marker = true },
-	{ name = "Steel Blue", body = Color3.fromRGB(96, 128, 168), joint = Color3.fromRGB(38, 40, 46), marker = true },
-	{ name = "Bone White", body = Color3.fromRGB(232, 226, 210), joint = Color3.fromRGB(110, 100, 86), marker = false },
-}
 local PERSONAS = { "calm", "calm", "scared", "scared", "angry" }
 
 export type Dummy = {
@@ -59,7 +54,9 @@ export type Dummy = {
 	body: Bones.Body,
 	hum: Humanoid,
 	hrp: BasePart,
-	look: string,
+	character: string, -- a key of Characters.LIST
+	stuff: Characters.Stuff, -- what it's made of
+	flesh: { [string]: { cf: CFrame, size: Vector3 } }, -- where the body is inside each part (Anatomy.FLESH)
 	persona: string,
 	mind: Mind.Memory,
 	crew: any?,
@@ -99,65 +96,82 @@ function Dummies.new(ctx: any)
 	self.list = {} :: { Dummy }
 	self.byModel = {} :: { [Model]: Dummy }
 	self.nextId = 0
-	self.template = nil :: Model?
-	self.markerId = ctx.markerDecal
+	self.templates = {} :: { [string]: Model }
+	self.turn = 0 -- whose turn it is (pick)
+	self.shift = 0
+	self.bag = {} :: { string }
 	return self
 end
 
--- one blank R15 body, made once (avatar loading is slow), cloned for every dummy
-function Dummies.makeTemplate(self: any): Model
-	if self.template then
-		return self.template
+-- one body of each character, ready to clone (they're baked into the place file: tools/bake_characters.py)
+function Dummies.makeTemplate(self: any, key: string): Model
+	local made = self.templates[key]
+	if made then
+		return made
 	end
-	local desc = Instance.new("HumanoidDescription")
-	-- human proportions (longer legs, narrower shoulders, a smaller head), not the stocky default
-	desc.BodyTypeScale = 1
-	desc.ProportionScale = 1
-	local model = Players:CreateHumanoidModelFromDescription(desc, Enum.HumanoidRigType.R15)
-	model.Name = "Dummy"
-	for _, d in model:GetDescendants() do
-		-- no Animator: clients animate dummies themselves (DummyAnim), and an Animator would overwrite that
-		if d:IsA("Script") or d:IsA("LocalScript") or d:IsA("Animator") or (d:IsA("Decal") and d.Name == "face") then
-			d:Destroy()
-		end
+	local folder = ServerStorage:WaitForChild("Characters")
+	local source = folder:FindFirstChild(key)
+	if not source then
+		error("no character called " .. key)
 	end
-	-- Roblox now builds avatars with AnimationConstraint joints (and its own ball sockets). Dummies use classic
-	-- Motor6D joints instead, with this game's own ragdoll joints and muscles (Ragdoll.setup): one Motor6D per
-	-- AnimationConstraint, at the same two attachments.
-	for _, j in model:GetDescendants() do
-		if j:IsA("AnimationConstraint") then
-			local a0, a1 = j.Attachment0, j.Attachment1
-			if a0 and a1 and a0.Parent and a1.Parent and a0.Parent:IsA("BasePart") and a1.Parent:IsA("BasePart") then
-				local m = Instance.new("Motor6D")
-				m.Name = j.Name
-				m.Part0 = a0.Parent :: BasePart
-				m.Part1 = a1.Parent :: BasePart
-				m.C0 = a0.CFrame
-				m.C1 = a1.CFrame
-				m.Parent = j.Parent
-			end
-			j:Destroy()
-		elseif j:IsA("BallSocketConstraint") or j:IsA("NoCollisionConstraint") or j:IsA("WrapTarget")
-			or j:IsA("FaceControls") then
-			j:Destroy()
-		end
-	end
-	-- the crash-test dummy's shell over the invisible R15 body (DummyBody)
-	DummyBody.build(model)
+	local model = source:Clone()
 	local hum = model:FindFirstChildOfClass("Humanoid") :: Humanoid
 	hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
 	hum.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
 	hum.NameDisplayDistance = 0
-	self.template = model
+	Ragdoll.weigh(model, Characters.stuff(key))
+	self.templates[key] = model
 	return model
 end
 
-local function paint(model: Model, look: any, marker: string?)
-	local bc = model:FindFirstChildOfClass("BodyColors")
-	if bc then
-		bc:Destroy()
+-- Who comes next: the crew takes turns, and twice in every five it's one of the odd ones (a skeleton, a robot, a
+-- gummy...). They come out of a shuffled bag, so all of them show up before any comes round again; the winter ones go in
+-- twice in December.
+function Dummies.pick(self: any): string
+	self.turn += 1
+	local slot = self.turn % 5
+	if slot ~= 2 and slot ~= 4 then
+		self.shift = self.shift % #Crew.JOBS + 1
+		return Characters.BY_JOB[Crew.JOBS[self.shift]] or "crash"
 	end
-	DummyBody.paint(model, look, marker)
+	if #self.bag == 0 then
+		local december = os.date("!*t").month == 12
+		for _, key in Characters.SPECIALS do
+			for _ = 1, if december and Characters.LIST[key].festive then 2 else 1 do
+				table.insert(self.bag, math.random(#self.bag + 1), key)
+			end
+		end
+	end
+	-- not one that's already walking about, if there's another
+	for i = #self.bag, 1, -1 do
+		local about = false
+		for _, d in self.list do
+			about = about or d.character == self.bag[i]
+		end
+		if not about then
+			return table.remove(self.bag, i) :: string
+		end
+	end
+	return table.remove(self.bag) :: string
+end
+
+-- where the body is inside each part's clothes, in the part's own space
+local function fleshOf(rig: any, scale: number): { [string]: { cf: CFrame, size: Vector3 } }
+	local out = {}
+	local function add(name: string, motor: Motor6D)
+		local c, s = Anatomy.flesh(name)
+		out[name] = { cf = motor.C1 * CFrame.new(c[1] * scale, c[2] * scale, c[3] * scale),
+			size = Vector3.new(s[1], s[2], s[3]) * scale }
+	end
+	for joint, part in Ragdoll.CHILD do
+		if rig.joints[joint] then
+			add(part, rig.joints[joint].motor)
+		end
+	end
+	if rig.root then
+		add("LowerTorso", rig.root)
+	end
+	return out
 end
 
 function Dummies.aliveCount(self: any): number
@@ -170,37 +184,43 @@ function Dummies.aliveCount(self: any): number
 	return n
 end
 
--- a fresh dummy at cf (or at a random spawn pad)
-function Dummies.spawn(self: any, cf: CFrame?, lookIndex: number?): Dummy?
+-- a fresh dummy at cf (or at a random spawn pad): `character` is a key of Characters.LIST, `colour` a "#rrggbb" for its
+-- plastic (one of the character's own without it)
+function Dummies.spawn(self: any, cf: CFrame?, character: string?, colour: string?): Dummy?
 	if self:aliveCount() >= MAX_ALIVE or #self.list >= MAX_TOTAL then
 		return nil
 	end
-	local template = self:makeTemplate()
+	local key = if character and Characters.LIST[character] then character else self:pick()
+	local who = Characters.LIST[key]
+	local stuff = Characters.stuff(key)
+	local template = self:makeTemplate(key)
 	self.nextId += 1
 	local model = template:Clone()
-	local look = LOOKS[lookIndex or math.random(#LOOKS)]
-	paint(model, look, self.markerId)
+	-- the texture is see-through where the plastic (or skin) shows: the part's own colour fills it
+	local tint = Color3.fromHex(colour or who.tints[math.random(#who.tints)])
+	for _, p in model:GetChildren() do
+		if p:IsA("MeshPart") then
+			p.Color = tint
+		end
+	end
 	model.Name = "Dummy" .. self.nextId
 	local hum = model:FindFirstChildOfClass("Humanoid") :: Humanoid
 	local hrp = model:FindFirstChild("HumanoidRootPart") :: BasePart
 	local at = cf or self.ctx.spawns[math.random(#self.ctx.spawns)]
 	local standY = hum.HipHeight + hrp.Size.Y / 2
 	model:PivotTo(CFrame.new(at.Position + Vector3.new(0, standY + 0.2, 0)) * at.Rotation)
-	for _, p in model:GetDescendants() do
-		if p:IsA("BasePart") then
-			p.CollisionGroup = "Dummies"
-		end
-	end
 	model:SetAttribute("Dummy", true)
-	model:SetAttribute("Look", look.name)
+	model:SetAttribute("Character", key)
+	model:SetAttribute("Look", who.title)
+	model:SetAttribute("Stuff", who.stuff)
 	model.Parent = self.ctx.folder
-	local okRig, rig = pcall(Ragdoll.setup, model)
+	local okRig, rig = pcall(Ragdoll.setup, model, stuff)
 	if not okRig then
-		model:Destroy() -- no half-built shells left standing about
+		model:Destroy() -- no half-built bodies left standing about
 		error(rig, 0)
 	end
 	Ragdoll.serverOwn(rig)
-	local persona = PERSONAS[math.random(#PERSONAS)]
+	local persona = who.persona or PERSONAS[math.random(#PERSONAS)]
 	hum.WalkSpeed = if persona == "scared" then 6.5 else 5.5
 	local now = os.clock()
 	local d: Dummy = {
@@ -210,7 +230,9 @@ function Dummies.spawn(self: any, cf: CFrame?, lookIndex: number?): Dummy?
 		body = Bones.new(),
 		hum = hum,
 		hrp = hrp,
-		look = look.name,
+		character = key,
+		stuff = stuff,
+		flesh = fleshOf(rig, 1),
 		persona = persona,
 		mind = Mind.new(self.nextId),
 		state = "stand",
@@ -282,7 +304,9 @@ function Dummies.publish(self: any, d: Dummy)
 	-- open arteries near the skin, for the client to spurt: "Part:x,y,z;..." (part-local studs)
 	local art = table.create(#b.arteries)
 	for _, a in b.arteries do
-		table.insert(art, ("%s:%.2f,%.2f,%.2f"):format(a.part, a.at[1], a.at[2], a.at[3]))
+		-- (Anatomy's points are in the flesh's own box)
+		local at = d.flesh[a.part].cf * Vector3.new(a.at[1], a.at[2], a.at[3])
+		table.insert(art, ("%s:%.2f,%.2f,%.2f"):format(a.part, at.X, at.Y, at.Z))
 	end
 	m:SetAttribute("Arteries", table.concat(art, ";"))
 	-- one character per bone, in Bones.PARTS order: "X" broken, else 0-9 how hurt it is
@@ -316,8 +340,8 @@ function Dummies.publish(self: any, d: Dummy)
 	end
 end
 
--- Follow a straight path through a dummy's body (Anatomy.trace): `origin` and `dir` in the world. Only the visible
--- body counts. `onlyPart` limits it to one part (a blow lands on the part it lands on). Returns the path, the part
+-- Follow a straight path through a dummy's body (Anatomy.trace): `origin` and `dir` in the world. Only the body counts,
+-- not what it wears. `onlyPart` limits it to one part (a blow lands on the part it lands on). Returns the path, the part
 -- it went in through and where (nil if it passed the body by).
 function Dummies.trace(self: any, d: Dummy, origin: Vector3, dir: Vector3, power: number, thick: number,
 	onlyPart: BasePart?, boneCost: number?): (Anatomy.Path, BasePart?, Vector3?)
@@ -326,14 +350,13 @@ function Dummies.trace(self: any, d: Dummy, origin: Vector3, dir: Vector3, power
 	for _, name in Bones.PARTS do
 		local p = d.rig.parts[name] :: BasePart?
 		if p and (not onlyPart or p == onlyPart) then
-			local o = p.CFrame:PointToObjectSpace(origin)
-			local v = p.CFrame:VectorToObjectSpace(u)
-			local inset = p:GetAttribute("SkinInset")
-			local iv = if typeof(inset) == "Vector3" then inset else Vector3.zero
+			local flesh = d.flesh[name]
+			local cf = p.CFrame * flesh.cf
+			local o = cf:PointToObjectSpace(origin)
+			local v = cf:VectorToObjectSpace(u)
 			table.insert(rays, {
 				name = name,
-				size = { p.Size.X, p.Size.Y, p.Size.Z },
-				inset = { iv.X, iv.Y, iv.Z },
+				size = { flesh.size.X, flesh.size.Y, flesh.size.Z },
 				o = { o.X, o.Y, o.Z },
 				d = { v.X, v.Y, v.Z },
 			})
@@ -386,7 +409,8 @@ function Dummies.push(self: any, d: Dummy, dir: Vector3, knock: number, part: Ba
 	end
 	local u = dir.Unit
 	d.ignoreUntil = os.clock() + 0.15
-	knock *= K
+	-- the same blow moves a straw man further than a robot
+	knock *= K / math.sqrt(d.stuff.mass)
 	for _, p in d.rig.parts do
 		p:ApplyImpulse(u * knock * 0.55 * p:GetMass())
 	end
@@ -463,7 +487,8 @@ function Dummies.hit(self: any, d: Dummy, part: BasePart, amount: number, kind: 
 	end
 	local wasAlive = d.body.alive
 	local mob0 = Bones.mobility(d.body)
-	local res = Bones.hit(d.body, partName, amount, kind, path, share)
+	-- metal shrugs off what a biscuit doesn't
+	local res = Bones.hit(d.body, partName, amount * (d.stuff.tough or 1), kind, path, share)
 	local tags = { weaponId or "trap", kind }
 	local worst = Anatomy.worst(res.new)
 	if player and wasAlive then

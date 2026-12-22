@@ -17,7 +17,6 @@ local RS = game:GetService("ReplicatedStorage")
 
 local Weapons = require(RS:WaitForChild("Weapons"))
 local WeaponModels = require(RS:WaitForChild("WeaponModels"))
-local Assets = require(RS:WaitForChild("Assets"))
 local SSS = script.Parent
 local MapBuild = require(SSS:WaitForChild("MapBuild"))
 local Dummies = require(SSS:WaitForChild("Dummies"))
@@ -79,7 +78,7 @@ local function fx(kind: string, info: any)
 			if info.died then " (killed it)" else ""))
 	elseif kind == "ko" then
 		T.sample("ko", "body", ("%s is dead: %s (injuries: %s)"):format(info.model.Name, tostring(info.cause),
-			tostring(info.model:GetAttribute("Injuries")):gsub("|", ", ")))
+			(tostring(info.model:GetAttribute("Injuries")):gsub("|", ", "))))
 	elseif kind == "getup" then
 		T.sample("getup", "body", ("%s gets up (%s)"):format(info.model.Name, if info.prone then "from its front" else "from its back"))
 	end
@@ -144,7 +143,6 @@ local dummies = Dummies.new({
 	fx = fx,
 	reward = reward,
 	shove = shove,
-	markerDecal = if Assets.marker ~= "" then Assets.marker else nil,
 	notify = notify,
 })
 
@@ -401,7 +399,7 @@ if not RunService:IsStudio() then
 			end)
 		end)
 		if claimed then
-			local ok, err = pcall(SelfTest.run, if Assets.marker ~= "" then Assets.marker else nil)
+			local ok, err = pcall(SelfTest.run)
 			if not ok then
 				local add = _G.DiagAdd
 				if type(add) == "function" then

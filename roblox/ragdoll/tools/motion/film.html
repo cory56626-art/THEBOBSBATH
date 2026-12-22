@@ -1,0 +1,34 @@
+<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;background:#a9c3da}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script></head><body><script type="module">
+// Draws a film recorded by rec.luau: each body part's place comes from the game, the characters are the game's own models.
+import * as THREE from 'three'; import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+const W = innerWidth, H = innerHeight, F = new THREE.Matrix4().makeRotationY(Math.PI), V = (a) => new THREE.Vector3(...a);
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(W, H); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.05; document.body.append(r.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color('#b9cede'); scene.fog = new THREE.Fog('#b9cede', 60, 180);
+scene.add(new THREE.HemisphereLight('#dfeaf6', '#8d7a62', 1.5)); const sun = new THREE.DirectionalLight('#fff0d8', 3.1); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 1, far: 90 }); sun.shadow.bias = -0.0006; sun.shadow.normalBias = .03; scene.add(sun, sun.target);
+const cv = document.createElement('canvas'); cv.width = cv.height = 256; const c = cv.getContext('2d'); c.fillStyle = '#9a958c'; c.fillRect(0, 0, 256, 256); for (let i = 0; i < 1800; i++) { c.fillStyle = `rgba(${Math.random() < .5 ? '40,36,30' : '220,214,200'},.10)`; c.fillRect(Math.random() * 256, Math.random() * 256, 2, 2); } c.strokeStyle = '#7d786f'; c.lineWidth = 3; c.strokeRect(0, 0, 256, 256);
+const tx = new THREE.CanvasTexture(cv); tx.wrapS = tx.wrapT = THREE.RepeatWrapping; tx.repeat.set(100, 100); tx.anisotropy = 8; tx.colorSpace = THREE.SRGBColorSpace;
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshStandardMaterial({ map: tx, roughness: .95 })); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+const cam = new THREE.PerspectiveCamera(45, W / H, .1, 600), loader = new GLTFLoader();
+const at = (a, i) => { const p = new THREE.Vector3(a[i] / 200, a[i + 1] / 200, a[i + 2] / 200), v = new THREE.Vector3(a[i + 3] / 1000, a[i + 4] / 1000, a[i + 5] / 1000), n = v.length(); return new THREE.Matrix4().compose(p, n > 1e-6 ? new THREE.Quaternion().setFromAxisAngle(v.divideScalar(n), n) : new THREE.Quaternion(), new THREE.Vector3(1, 1, 1)); };
+let film, dolls, boxes, path;
+const cache = {}, glb = (n) => cache[n] ??= fetch(`/glb/${n}.glb`).then((x) => x.arrayBuffer());
+window.load = async (f) => {
+  film = f; for (const d of dolls || []) scene.remove(d.root); for (const b of boxes || []) scene.remove(b.m);
+  dolls = await Promise.all(f.dolls.map(async (d) => { const g = await loader.parseAsync((await glb(d.who)).slice(0), ''); const root = g.scene, bones = {}; root.updateMatrixWorld(true);
+    root.traverse((o) => { if (o.isBone) { bones[o.name] = o; } }); const rest = {}; for (const [k, b] of Object.entries(bones)) rest[k] = b.position.clone();
+    const tint = new THREE.Color(d.tint); root.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; const m = o.material; m.transparent = d.clear > 0; m.opacity = 1 - d.clear; m.alphaTest = 0; if (!m.userData.t) { m.userData.t = 1; m.onBeforeCompile = (s) => { s.uniforms.uTint = { value: tint }; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uTint;').replace('#include <map_fragment>', 'vec4 tx = texture2D(map, vMapUv); diffuseColor.rgb = mix(uTint, tx.rgb, tx.a);'); }; m.customProgramCacheKey = () => 'tint' + d.tint; } } });
+    for (const b of Object.values(bones)) { b.matrixAutoUpdate = false; b.matrixWorldAutoUpdate = false; } scene.add(root); return { root, bones, rest, d, cf: d.cf.split(',').map(Number), c1: d.c1.map(V) }; }));
+  boxes = f.boxes.map((b) => { const m = new THREE.Mesh(b.ball ? new THREE.SphereGeometry(b.size[0] / 2, 32, 20) : new THREE.BoxGeometry(...b.size), new THREE.MeshStandardMaterial({ color: b.color, roughness: .7 })); m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; scene.add(m); return { m, cf: b.cf.split(',').map(Number) }; });
+  path = []; for (let i = 0; i < f.frames; i++) { const s = new THREE.Vector3(); let n = 0; for (const d of dolls) { const k = d.d.parts.indexOf('UpperTorso'), j = (i * d.d.parts.length + k) * 6; s.add(new THREE.Vector3(d.cf[j] / 200, d.cf[j + 1] / 200, d.cf[j + 2] / 200)); n++; } path.push(n ? s.divideScalar(n) : new THREE.Vector3()); }
+  const sm = path.map((_, i) => { const s = new THREE.Vector3(); let n = 0; for (let k = Math.max(0, i - 14); k <= Math.min(path.length - 1, i + 14); k++) { s.add(path[k]); n++; } return s.divideScalar(n); }); path = f.at ? sm.map(() => V(f.at)) : sm; cam.fov = f.fov; cam.updateProjectionMatrix(); ground.position.y = f.ground ?? 0; return f.frames;
+};
+const FACE = { s: [0, 0, 0, 0, 0], h: [-14, 8, -4, -12, .04], o: [-14, -66, 16, -8, 0], d: [-20, -44, 10, -8, 0] }, R = Math.PI / 180;
+window.shot = (i) => {
+  for (const d of dolls) { const n = d.d.parts.length, w = {}; d.d.parts.forEach((p, k) => { const m = at(d.cf, (i * n + k) * 6).multiply(new THREE.Matrix4().makeTranslation(d.c1[k])).multiply(F); w[p] = m; d.bones[p].matrixWorld.copy(m); });
+    const f = FACE[d.d.mood[i]] || FACE.s, sgn = (k) => (k.endsWith('L') ? -1 : 1); for (const [k, b] of Object.entries(d.bones)) { if (w[k] || !w.Head || k === 'Root' || k === 'HumanoidRootNode') continue; const t = k === 'Jaw' ? [f[0], 0, 0, 0] : k.startsWith('Lid') ? [f[1], 0, 0, 0] : k.startsWith('Low') ? [f[2], 0, 0, 0] : k.startsWith('Brow') ? [0, 0, f[3] * sgn(k), f[4]] : [0, 0, 0, 0]; b.matrixWorld.copy(w.Head).multiply(new THREE.Matrix4().makeTranslation(d.rest[k].clone().add(new THREE.Vector3(0, t[3], 0)))).multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(-t[0] * R, t[1] * R, -t[2] * R))); } }
+  for (const b of boxes) { b.m.matrix.copy(at(b.cf, i * 6)); b.m.matrixWorldNeedsUpdate = true; }
+  const t = path[i]; cam.position.copy(t).add(V(film.cam)); cam.lookAt(t); sun.position.copy(t).add(new THREE.Vector3(-14, 26, -16)); sun.target.position.copy(t); r.render(scene, cam); return r.domElement.toDataURL('image/jpeg', .9);
+};
+window.ready = true;
+</script></body></html>

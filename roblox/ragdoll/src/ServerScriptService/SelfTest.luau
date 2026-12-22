@@ -48,7 +48,7 @@ local function wait(secs: number, every: (() -> ())?)
 	end
 end
 
-function SelfTest.run(markerDecal: string?)
+function SelfTest.run()
 	local folder = Instance.new("Folder")
 	folder.Name = "SelfTest"
 	folder.Parent = workspace
@@ -72,7 +72,6 @@ function SelfTest.run(markerDecal: string?)
 		end,
 		reward = function() end,
 		shove = function() end,
-		markerDecal = markerDecal,
 	})
 	local running = true
 	local worstDt = 0
@@ -84,7 +83,7 @@ function SelfTest.run(markerDecal: string?)
 	end)
 	local ok, err = pcall(function()
 		-- 1. standing
-		local d = dummies:spawn(CFrame.new(BASE))
+		local d = dummies:spawn(CFrame.new(BASE), "crash")
 		assert(d, "spawn failed")
 		wait(2)
 		local up = d.hrp.CFrame.UpVector.Y
@@ -154,7 +153,7 @@ function SelfTest.run(markerDecal: string?)
 			tostring(stood and f1(stood)), d.hrp.CFrame.UpVector.Y, f1(d.hrp.Position.Y - BASE.Y)))
 
 		-- 5. a 40-stud fall
-		local d2 = dummies:spawn(CFrame.new(BASE + Vector3.new(20, 40, 0)))
+		local d2 = dummies:spawn(CFrame.new(BASE + Vector3.new(20, 40, 0)), "crash")
 		assert(d2, "spawn 2 failed")
 		d2.ignoreUntil = 0
 		local hits0 = events.hit
@@ -163,7 +162,7 @@ function SelfTest.run(markerDecal: string?)
 			table.concat(Bones.brokenList(d2.body), ","), events.hit - hits0, d2.state, tostring(Bones.awake(d2.body))))
 
 		-- 6. a big launch
-		local d3 = dummies:spawn(CFrame.new(BASE + Vector3.new(-40, 0, 40)))
+		local d3 = dummies:spawn(CFrame.new(BASE + Vector3.new(-40, 0, 40)), "crash")
 		assert(d3, "spawn 3 failed")
 		wait(1)
 		local start = d3.hrp.Position
@@ -179,7 +178,7 @@ function SelfTest.run(markerDecal: string?)
 			f1(d3.body.health), table.concat(Bones.brokenList(d3.body), ",")))
 
 		-- 7. crawling on two broken legs
-		local d4 = dummies:spawn(CFrame.new(BASE + Vector3.new(0, 0, -50)))
+		local d4 = dummies:spawn(CFrame.new(BASE + Vector3.new(0, 0, -50)), "crash")
 		assert(d4, "spawn 4 failed")
 		wait(1)
 		Bones.hit(d4.body, "LeftUpperLeg", 200, "blunt")
@@ -204,7 +203,7 @@ function SelfTest.run(markerDecal: string?)
 			Bones.mobility(d4.body), f1(spread(d4))))
 
 		-- 8. the Grabber's pull: lift a dummy by its hand
-		local d5 = dummies:spawn(CFrame.new(BASE + Vector3.new(40, 0, -40)))
+		local d5 = dummies:spawn(CFrame.new(BASE + Vector3.new(40, 0, -40)), "crash")
 		assert(d5, "spawn 5 failed")
 		wait(1)
 		dummies:drop(d5, 10)

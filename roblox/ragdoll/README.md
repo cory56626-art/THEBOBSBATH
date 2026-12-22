@@ -66,10 +66,15 @@ active thumbnails intact.
     planted foot doesn't slide, the pelvis sinking and swaying, arms swinging against the legs, breathing, and a
     real limp (short stance on the bad leg, a stiff knee, a dip and a lurch). Tests: `tests/gait.test.luau`.
   - Personalities: calm, scared (runs from you) and angry (chases and shoves you).
-  - Look (`DummyBody.luau`): a crash-test dummy shell of welded, massless parts over the hidden R15 body: a moulded
-    head, rubber neck, shoulder and hip balls, bolted elbows and knees, steel rods at the joints, mitts, boots and
-    the yellow-black target markers. Each piece is scaled from the body part it sits on. Each body part also has a
-    `SkinInset` attribute, so wounds are drawn on the shell's surface instead of on the hidden box.
+  - Look (`Characters.luau`): 21 characters, each a real 3D body with its own clothes, face and stuff: the crash
+    dummy, ten site workers (scout, courier, barista, clerk, mechanic, engineer, porter, driver, inspector, spotter)
+    and ten odd ones (skeleton, zombie, robot, astronaut, wooden, gingerbread, snowman, Santa, scarecrow, gummy).
+    A body is 15 skinned mesh parts that bend smoothly at the joints. `Characters.STUFF` says what each one is made
+    of: how heavy, bouncy, slippery and tough it is, and what comes off when it's hit.
+  - Faces (`DummyFace.client.luau`): eyes that look at you, blink and dart around, brows and a jaw that move with
+    how the dummy feels (calm, wary, scared, angry, in pain, out cold), and with what it says.
+  - Marks (`Bits.luau`, `Wounds.luau`, `Skin.luau`): holes, cuts, soot and bruises sit on the real surface of the
+    body, and what flies off suits the character: sparks, wood chips, crumbs, snow, straw, jelly, or a little blood.
   - Reactions: hurt dummies clutch the spot that was hit (`DummyAnim.client.luau`). They grunt on hits, scream when
     a bone goes, wheeze when they fall and groan as they get up or lie there. Footsteps play from each foot.
 - **Weapons** (`Weapons.luau`, `WeaponModels.luau`, `Combat.luau`): Fists, Grabber, Bat, Pistol, Medkit, Sledgehammer,
@@ -79,9 +84,9 @@ active thumbnails intact.
   inside its vertebrae, and the heart, lungs and windpipe. There are also the aorta and the carotid, subclavian, iliac,
   femoral, brachial, popliteal and radial arteries, the liver, spleen, kidneys, stomach and intestines, and the
   shapes of the bones (skull, ribs, pelvis, femur, tibia, humerus...).
-  - A bullet is followed through the body: through the visible body only (each box is shrunk by its `SkinInset`,
-    so a shot that only clips the hidden box misses and carries on), part to part, losing power to flesh and bone
-    (`power` per weapon: a pistol round goes through a chest, a pellet stays in).
+  - A bullet is followed through the body: through the flesh only (`Anatomy.flesh`: a box per body part that leaves
+    out hats, skirts and loose cloth, so a shot that only clips a brim carries on), part to part, losing power to
+    flesh and bone (`power` per weapon: a pistol round goes through a chest, a pellet stays in).
   - What it passes through decides what happens:
     - the brain kills at once;
     - the lower spinal cord paralyses the legs (it drags itself by the arms);
@@ -151,6 +156,9 @@ python3 tools/listing.py thumbnail                         # submit homepage ima
 python3 tools/diag_report.py [hours]                       # live logs as a readable report (build/diag.json)
 python3 tools/preview.py <version>                          # render the map from a place version (build/preview)
 python3 tools/lint.py                                       # flags Studio-only property writes (runs in build_place)
+python3 tools/typecheck.py                                  # checks every script against Roblox's own classes (~2 s)
+python3 tools/live.py script.luau --version N               # runs a script on a private server, with real physics
+python3 tools/motion.py script.luau --version N -o out.mp4  # films ragdolls on such a server, drawn with the real models
 python3 tools/real_sounds.py && python3 tools/upload_sounds.py
 python3 tools/make_textures.py && python3 tools/upload_assets.py
 ```

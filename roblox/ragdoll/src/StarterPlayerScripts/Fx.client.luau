@@ -3,7 +3,8 @@
 --   blood    droplets fly from a hit, fall, and splat where they land; bleeding dummies drip. Splats stay small,
 --            never merge into pools, and fade after a few seconds (keeps the game at a Moderate content rating:
 --            Roblox counts pools of blood as "a lot", which is 18+ only);
---            hits leave wounds on the skin (bullet holes, cuts, bruises)
+--            hits leave wounds on the skin (Wounds: bullet holes, cuts, bruises), and what flies off depends on who was
+--            hit (Bits: sparks off a robot, crumbs off a gingerbread man)
 --   bones    a "CRACK" with the bone's name when one breaks; "KO" when a dummy is knocked out
 --   weapons  tracers, impact sparks and bullet holes, explosions, the Grabber's beam, other players' swings
 --   you      camera shake, being shoved over by an angry dummy or a blast, bouncing on the trampoline and pad
@@ -18,6 +19,9 @@ local Assets = require(RS:WaitForChild("Assets"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 local State = require(script.Parent:WaitForChild("ClientState"))
 local Arms = require(script.Parent:WaitForChild("Arms"))
+local Bits = require(script.Parent:WaitForChild("Bits"))
+local Wounds = require(script.Parent:WaitForChild("Wounds"))
+local Skin = require(RS:WaitForChild("Skin"))
 
 local Net = RS:WaitForChild("Net")
 local FxRemote = Net:WaitForChild("Fx") :: RemoteEvent
@@ -115,29 +119,31 @@ task.spawn(function()
 	end
 end)
 
-type Drop = { part: BasePart, pos: Vector3, vel: Vector3, life: number, size: number }
+type Drop = { part: BasePart, pos: Vector3, vel: Vector3, life: number, size: number, look: Bits.Look, still: boolean?, spin: number }
 local drops: { Drop } = {}
 local dropPool: { BasePart } = {}
+local chipPool: { BasePart } = {}
 local MAX_DROPS = 170
 
-local function getDrop(): BasePart
-	local p = table.remove(dropPool)
-	if p then
-		return p
+local function getDrop(look: Bits.Look): BasePart
+	local p = table.remove(if look.chip then chipPool else dropPool)
+	if not p then
+		local n = Instance.new("Part")
+		n.Shape = if look.chip then Enum.PartType.Block else Enum.PartType.Ball
+		plain(n)
+		n.Parent = folder
+		p = n
 	end
-	local n = Instance.new("Part")
-	n.Shape = Enum.PartType.Ball
-	n.Material = Enum.Material.Glass
-	n.Color = BLOOD
-	n.Transparency = 0.05
-	plain(n)
-	n.Parent = folder
-	return n
+	local b = p :: BasePart
+	b.Color = look.color
+	b.Material = look.material
+	b.Transparency = look.clear
+	return b
 end
 
-local function freeDrop(p: BasePart)
+local function freeDrop(p: BasePart, look: Bits.Look)
 	p.CFrame = CFrame.new(0, -500, 0)
-	table.insert(dropPool, p)
+	table.insert(if look.chip then chipPool else dropPool, p)
 end
 
 -- splats: textured decals if they're uploaded, flat discs if not. Blood splats are capped in size, a drop that
@@ -168,8 +174,8 @@ local function setSplatSize(s: Splat, size: number)
 	end
 end
 
-local function splat(pos: Vector3, normal: Vector3, size: number, color: Color3?)
-	local scorch = color ~= nil -- explosions pass their own colour; everything else is blood
+local function splat(pos: Vector3, normal: Vector3, size: number, color: Color3?, stain: boolean?)
+	local scorch = color ~= nil and not stain -- explosions leave a scorch; everything else is a small stain
 	if not scorch then
 		size = math.min(size, SPLAT_MAX)
 		-- landing on a fresh splat adds nothing
@@ -196,6 +202,7 @@ local function splat(pos: Vector3, normal: Vector3, size: number, color: Color3?
 		d.Face = Enum.NormalId.Top
 		d.Texture = tex[math.random(#tex)]
 		d.Color3 = color or BLOOD -- the splat images are grey, made to be tinted
+		d.Transparency = if stain and color ~= BLOOD then 0.15 else 0
 		d.Parent = p
 		cf = orient(pos + normal * 0.03, normal)
 	else
@@ -249,15 +256,17 @@ task.spawn(function()
 	end
 end)
 
-local function spray(pos: Vector3, dir: Vector3, n: number, speed: number, spread: number, size: number)
+local function spray(pos: Vector3, dir: Vector3, n: number, speed: number, spread: number, size: number, bits: Bits.Look?)
+	local look = bits or Bits.BLOOD
 	for _ = 1, n do
 		if #drops >= MAX_DROPS then
 			return
 		end
-		local p = getDrop()
-		local s = size * rnd(0.6, 1.4)
-		p.Size = Vector3.new(s, s, s * 1.6)
-		table.insert(drops, { part = p, pos = pos, vel = cone(dir, spread) * speed * rnd(0.55, 1.15), life = 2.5, size = s })
+		local p = getDrop(look)
+		local s = size * look.size * rnd(0.6, 1.4)
+		p.Size = if look.chip then Vector3.new(s, s * rnd(0.4, 0.9), s * look.long * rnd(0.7, 1.2)) else Vector3.new(s, s, s * look.long)
+		table.insert(drops, { part = p, pos = pos, vel = cone(dir, spread) * speed * rnd(0.55, 1.15), look = look,
+			life = if look.chip then rnd(0.9, 2.2) else 2.5, size = s, spin = rnd(-14, 14) })
 	end
 end
 
@@ -271,21 +280,40 @@ RunService.Heartbeat:Connect(function(dt)
 	while i <= #drops do
 		local d = drops[i]
 		d.life -= dt
+		if d.still and d.life > 0 then
+			i += 1
+			continue
+		end
 		d.vel += g * dt
 		d.vel *= 1 - 0.5 * dt
 		local step = d.vel * dt
-		local hit = workspace:Raycast(d.pos, step, bloodParams)
-		if hit or d.life <= 0 then
-			if hit then
-				splat(hit.Position, hit.Normal, d.size * rnd(4, 7))
+		local hit = if d.life > 0 then workspace:Raycast(d.pos, step, bloodParams) else nil
+		if hit and d.look.chip then
+			-- solid bits bounce once or twice, then lie there
+			local v = d.vel
+			local out = v - hit.Normal * v:Dot(hit.Normal) * 1.35
+			d.pos = hit.Position + hit.Normal * d.size * 0.3
+			d.vel = out * 0.55
+			d.spin *= 0.5
+			if d.vel.Magnitude < 5 and hit.Normal.Y > 0.6 then
+				d.still = true
+				d.life = math.min(d.life, 1.4)
+				table.insert(bulkParts, d.part)
+				table.insert(bulkCF, orient(d.pos, hit.Normal))
 			end
-			freeDrop(d.part)
+			i += 1
+		elseif hit or d.life <= 0 then
+			if hit and d.look.splat then
+				splat(hit.Position, hit.Normal, d.size * rnd(4, 7), d.look.splat, true)
+			end
+			freeDrop(d.part, d.look)
 			drops[i] = drops[#drops]
 			drops[#drops] = nil
 		else
 			d.pos += step
 			table.insert(bulkParts, d.part)
-			table.insert(bulkCF, CFrame.lookAt(d.pos, d.pos + d.vel))
+			local cf = CFrame.lookAt(d.pos, d.pos + d.vel)
+			table.insert(bulkCF, if d.look.chip then cf * CFrame.Angles(d.life * d.spin, d.life * d.spin * 0.7, 0) else cf)
 			i += 1
 		end
 	end
@@ -293,142 +321,6 @@ RunService.Heartbeat:Connect(function(dt)
 		workspace:BulkMoveTo(bulkParts, bulkCF, Enum.BulkMoveMode.FireCFrameChanged)
 	end
 end)
-
--------------------------------------------------------------------------------- wounds on the skin
-local woundCount: { [Model]: number } = {}
-local wounded: { [Model]: { BasePart } } = {} -- where it bleeds from
-
--- which face of the part's box a point is on, and where on that face (0..1, as a SurfaceGui sees it)
-local function faceOf(part: BasePart, pos: Vector3): (Enum.NormalId, number, number)
-	local lp = part.CFrame:PointToObjectSpace(pos)
-	local sz = part.Size
-	local nx, ny, nz = lp.X / (sz.X / 2), lp.Y / (sz.Y / 2), lp.Z / (sz.Z / 2)
-	local ax, ay, az = math.abs(nx), math.abs(ny), math.abs(nz)
-	local u, v
-	if az >= ax and az >= ay then
-		if nz < 0 then
-			return Enum.NormalId.Front, 0.5 - lp.X / sz.X, 0.5 - lp.Y / sz.Y
-		end
-		return Enum.NormalId.Back, 0.5 + lp.X / sz.X, 0.5 - lp.Y / sz.Y
-	elseif ax >= ay then
-		if nx > 0 then
-			return Enum.NormalId.Right, 0.5 - lp.Z / sz.Z, 0.5 - lp.Y / sz.Y
-		end
-		return Enum.NormalId.Left, 0.5 + lp.Z / sz.Z, 0.5 - lp.Y / sz.Y
-	end
-	if ny > 0 then
-		u, v = 0.5 + lp.X / sz.X, 0.5 + lp.Z / sz.Z
-		return Enum.NormalId.Top, u, v
-	end
-	return Enum.NormalId.Bottom, 0.5 + lp.X / sz.X, 0.5 - lp.Z / sz.Z
-end
-
-local function wound(model: Model, part: BasePart, pos: Vector3, kind: string, amount: number)
-	if part.Name == "HumanoidRootPart" then
-		return
-	end
-	local n = woundCount[model] or 0
-	if n >= 18 then
-		return
-	end
-	if (kind == "blunt" or kind == "impact") and amount < 18 then
-		return
-	end
-	woundCount[model] = n + 1
-	local face, u, v = faceOf(part, pos)
-	-- the body part is an invisible box inside the dummy's rounded shell (DummyBody): paint on a sheet welded at
-	-- the skin, SkinInset studs inside that face of the box, not on the box itself
-	local host: BasePart = part
-	local inset = part:GetAttribute("SkinInset")
-	if typeof(inset) == "Vector3" then
-		local key = "WoundSheet" .. face.Name
-		local sheet = part:FindFirstChild(key) :: BasePart?
-		if not sheet then
-			local nrm = Vector3.FromNormalId(face)
-			local ax = Vector3.new(math.abs(nrm.X), math.abs(nrm.Y), math.abs(nrm.Z))
-			local depth = ax:Dot(inset)
-			local sz = part.Size
-			local np = Instance.new("Part")
-			np.Name = key
-			np.Transparency = 1
-			np.CanCollide = false
-			np.CanQuery = false
-			np.CanTouch = false
-			np.Massless = true
-			np.Size = sz * (Vector3.one - ax) + ax * 0.02
-			local off = CFrame.new(nrm * (ax:Dot(sz) / 2 - depth - 0.01))
-			np.CFrame = part.CFrame * off
-			local w = Instance.new("Weld")
-			w.Part0 = part
-			w.Part1 = np
-			w.C0 = off
-			w.Parent = np
-			np.Parent = part
-			sheet = np
-		end
-		host = sheet :: BasePart
-	end
-	local gname = "Wounds" .. face.Name
-	local gui = host:FindFirstChild(gname) :: SurfaceGui?
-	if not gui then
-		local sgui = Instance.new("SurfaceGui")
-		sgui.Name = gname
-		sgui.Face = face
-		sgui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-		sgui.PixelsPerStud = 40
-		sgui.LightInfluence = 1
-		sgui.ClipsDescendants = true
-		sgui.Parent = host
-		gui = sgui
-	end
-	local mark: GuiObject
-	local px = 40
-	if kind == "bullet" then
-		local f = Ui.new("Frame", { BackgroundColor3 = BLOOD, Size = UDim2.fromOffset(px * 0.42, px * 0.42) })
-		Ui.round(f)
-		local hole = Ui.new("Frame", {
-			BackgroundColor3 = Color3.fromRGB(28, 4, 4),
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0.5, 0.5),
-			Size = UDim2.fromScale(0.55, 0.55),
-		}, f)
-		Ui.round(hole)
-		mark = f
-	elseif kind == "cut" then
-		local f = Ui.new("Frame", {
-			BackgroundColor3 = BLOOD,
-			Size = UDim2.fromOffset(px * rnd(0.8, 1.2), px * 0.12),
-			Rotation = rnd(-60, 60),
-		})
-		Ui.round(f)
-		mark = f
-	elseif kind == "blast" then
-		local f = Ui.new("Frame", {
-			BackgroundColor3 = Color3.fromRGB(34, 24, 20),
-			BackgroundTransparency = 0.3,
-			Size = UDim2.fromOffset(px * rnd(0.8, 1.3), px * rnd(0.8, 1.3)),
-		})
-		Ui.round(f)
-		mark = f
-	else
-		-- a bruise, darker the harder it was
-		local f = Ui.new("Frame", {
-			BackgroundColor3 = Color3.fromRGB(80, 36, 70),
-			BackgroundTransparency = math.clamp(0.75 - amount / 120, 0.35, 0.75),
-			Size = UDim2.fromOffset(px * 0.7, px * 0.6),
-		})
-		Ui.round(f)
-		mark = f
-	end
-	mark.AnchorPoint = Vector2.new(0.5, 0.5)
-	mark.Position = UDim2.fromScale(math.clamp(u, 0.05, 0.95), math.clamp(v, 0.05, 0.95))
-	mark.Parent = gui
-	if kind == "bullet" or kind == "cut" or kind == "blast" then
-		local list = wounded[model] or {}
-		wounded[model] = list
-		table.insert(list, part)
-	end
-end
 
 -------------------------------------------------------------------------------- popups over a dummy
 -- the server names injuries in capitals ("NECK SHOT"); on screen they read "Neck shot!"
@@ -772,18 +664,23 @@ handlers.hit = function(info)
 	local kind: string = info.kind or "blunt"
 	local k = math.clamp(amount / 30, 0.3, 2.5)
 	local fwd = if dir.Magnitude > 0.01 then dir.Unit else (pos - part.Position).Unit
+	local look = Bits.of(model)
 	if kind == "bullet" then
-		spray(pos, fwd, math.floor(5 * k + 2), 22, 0.35, 0.14)
-		spray(pos, -fwd + Vector3.new(0, 0.4, 0), math.floor(2 * k), 10, 0.7, 0.11)
+		spray(pos, fwd, math.floor(5 * k + 2), 22, 0.35, 0.14, look)
+		spray(pos, -fwd + Vector3.new(0, 0.4, 0), math.floor(2 * k), 10, 0.7, 0.11, look)
 	elseif kind == "cut" then
 		local side = fwd:Cross(Vector3.yAxis)
-		spray(pos, side + Vector3.new(0, 0.6, 0), math.floor(7 * k + 3), 20, 0.9, 0.13)
+		spray(pos, side + Vector3.new(0, 0.6, 0), math.floor(7 * k + 3), 20, 0.9, 0.13, look)
 	elseif kind == "blast" then
-		spray(pos, Vector3.new(0, 1, 0), math.floor(5 * k + 4), 30, 1.4, 0.16)
+		spray(pos, Vector3.new(0, 1, 0), math.floor(5 * k + 4), 30, 1.4, 0.16, look)
 	elseif amount > 14 then
-		spray(pos, fwd + Vector3.new(0, 0.8, 0), math.floor(3 * k), 13, 0.8, 0.12)
+		spray(pos, fwd + Vector3.new(0, 0.8, 0), math.floor(3 * k), 13, 0.8, 0.12, look)
 	end
-	wound(model, part, pos, kind, amount)
+	Wounds.add(model, part, pos, kind, amount, dir)
+	if look.sounds and near(pos, 120) and (kind ~= "impact" or amount > 14) then
+		-- what it's made of
+		Sfx.any("Stuff", look.sounds, part, { volume = math.clamp(0.35 + amount / 70, 0.35, 0.95), pitch = rnd(0.92, 1.1), range = 110 })
+	end
 	if near(pos, 160) then
 		local list = if kind == "bullet" then HIT_SOUND.bullet
 			elseif kind == "cut" then HIT_SOUND.cut
@@ -817,8 +714,8 @@ handlers.bone = function(info)
 		task.delay(0.12, voice, m, CRIES, 0.35, 0.95)
 	end
 	shakeAt(pos, 0.5, 30)
-	-- a little blood from the break
-	spray(pos, Vector3.new(0, 1, 0), 3, 9, 1.0, 0.11)
+	-- a little of what's inside, from the break
+	spray(pos, Vector3.new(0, 1, 0), 3, 9, 1.0, 0.11, Bits.of(m))
 end
 
 -- a dummy died: what killed it
@@ -878,14 +775,7 @@ handlers.heal = function(info)
 	Sfx.at("World", "Heal", pos, { volume = 0.7 })
 	local model = info.model :: Model?
 	if model then
-		-- the medkit cleans the wounds up
-		woundCount[model] = 0
-		wounded[model] = nil
-		for _, g in model:GetDescendants() do
-			if g:IsA("SurfaceGui") and g.Name:sub(1, 6) == "Wounds" then
-				g:Destroy()
-			end
-		end
+		Wounds.clear(model) -- the medkit cleans them up
 	end
 end
 
@@ -1095,18 +985,12 @@ RunService.Heartbeat:Connect(function(dt)
 	end
 	dripAcc = 0
 	for _, m in dummies:GetChildren() do
-		if m:IsA("Model") and m:GetAttribute("Bleeding") then
-			local list = wounded[m]
-			local part = if list and #list > 0 then list[math.random(#list)] else m:FindFirstChild("UpperTorso") :: BasePart?
-			if part and part.Parent and near(part.Position, 140) and math.random() < 0.45 then
-				spray(part.Position + Vector3.new(rnd(-0.3, 0.3), -part.Size.Y * 0.3, rnd(-0.3, 0.3)), Vector3.new(0, -1, 0), 1, 2, 0.6, 0.12)
+		if m:IsA("Model") and m:GetAttribute("Bleeding") and math.random() < 0.45 then
+			local look = Bits.of(m)
+			local pos, n = Wounds.leak(m)
+			if look.drips and pos and n and near(pos, 140) then
+				spray(pos + n * 0.05, n * 0.5 + Vector3.new(0, -1, 0), 1, 2, 0.6, 0.12, look)
 			end
-		end
-	end
-	for m in woundCount do
-		if not m.Parent then
-			woundCount[m] = nil
-			wounded[m] = nil
 		end
 	end
 end)
@@ -1152,9 +1036,9 @@ RunService.Heartbeat:Connect(function(dt)
 				local sp = list[i]
 				local part = m:FindFirstChild(sp.part) :: BasePart?
 				if part and near(part.Position, 120) then
-					local pos = part.CFrame:PointToWorldSpace(sp.at)
-					local out = part.CFrame:VectorToWorldSpace(if sp.at.Magnitude > 0.01 then sp.at.Unit else Vector3.new(0, 0, -1))
-					spray(pos, out + Vector3.new(0, 0.35, 0), 3, rnd(7, 10), 0.18, 0.12)
+					local at, n = Skin.snap(m:GetAttribute("Character") :: string?, part.Name, part.Size, sp.at)
+					spray(part.CFrame:PointToWorldSpace(at), part.CFrame:VectorToWorldSpace(n) + Vector3.new(0, 0.35, 0), 3, rnd(7, 10),
+						0.18, 0.12, Bits.of(m))
 				end
 			end
 		end
@@ -1164,8 +1048,11 @@ RunService.Heartbeat:Connect(function(dt)
 			coughAt[m] = now + rnd(2.5, 5)
 			local head = m:FindFirstChild("Head") :: BasePart?
 			if head and near(head.Position, 100) then
-				local mouth = head.CFrame:PointToWorldSpace(Vector3.new(0, -0.32, -0.55))
-				spray(mouth, head.CFrame.LookVector + Vector3.new(0, -0.3, 0), 2, 5, 0.5, 0.09)
+				-- the mouth, from the jaw's hinge
+				local jaw = head:FindFirstChild("Jaw", true)
+				local hinge = if jaw and jaw:IsA("Bone") then jaw.WorldPosition else head.Position
+				local mouth = hinge + head.CFrame:VectorToWorldSpace(Vector3.new(0, -0.11, -0.6))
+				spray(mouth, head.CFrame.LookVector + Vector3.new(0, -0.3, 0), 2, 5, 0.5, 0.09, Bits.of(m))
 				voice(m, { "Wheeze", "Cough" }, 2, 0.55)
 			end
 		end

@@ -4,8 +4,8 @@
 --
 -- Pure logic with no Roblox types, so tests/anatomy.test.luau runs it outside Roblox. Points are { x, y, z } arrays
 -- in studs, in a body part's own space: the part's centre at 0, +X the dummy's right, +Y up, -Z its front.
--- Structures are laid out against Roblox's default R15 body (REF) and stretched per axis to the real part's size,
--- the same way DummyBody fits the crash-test shell.
+-- Structures are laid out against Roblox's default R15 body (REF) and stretched per axis to the box the body's flesh fills
+-- (FLESH): clothes, hats and hair stick out of that box, so a shot through a hat brim or a coat tail touches nothing.
 --
 --   local path = Anatomy.trace({ { name = "Head", size = {..}, inset = {..}, o = {..}, d = {..} }, ... }, power, thick, rng)
 --   path.hits = { { part = "Head", def = <structure>, t = 1.42, at = { entry point in that part } }, ... }
@@ -46,7 +46,7 @@ export type Hit = { part: string, def: Def, t: number, at: V }
 export type PartRay = { name: string, size: V, inset: V?, o: V, d: V }
 export type Path = { hits: { Hit }, entry: { part: string, t: number, at: V }?, stopped: boolean, spans: number }
 
--- Roblox's default R15 part sizes (as DummyBody.REF)
+-- Roblox's default R15 part sizes: what the structures below are measured against
 Anatomy.REF = {
 	Head = { 1.159, 1.182, 1.161 },
 	UpperTorso = { 1.943, 1.698, 1.004 },
@@ -58,6 +58,20 @@ Anatomy.REF = {
 	LowerLeg = { 0.993, 1.301, 0.973 },
 	Foot = { 1.009, 0.312, 1.001 },
 } :: { [string]: V }
+
+-- Where the flesh of each part is, measured from the joint it hangs on (the part's own Motor6D): lowest and highest
+-- x, y, z in studs, for the right side. Every character has the same body under its clothes (tools/dummies/body.py).
+Anatomy.FLESH = {
+	Head = { { -0.5, -0.06, -0.64 }, { 0.5, 1.21, 0.52 } },
+	UpperTorso = { { -0.85, -0.04, -0.58 }, { 0.85, 1.96, 0.53 } },
+	LowerTorso = { { -0.66, -0.44, -0.41 }, { 0.66, 0.26, 0.48 } },
+	UpperArm = { { -0.06, -0.92, -0.28 }, { 0.5, 0.2, 0.35 } },
+	LowerArm = { { -0.21, -0.89, -0.2 }, { 0.26, 0.07, 0.25 } },
+	Hand = { { -0.26, -0.76, -0.36 }, { 0.12, 0.02, 0.2 } },
+	UpperLeg = { { -0.36, -1.2, -0.4 }, { 0.35, 0.15, 0.43 } },
+	LowerLeg = { { -0.31, -1.15, -0.34 }, { 0.33, 0.04, 0.42 } },
+	Foot = { { -0.24, -0.31, -0.89 }, { 0.36, 0.09, 0.29 } },
+} :: { [string]: { V } }
 
 local function ell(id: string, name: string, kind: string, c: V, r: V, extra: { [string]: any }?): Def
 	local d: any = { id = id, name = name, kind = kind, ell = true, c = c, r = r, a = c, b = c, rad = 0, bleed = 0, cost = 0 }
@@ -155,6 +169,18 @@ function Anatomy.kindOf(partName: string): (string, string?)
 		return rest, side
 	end
 	return partName, nil
+end
+
+-- the box a part's flesh fills: its centre (from the joint) and its size
+function Anatomy.flesh(partName: string): (V, V)
+	local kind, side = Anatomy.kindOf(partName)
+	local f = Anatomy.FLESH[kind]
+	local lo, hi = f[1], f[2]
+	local c = { (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2, (lo[3] + hi[3]) / 2 }
+	if side == "Left" then
+		c[1] = -c[1]
+	end
+	return c, { hi[1] - lo[1], hi[2] - lo[2], hi[3] - lo[3] }
 end
 
 -- the structures inside one named part, mirrored and named for its side (cached)

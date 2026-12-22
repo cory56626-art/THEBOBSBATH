@@ -34,7 +34,8 @@ log("compiled scripts: " .. compiled)
 
 -- 2. modules load
 local mods: { [string]: any } = {}
-for _, n in { "Bones", "Anatomy", "Weapons", "Progress", "StormRules", "FleetRules", "WeaponModels", "Sfx", "SoundBank", "Assets" } do
+for _, n in { "Bones", "Anatomy", "Weapons", "Progress", "StormRules", "FleetRules", "WeaponModels", "Sfx", "SoundBank", "Assets",
+	"Characters", "Skin", "SkinData", "Gait" } do
 	local ok, v = pcall(require, RS:FindFirstChild(n))
 	check(ok, "require " .. n .. ": " .. tostring(v))
 	mods[n] = v
@@ -158,7 +159,7 @@ local function dummyChecks()
 		notify = function() end,
 	})
 	local t0 = os.clock()
-	local d = dm:spawn()
+	local d = dm:spawn(nil, "crash")
 	log(("dummy built in %.2fs"):format(os.clock() - t0))
 	check(d, "spawn a dummy")
 	if not d then
@@ -175,22 +176,66 @@ local function dummyChecks()
 	check((counts.BallSocketConstraint or 0) + (counts.HingeConstraint or 0) == 14, "14 joints (sockets + hinges)")
 	check((counts.HingeConstraint or 0) == 4, "4 hinges (elbows, knees)")
 	check((counts.Animator or 0) == 0, "no Animator on a dummy")
-	-- the crash-test shell: welded, massless, never in the way of the physics
-	local shell, heavy, insets = 0, 0, 0
-	for _, x in m:GetDescendants() do
-		if x:IsA("BasePart") and x.Name == "Shell" then
-			shell += 1
-			if not x.Massless or x.CanCollide or x.CanQuery then
-				heavy += 1
+	-- every character, as it stands: a skinned body in 15 parts with a person's weight, arms and legs that pass through
+	-- things until it falls, and Skin and Anatomy that agree with where its body really is
+	local C, Skin, Anat = mods.Characters, mods.Skin, mods.Anatomy
+	local weights = {}
+	for _, key in C.ORDER do
+		local one = dm:spawn(CFrame.new(base + Vector3.new(0, 0, 20)), key)
+		check(one, "character " .. key)
+		if one then
+			local skinned, total, solid, bones, off, bad = 0, 0, {}, 0, 0, {}
+			for _, p in one.model:GetChildren() do
+				if p:IsA("MeshPart") then
+					skinned += if p.HasSkinnedMesh then 1 else 0
+					total += p.Mass
+					if p.CanCollide then
+						table.insert(solid, p.Name)
+					end
+					local f = one.flesh[p.Name]
+					local s, c = p.Size, f and f.cf.Position
+					if not f or math.abs(c.X) > s.X / 2 or math.abs(c.Y) > s.Y / 2 or math.abs(c.Z) > s.Z / 2 then
+						table.insert(bad, p.Name)
+					end
+					-- a point on the skin is on the part, and what a shot from any side marks is too
+					local spots = Skin.spots(key, p.Name)
+					for i = 1, 6 do
+						local a = i * math.pi / 3
+						local from = Vector3.new(math.cos(a) * 3, 0.1 * i, math.sin(a) * 3)
+						local at, n = Skin.snap(key, p.Name, s, from * 0.2, -from.Unit)
+						if not spots or math.abs(n.Magnitude - 1) > 0.01 or math.abs(at.X) > s.X / 2 + 0.05 or math.abs(at.Y) > s.Y / 2 + 0.05
+							or math.abs(at.Z) > s.Z / 2 + 0.05 then
+							off += 1
+						end
+					end
+				end
 			end
-		elseif x:IsA("BasePart") and typeof(x:GetAttribute("SkinInset")) == "Vector3" then
-			insets += 1
+			for _, x in one.model:GetDescendants() do
+				bones += if x:IsA("Bone") then 1 else 0
+			end
+			table.sort(solid)
+			local want = 14 * one.stuff.mass
+			table.insert(weights, ("%s %.1f"):format(key, total))
+			check(skinned == 15, ("%s has %d skinned parts"):format(key, skinned))
+			check(math.abs(total - want) < 0.05 * want, ("%s weighs %.2f, meant %.2f"):format(key, total, want))
+			check(table.concat(solid, ",") == "Head,LowerTorso,UpperTorso", key .. " solid while standing: " .. table.concat(solid, ","))
+			check(bones >= 5, ("%s has %d face bones"):format(key, bones))
+			check(#bad == 0, key .. ": flesh outside the part: " .. table.concat(bad, ","))
+			check(off == 0, ("%s: %d marks off the skin"):format(key, off))
+			dm:remove(one)
 		end
 	end
-	log(("shell: pieces=%d bad=%d insets=%d"):format(shell, heavy, insets))
-	check(shell >= 50, "dummy wears a crash-test shell")
-	check(heavy == 0, "shell pieces are massless and pass-through")
-	check(insets == 15, "every body part has a skin inset for wounds")
+	log("weights: " .. table.concat(weights, ", "))
+	local seen, odd = {}, 0
+	for _ = 1, 40 do
+		local k = dm:pick()
+		seen[k] = (seen[k] or 0) + 1
+		odd += if C.LIST[k].job then 0 else 1
+	end
+	check(odd == 16, ("16 of 40 are the odd ones: %d"):format(odd))
+	for _, k in C.ORDER do
+		check(seen[k], "everyone gets a turn: " .. k)
+	end
 	check(m:GetAttribute("State") == "stand", "starts standing: " .. tostring(m:GetAttribute("State")))
 	check(#tostring(m:GetAttribute("Bones")) == 15, "Bones attribute: " .. tostring(m:GetAttribute("Bones")))
 	-- break a femur with a bat
@@ -239,9 +284,10 @@ local function dummyChecks()
 		.. " State=" .. tostring(m:GetAttribute("State")))
 	-- the hidden anatomy, on a real rig: shots traced from outside the body, in the part's own frame
 	local function shoot(dd: any, partName: string, from: Vector3, aim: Vector3, power: number?)
-		local p = dd.rig.parts[partName]
-		local o = p.CFrame:PointToWorldSpace(from)
-		local dir = (p.CFrame:PointToWorldSpace(aim) - o).Unit
+		-- (Anatomy's own frame: the middle of the flesh, not of the part with its clothes on)
+		local cf = dd.rig.parts[partName].CFrame * dd.flesh[partName].cf
+		local o = cf:PointToWorldSpace(from)
+		local dir = (cf:PointToWorldSpace(aim) - o).Unit
 		local path, part, at = dm:trace(dd, o, dir, power or 3.2, 0)
 		if part and at then
 			dm:hit(dd, part, 30, "bullet", dir, 22, at, nil, "pistol", path.hits)
@@ -253,13 +299,13 @@ local function dummyChecks()
 		return part, table.concat(names, ",")
 	end
 	ok, err = pcall(function()
-		local d2 = dm:spawn()
+		local d2 = dm:spawn(nil, "crash")
 		local part, through = shoot(d2, "Head", Vector3.new(0, 0.15, -6), Vector3.new(0, 0.15, 0))
 		log(("forehead shot: in through %s, hit %s; state=%s cause=%s"):format(part and part.Name or "-", through,
 			d2.state, tostring(d2.model:GetAttribute("Cause"))))
 		check(part and part.Name == "Head" and through:find("brain"), "forehead shot reaches the brain")
 		check(d2.state == "dead" and d2.model:GetAttribute("Cause") == "Shot through the brain", "a headshot kills")
-		local d3 = dm:spawn()
+		local d3 = dm:spawn(nil, "crash")
 		part, through = shoot(d3, "LowerTorso", Vector3.new(0, 0, 6), Vector3.new(0, 0, 0))
 		log(("lower back shot: in through %s, hit %s; paralysis=%s mobility=%s state=%s"):format(part and part.Name or "-",
 			through, tostring(d3.model:GetAttribute("Paralysis")), tostring(d3.model:GetAttribute("Mobility")), d3.state))
@@ -274,7 +320,7 @@ local function dummyChecks()
 		local awake = mods.Bones.awake(d3.body)
 		log(("after 0.6s down: crawling=%s awake=%s"):format(tostring(d3.crawl ~= nil), tostring(awake)))
 		check(d3.crawl ~= nil or not awake, "a dummy with paralysed legs drags itself along")
-		local d4 = dm:spawn()
+		local d4 = dm:spawn(nil, "crash")
 		part = shoot(d4, "RightUpperArm", Vector3.new(0.42, 0, -6), Vector3.new(0.42, 0, 0))
 		check(part == nil, "a shot past the visible arm misses: " .. tostring(part and part.Name))
 		check((events.vital or 0) >= 2, "vital fx fired: " .. tostring(events.vital))

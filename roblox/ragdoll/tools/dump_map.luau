@@ -14,13 +14,12 @@ local dummyFolder = Instance.new("Folder")
 dummyFolder.Name = "Dummies"
 dummyFolder.Parent = workspace
 pcall(function()
-	local Assets = require(game:GetService("ReplicatedStorage"):WaitForChild("Assets"))
+	local Characters = require(game:GetService("ReplicatedStorage"):WaitForChild("Characters"))
 	local Dummies = require(SSS:WaitForChild("Dummies"))
 	local dm = Dummies.new({ folder = dummyFolder, spawns = { CFrame.new(0, 0.2, 118) }, zones = {}, stock = 0,
-		fx = function() end, reward = function() end, shove = function() end, notify = function() end,
-		markerDecal = if Assets.marker ~= "" then Assets.marker else nil })
+		fx = function() end, reward = function() end, shove = function() end, notify = function() end })
 	for i = 1, 5 do
-		local d = dm:spawn(CFrame.new(-6 + (i - 1) * 5, 0.2, 121), i)
+		local d = dm:spawn(CFrame.new(-6 + (i - 1) * 5, 0.2, 121), Characters.ORDER[i])
 		if d then
 			d.model:SetAttribute("Preview", true)
 		end
