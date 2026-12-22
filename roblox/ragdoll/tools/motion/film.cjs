@@ -1,4 +1,4 @@
-// node film.js films.json outdir width height glbdir threedir [from-to,step] : every frame of every film as a JPEG
+// node film.cjs films.json outdir width height glbdir threedir [from-to,step] : every frame of every film as a JPEG
 const http = require('http'), fs = require('fs'), path = require('path'); const { chromium } = require('playwright');
 const [, , src, out, W, H, GLB, THREE, only] = process.argv; const films = JSON.parse(fs.readFileSync(src)); const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.glb': 'application/octet-stream' };
 const server = http.createServer((q, s) => { const u = decodeURIComponent(q.url.split('?')[0]); const f = u.startsWith('/three/') ? path.join(THREE, u.slice(7)) : u.startsWith('/glb/') ? path.join(GLB, u.slice(5)) : path.join(__dirname, u === '/' ? 'film.html' : u); fs.readFile(f, (e, b) => { if (e) { s.writeHead(404); s.end(); } else { s.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream' }); s.end(b); } }); }).listen(0, async () => {

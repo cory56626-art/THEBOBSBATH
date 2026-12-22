@@ -27,7 +27,7 @@ def draw(films, out, sheet, size, keep, frames=None):
     json.dump(films, open(src, "w"))
     pics = os.path.join(tmp, "frames")
     shutil.rmtree(pics, ignore_errors=True)
-    r = subprocess.run(["node", os.path.join(HERE, "motion", "film.js"), src, pics, str(w), str(h), os.environ["GLB_DIR"], os.environ["THREE_DIR"], *([frames] if frames else [])],
+    r = subprocess.run(["node", os.path.join(HERE, "motion", "film.cjs"), src, pics, str(w), str(h), os.environ["GLB_DIR"], os.environ["THREE_DIR"], *([frames] if frames else [])],
                        capture_output=True, text=True)
     print((r.stdout + r.stderr).strip()[-1500:])
     names = sorted(os.listdir(pics))
@@ -38,12 +38,15 @@ def draw(films, out, sheet, size, keep, frames=None):
                         "-movflags", "+faststart", out], check=True)
         print("video", out)
     if sheet:
-        # 24 moments, evenly spread
-        k = max(1, len(names) // 24)
-        pick = names[::k][:24]
+        # each film gets a row (or two) of moments, evenly spread
+        pick = []
+        for i in range(len(films)):
+            mine = [n for n in names if n.startswith(f"f{i}_")]
+            want = 6 * max(1, 6 // len(films))
+            pick += [mine[round(j * (len(mine) - 1) / (want - 1))] for j in range(want)]
         lst = os.path.join(tmp, "sheet.txt")
         open(lst, "w").write("".join(f"file '{os.path.join(pics, n)}'\nduration 1\n" for n in pick))
-        subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", lst, "-vf", "scale=480:-1,tile=4x6", "-frames:v", "1", sheet], check=True)
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", lst, "-vf", f"scale=480:-1,tile=6x{len(pick) // 6}", "-frames:v", "1", sheet], check=True)
         print("sheet", sheet)
 
 
@@ -72,7 +75,8 @@ def main():
             print("error:", json.dumps(error))
         films = []
         for x in results or []:
-            x = json.loads(x) if isinstance(x, str) and x[:1] in "[{" else x
+            for _ in range(2):  # a returned string comes back quoted
+                x = json.loads(x) if isinstance(x, str) and x[:1] in '"[{' else x
             films += [f for f in (x if isinstance(x, list) else [x]) if isinstance(f, dict) and "dolls" in f]
         print("state:", state, "films:", [(f.get("note"), f.get("frames")) for f in films])
     if films:
