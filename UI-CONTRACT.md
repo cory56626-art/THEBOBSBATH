@@ -14,6 +14,7 @@ Buttons `[data-tab]` values `play`, `battle`, `position`, `benchmark`, `controll
 - `#side`: `w`, `b`, `watch`; default w.
 - `#budget`: milliseconds 100, 250, 500 (default), 1000, 2000.
 - `#node-limit`: 32, 64, 128 (default), 256.
+- `#move-form` with `#move-input` and `#play-move`: plays a typed move such as `e2e4` or `e7e8q`. Leaving the letter off a promotion opens the promotion dialog. The box clears and keeps focus after a move, shows illegal moves in `#toast`, and does nothing when it is not the player's turn.
 - Buttons `#new-game`, `#undo`, `#flip`, `#play-engine`, `#copy-fen`.
 - Live labels `#game-status`, `#turn-label`, `#move-list`, `#current-fen`, `#mode-description`.
 - Player labels `#top-player`, `#bottom-player` contain `#top-player-detail`, `#bottom-player-detail`; preserve/rebuild nested labels if updating parent text.

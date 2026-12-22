@@ -203,13 +203,36 @@ async function onSquare(square) {
       let promotion;
       if (moves.some(move => move.promotion)) promotion = await choosePromotion();
       if (promotion === null) return;
-      const move = game.move({ from: selected, to: square, ...(promotion ? { promotion } : {}) });
-      gameNotice = null;
-      lastMove = [move.from, move.to]; selected = null; render(); await maybeAutoMove(); return;
+      await playHumanMove(selected, square, promotion); return;
     }
   }
   selected = game.get(square)?.color === game.turn() && selected !== square ? square : null;
   render();
+}
+async function playHumanMove(from, to, promotion) {
+  const move = game.move({ from, to, ...(promotion ? { promotion } : {}) });
+  gameNotice = null;
+  lastMove = [move.from, move.to]; selected = null; render(); await maybeAutoMove();
+}
+async function onTypedMove(event) {
+  event.preventDefault();
+  const input = $('move-input'), text = input.value.trim();
+  input.focus({ preventScroll: true });
+  // Off turn the text stays put, so Enter plays it once the reply is in.
+  if (!text || !humanCanMove()) return;
+  const [, from, to, piece] = /^([a-h][1-8])[\s-]*([a-h][1-8])=?([qrbn])?$/.exec(text.toLowerCase()) || [];
+  const legal = from ? game.moves({ square: from, verbose: true }).filter(move => move.to === to) : [];
+  const promotes = legal.some(move => move.promotion);
+  if (!legal.length || (piece && !promotes)) {
+    input.select();
+    throw new Error(from ? `${text} isn’t a legal move here.` : `“${text}” isn’t a move. Type the two squares, like e2e4.`);
+  }
+  const promotion = promotes ? piece || await choosePromotion() : undefined;
+  input.focus({ preventScroll: true });
+  if (promotion === null) return;
+  input.value = '';
+  if ($('toast').dataset.error === 'true') $('toast').hidden = true;
+  await playHumanMove(from, to, promotion);
 }
 function choosePromotion() {
   return new Promise(resolve => {
@@ -421,6 +444,7 @@ function activateTab(name) {
 }
 for (const tab of document.querySelectorAll('[data-tab]')) tab.addEventListener('click', () => activateTab(tab.dataset.tab));
 bind('new-game', startNewGame);
+bind('move-form', onTypedMove, 'submit');
 bind('undo', async () => { await cancelActive(); game.undo(); if ($('side').value !== 'watch' && game.turn() !== $('side').value && game.history().length) game.undo(); selected = null; lastMove = null; render(); });
 bind('flip', () => { orientation = orientation === 'w' ? 'b' : 'w'; render(); });
 bind('side', async () => { await cancelActive(); gameNotice = null; orientation = $('side').value === 'b' ? 'b' : 'w'; selected = null; render(); await maybeAutoMove(); }, 'change');
