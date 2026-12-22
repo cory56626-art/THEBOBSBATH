@@ -99,6 +99,19 @@ def scripts_in(folder):
     return out
 
 
+def pack(place):
+    """The characters are baked by Roblox itself (tools/bake_characters.py): Lune puts them in the finished place file."""
+    import shutil
+    import subprocess
+    lune = os.environ.get("LUNE") or shutil.which("lune")
+    if not lune:
+        sys.exit("build stopped: set LUNE to the lune program (https://github.com/lune-org/lune), it packs the characters")
+    r = subprocess.run([lune, "run", os.path.join(HERE, "pack.luau"), place, os.path.join(ROOT, "characters")], capture_output=True, text=True)
+    print(r.stdout.strip() or r.stderr.strip())
+    if r.returncode != 0:
+        sys.exit("build stopped: the characters could not be packed\n" + r.stderr)
+
+
 def main():
     test = "--test" in sys.argv
     import lint  # live servers refuse Studio-only writes; refuse to build a place that makes them
@@ -145,6 +158,7 @@ def main():
     out = os.path.join(BUILD, "place-test.rbxl" if test else "place.rbxl")
     write_place(services, out[:-5] + ".rbxlx")
     write_rbxl(services, out)
+    pack(out)
     n = sum(1 for _ in client) + len(scripts_in("ServerScriptService")) + len(scripts_in("ReplicatedStorage"))
     print(f"{n} scripts; wrote {out} ({os.path.getsize(out) // 1024} KB)")
 
