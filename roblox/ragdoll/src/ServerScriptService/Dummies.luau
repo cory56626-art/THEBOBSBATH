@@ -11,10 +11,12 @@
 --   dummies:blast(center, radius, damage, knock, player?, weaponId?)
 --   dummies:heal(d, player)
 --   dummies:update(dt)                  -- every Heartbeat
--- What happens to a dummy is physical: a hard enough knock (or a broken leg, or passing out) drops it into a
--- full ragdoll; anything that stops it fast (the floor after a fall, a wall, the wrecking ball) hurts the part
--- that hit, by how hard. Awake, it braces when it falls, curls up when it's hurt, gets up when it can, limps on a
--- broken leg and drags itself along by its arms when it can't stand. Out cold, it's limp.
+-- What happens to a dummy is physical. On its feet it moves by Moves, here and on every client alike: a blow bends the
+-- body where it lands, a shove sends it stepping after its own weight, and sometimes its feet don't keep up. A hard enough
+-- knock (or a broken leg, or passing out) drops it into a full ragdoll, from the pose it was in and still moving the way
+-- it was; anything that stops it fast (the floor after a fall, a wall, the wrecking ball) hurts the part that hit, by how
+-- hard. Awake, it throws its hands out toward the ground, lies there winded, curls up when it's hurt, gets up when it can,
+-- limps on a broken leg and drags itself along by its arms when it can't stand. Passing out, its knees fold; out, it's limp.
 -- Inside, each one has a hidden anatomy (Anatomy): a bullet is followed through the body, and what it passes
 -- through decides what happens (a brain, a spinal cord, the heart, an artery...).
 
@@ -26,6 +28,7 @@ local Bones = require(RS:WaitForChild("Bones"))
 local Anatomy = require(RS:WaitForChild("Anatomy"))
 local Ragdoll = require(script.Parent:WaitForChild("Ragdoll"))
 local Characters = require(RS:WaitForChild("Characters"))
+local Moves = require(RS:WaitForChild("Moves"))
 
 local Crew = require(script.Parent:WaitForChild("Crew"))
 local Mind = require(script.Parent:WaitForChild("SocialMind"))
@@ -40,6 +43,16 @@ local DEAD_FOR = 18
 local K = require(game:GetService("ReplicatedStorage"):WaitForChild("Physics")).K
 local IMPACT_MIN = 24 * K -- studs/s of sudden stop before it hurts
 local IMPACT_SCALE = 1.5 / K
+-- Shoved but still up: it steps after its weight and stops this quickly (a body this tall tips at 5.6 a second, and its
+-- feet are a little slower than that); how much of a blow goes into that, by its kind.
+local CATCH = 4.4
+local STEP = { bullet = 0.2, cut = 0.22, shrapnel = 0.2 }
+-- what a blow gives the whole body, and what it gives the part it lands on on top of that
+local TAKE = { Head = { 0.4, 1.2 }, Torso = { 0.55, 0.9 }, Arm = { 0.36, 1.2 }, Leg = { 0.3, 1.3 } }
+local function region(part: string): string
+	return if part == "Head" then "Head" elseif part:find("Torso") then "Torso" elseif part:find("Arm") or part:find("Hand") then "Arm"
+		else "Leg"
+end
 
 pcall(function()
 	PhysicsService:RegisterCollisionGroup("Dummies")
@@ -88,7 +101,17 @@ export type Dummy = {
 	landing: Bones.Landing, -- the landing in progress (one blow, however many parts hit the ground)
 	getupFor: number?, -- how long this get-up takes
 	crawl: any?, -- the crawl in progress (Dummies.crawl)
+	move: Moves.Mover, -- how it moves on its feet
+	strideAt: number, -- when to tell the clients which foot is in front again
+	stumble: { dir: Vector3, v: number, t0: number, trips: number? }?, -- stepping after a shove
+	fallAt: number, -- when it last went down
+	landed: number?, -- when it hit the ground (nil: still falling)
+	flinch: number, -- hurt while it's down: curled up tight until then
+	fade: { t0: number, dur: number, pose: any }?, -- dying: what's left in its muscles
 }
+
+-- a blast throws every part away from its middle, the near ones hardest
+type Burst = { center: Vector3, radius: number, knock: number }
 
 function Dummies.new(ctx: any)
 	local self = setmetatable({}, Dummies)
@@ -100,6 +123,9 @@ function Dummies.new(ctx: any)
 	self.turn = 0 -- whose turn it is (pick)
 	self.shift = 0
 	self.bag = {} :: { string }
+	self.ground = RaycastParams.new() -- the world without the dummies
+	self.ground.FilterType = Enum.RaycastFilterType.Exclude
+	self.ground.FilterDescendantsInstances = { ctx.folder }
 	return self
 end
 
@@ -220,6 +246,10 @@ function Dummies.spawn(self: any, cf: CFrame?, character: string?, colour: strin
 		error(rig, 0)
 	end
 	Ragdoll.serverOwn(rig)
+	local motors = { Root = rig.root }
+	for joint, j in rig.joints do
+		motors[joint] = j.motor
+	end
 	local persona = who.persona or PERSONAS[math.random(#PERSONAS)]
 	hum.WalkSpeed = if persona == "scared" then 6.5 else 5.5
 	local now = os.clock()
@@ -262,6 +292,13 @@ function Dummies.spawn(self: any, cf: CFrame?, character: string?, colour: strin
 		deadAt = 0,
 		reported = {},
 		landing = Bones.landingWindow(),
+		move = Moves.new(hrp, motors, rig.parts, Moves.seedOf(model.Name)),
+		strideAt = 0,
+		stumble = nil,
+		fallAt = 0,
+		landed = nil,
+		flinch = 0,
+		fade = nil,
 	}
 	model:SetAttribute("Persona", persona)
 	model:SetAttribute("Trait", d.mind.trait)
@@ -338,6 +375,7 @@ function Dummies.publish(self: any, d: Dummy)
 			limp[j] = true
 		end
 	end
+	Moves.read(d.move.facts, m)
 end
 
 -- Follow a straight path through a dummy's body (Anatomy.trace): `origin` and `dir` in the world. Only the body counts,
@@ -378,46 +416,114 @@ end
 function Dummies.setState(self: any, d: Dummy, state: string)
 	d.state = state
 	d.stateAt = os.clock()
+	d.move.facts.state = state
 	d.model:SetAttribute("State", state)
 	if d.crew then d.crew.prompt.Enabled=state=="stand" end
 end
 
--- into a full ragdoll
+-- into a full ragdoll, from the pose it's in
 function Dummies.drop(self: any, d: Dummy, minDown: number?)
 	if d.state == "dead" and d.rig.ragdolled then
 		return
 	end
+	local now = os.clock()
 	if not d.rig.ragdolled then
+		d.stumble = nil
 		d.hum:Move(Vector3.zero)
-		Ragdoll.fall(d.rig)
+		local pose = d.move.pose
+		Ragdoll.fall(d.rig, Moves.motion(d.move))
+		-- it's still holding itself up as it goes; the muscles let go from there (downMind)
+		Ragdoll.pose(d.rig, pose, { arms = 0.7, legs = 0.8, trunk = 0.8, head = 0.8 })
 		for _, p in d.rig.parts do
 			d.vprev[p] = p.AssemblyLinearVelocity
 		end
 		d.peakY = d.hrp.Position.Y
+		d.fallAt = now
+		d.landed = nil
+		d.fade = nil
+		d.poseAt = now + 0.06
 	end
 	if d.state ~= "dead" then
 		self:setState(d, "down")
 	end
-	d.downMin = math.max(d.downMin, os.clock() + (minDown or 1.4))
-	d.stillSince = os.clock()
+	d.downMin = math.max(d.downMin, now + (minDown or 1.4))
+	d.stillSince = now
 end
 
--- shove the whole body along `dir` by `knock` studs/s, with an extra kick where it was hit
-function Dummies.push(self: any, d: Dummy, dir: Vector3, knock: number, part: BasePart?, pos: Vector3?)
+-- Shove a body that's down along `dir` by `knock` studs/s, with an extra kick where it was hit. One that was on its feet a
+-- moment ago topples: hit high, the feet stay behind; hit low, the legs go out from under it.
+function Dummies.push(self: any, d: Dummy, dir: Vector3, knock: number, part: BasePart?, pos: Vector3?, burst: Burst?)
 	if dir.Magnitude < 1e-3 or knock <= 0 then
 		return
 	end
+	local now = os.clock()
 	local u = dir.Unit
-	d.ignoreUntil = os.clock() + 0.15
+	local parts = d.rig.parts
+	d.ignoreUntil = now + 0.15
 	-- the same blow moves a straw man further than a robot
-	knock *= K / math.sqrt(d.stuff.mass)
-	for _, p in d.rig.parts do
-		p:ApplyImpulse(u * knock * 0.55 * p:GetMass())
+	local k = K / math.sqrt(d.stuff.mass)
+	if burst then
+		for _, p in parts do
+			local to = p.Position - burst.center
+			local f = math.clamp(1 - to.Magnitude / burst.radius, 0, 1) ^ 0.8
+			local away = (if to.Magnitude > 0.1 then to.Unit else u) + Vector3.new(0, 0.55, 0)
+			p.AssemblyLinearVelocity += away.Unit * (burst.knock * k * 0.6 * (0.25 + 0.75 * f) * (0.85 + 0.3 * math.random()))
+		end
+		return
 	end
-	if part and d.rig.parts[part.Name] == part then
+	knock *= k
+	local where = if part and parts[part.Name] == part then region(part.Name) else "Torso"
+	local take = TAKE[where]
+	local standing = now - d.fallAt < 0.05
+	local feet = d.hrp.Position.Y - d.hum.HipHeight - 1
+	for _, p in parts do
+		local w = 1
+		if standing then
+			local h = math.clamp((p.Position.Y - feet) / 4.6, 0, 1.25)
+			w = if where == "Leg" then 1.5 - h else 0.4 + 0.95 * h
+		end
+		p:ApplyImpulse(u * knock * take[1] * w * p:GetMass())
+	end
+	if part and parts[part.Name] == part then
 		-- the part that was hit takes the most, at the spot it was hit: it twists the body round that point
-		part:ApplyImpulseAtPosition(u * knock * 0.9 * part:GetMass(), pos or part.Position)
+		local kick = math.min(knock * take[2], 95)
+		part:ApplyImpulseAtPosition(u * kick * part:GetMass(), pos or part.Position)
+		if where == "Leg" then
+			local side = if part.Name:sub(1, 4) == "Left" then "Left" else "Right"
+			for _, n in { "UpperLeg", "LowerLeg", "Foot" } do
+				local p = parts[side .. n]
+				if p and p ~= part then
+					p:ApplyImpulse(u * kick * 0.6 * p:GetMass())
+				end
+			end
+		end
 	end
+end
+
+-- Shoved, and still on its feet: it steps after its weight. `power` is how close it came to going over (0…1); past
+-- three quarters its feet may not keep up, and it falls a step later.
+function Dummies.totter(self: any, d: Dummy, dir: Vector3, speed: number, power: number)
+	local flat = Vector3.new(dir.X, 0, dir.Z)
+	if flat.Magnitude < 1e-3 then
+		return
+	end
+	local now = os.clock()
+	local v = flat.Unit * speed
+	local s = d.stumble
+	if s then
+		v += s.dir * (s.v * math.exp(-(now - s.t0) * CATCH))
+	end
+	local fast = math.min(v.Magnitude, 26)
+	if fast < 1 then
+		return
+	end
+	local trips = power > 0.7 and math.random() < (power - 0.55) * 1.2
+	d.stumble = { dir = v.Unit, v = fast, t0 = now, trips = if trips then now + 0.18 + math.random() * 0.22 else nil }
+	d.hum.AutoRotate = false
+	d.hum.WalkSpeed = fast
+	d.hum:Move(v.Unit)
+	d.hrp.AssemblyLinearVelocity = v.Unit * fast + Vector3.new(0, d.hrp.AssemblyLinearVelocity.Y, 0)
+	d.brainAt = math.max(d.brainAt, now + 0.9)
 end
 
 local function died(self: any, d: Dummy, tags: { string })
@@ -427,7 +533,13 @@ local function died(self: any, d: Dummy, tags: { string })
 	self:drop(d)
 	self:setState(d, "dead")
 	d.deadAt = os.clock()
-	Ragdoll.pose(d.rig, nil, 0)
+	-- the lights go out: at once for a brain or a neck, else the knees fold and what was left in the muscles goes
+	if d.body.paralysis == "full" or tostring(d.body.cause):lower():find("brain") then
+		d.fade = nil
+		Ragdoll.pose(d.rig, nil, 0)
+	else
+		d.fade = { t0 = d.deadAt, dur = 0.55 + math.random() * 0.4, pose = Ragdoll.POSES.crumple(d.id) }
+	end
 	if not d.body.cause then
 		d.body.cause = "Trauma"
 	end
@@ -466,10 +578,11 @@ local function vitalLabel(def: Anatomy.Def, paralysed: string?): (string, string
 end
 
 -- One hit. `dir` and `knock` shove it; `kind` is the kind of hurt (Bones.KINDS); `path` is what it went through
--- (dummies:trace), if anything was traced; `share` is how much reaches health (Bones.hit).
+-- (dummies:trace), if anything was traced; `share` is how much reaches health (Bones.hit); `burst`: it was a blast.
 function Dummies.hit(self: any, d: Dummy, part: BasePart, amount: number, kind: string, dir: Vector3, knock: number,
-	pos: Vector3, player: Player?, weaponId: string?, path: { Anatomy.Hit }?, share: number?)
+	pos: Vector3, player: Player?, weaponId: string?, path: { Anatomy.Hit }?, share: number?, burst: Burst?)
 	local now = os.clock()
+	local clock = workspace:GetServerTimeNow()
 	if player then
 		d.attacker = player
 		d.attackerWeapon = weaponId
@@ -500,7 +613,10 @@ function Dummies.hit(self: any, d: Dummy, part: BasePart, amount: number, kind: 
 			self.ctx.reward(player, "vital", { worst.name, weaponId or "trap" })
 		end
 	end
-	self.ctx.fx("hit", { model = d.model, part = part, pos = pos, dir = dir, amount = amount, kind = kind })
+	-- heavy bodies are hard to shift, and the light ones go over like nothing
+	local shove = knock / math.sqrt(d.stuff.mass)
+	local power = math.clamp(shove * 0.3 + amount * 0.05, 2, 18)
+	self.ctx.fx("hit", { model = d.model, part = part, pos = pos, dir = dir, amount = amount, kind = kind, power = power })
 	if worst then
 		local label, sub = vitalLabel(worst, res.paralysed)
 		self.ctx.fx("vital", { model = d.model, part = part, pos = pos, label = label, sub = sub, kind = worst.kind,
@@ -521,27 +637,31 @@ function Dummies.hit(self: any, d: Dummy, part: BasePart, amount: number, kind: 
 	end
 	-- stay up, or go down?
 	if not d.body.alive and wasAlive then
-		self:push(d, dir, knock, part, pos)
 		died(self, d, tags)
+		self:push(d, dir, knock, part, pos, burst)
 	elseif d.state == "dead" then
-		self:push(d, dir, knock, part, pos)
+		self:push(d, dir, knock, part, pos, burst)
 	elseif d.rig.ragdolled then
-		self:push(d, dir, knock, part, pos)
+		self:push(d, dir, knock, part, pos, burst)
 		d.downMin = math.max(d.downMin, now + 0.8)
+		if amount > 5 then
+			d.flinch = math.max(d.flinch, now + math.clamp(0.3 + amount / 60, 0.4, 1))
+		end
 	else
-		d.balance -= knock
+		Moves.struck(d.move, part, pos, dir, power, amount, clock)
+		d.balance -= shove
 		local legGone = mob ~= "walk" and mob0 == "walk"
-		if d.balance < 0 or knock >= 45 or legGone or res.fainted or mob == "none" or mob == "crawl" then
+		if d.balance < 0 or shove >= 45 or legGone or res.fainted or mob == "none" or mob == "crawl" then
 			self:drop(d, if res.fainted then 3 else 1.4)
-			self:push(d, dir, knock, part, pos)
-		else
-			-- a stagger: the feet stay under it
-			local flat = Vector3.new(dir.X, 0, dir.Z)
-			if flat.Magnitude > 1e-3 then
-				d.hrp.AssemblyLinearVelocity += flat.Unit * knock * 0.6 * K
-			end
-			d.ignoreUntil = now + 0.2
-			self.ctx.fx("stagger", { model = d.model, dir = dir, part = part })
+			self:push(d, dir, knock, part, pos, burst)
+		elseif shove > 0 and dir.Magnitude > 1e-3 then
+			-- it stays on its feet: it steps after its weight, and a leg that's hit gives way for a moment
+			local close = math.clamp(0.55 * shove / 45 + 0.5 * (1 - d.balance / 60), 0.15, 1)
+			local side = if amount > 5 and region(partName) == "Leg" then partName:match("^Left") or partName:match("^Right") else nil
+			d.ignoreUntil = now + 0.25
+			Moves.thrown(d.move, dir, close, side, clock)
+			self:totter(d, dir, shove * K * (STEP[kind] or 0.36), close)
+			self.ctx.fx("stagger", { model = d.model, dir = dir, part = part, power = close, side = side })
 		end
 	end
 	self:publish(d)
@@ -564,7 +684,8 @@ function Dummies.blast(self: any, center: Vector3, radius: number, damage: numbe
 			local away = (d.hrp.Position - center)
 			away = if away.Magnitude < 0.1 then Vector3.new(0, 1, 0) else away.Unit
 			local dir = (away + Vector3.new(0, 0.7, 0)).Unit
-			self:hit(d, closest, damage * f, "blast", dir, knock * (0.35 + 0.65 * f), closest.Position, player, weaponId)
+			self:hit(d, closest, damage * f, "blast", dir, knock * (0.35 + 0.65 * f), closest.Position, player, weaponId, nil, nil,
+				{ center = center, radius = radius, knock = knock })
 			-- the blast hurts every part a little, not just the closest
 			for _, p in d.rig.parts do
 				if p ~= closest and math.random() < 0.25 * f then
@@ -675,6 +796,9 @@ function Dummies.getUp(self: any, d: Dummy): boolean
 	d.balance = 60
 	d.hrpPrev = Vector3.zero
 	d.ignoreUntil = os.clock() + 0.5
+	-- it starts from exactly how it was lying
+	Moves.rise(d.move, blend, prone == true, d.getupFor or 1.7, workspace:GetServerTimeNow())
+	Moves.apply(d.move, blend, 0)
 	self.ctx.fx("getup", { model = d.model, blend = blend, prone = prone, dur = d.getupFor })
 	return true
 end
@@ -879,31 +1003,72 @@ function Dummies.think(self: any, d: Dummy, now: number)
 	local _ = td
 end
 
--- on the ground: what it does with its body
+local function flat(v: Vector3): Vector3
+	return Vector3.new(v.X, 0, v.Z)
+end
+
+-- On the way down and on the ground: what it does with its body.
 function Dummies.downMind(self: any, d: Dummy, now: number, dt: number)
 	local b = d.body
 	local rig = d.rig
+	local POSES = Ragdoll.POSES
 	local lt, ut = rig.parts.LowerTorso, rig.parts.UpperTorso
 	if not lt or not ut then
 		return
 	end
-	local speed = lt.AssemblyLinearVelocity.Magnitude
+	local v = lt.AssemblyLinearVelocity
+	local speed = v.Magnitude
 	if speed > 2.5 then
 		d.stillSince = now
 	end
+	local age = now - d.fallAt
 	if not Bones.awake(b) then
-		Ragdoll.pose(rig, nil, 0)
+		-- passing out on its feet: the knees fold
+		local k = 1 - age / 0.5
+		Ragdoll.pose(rig, if k > 0 then POSES.crumple(d.id) else nil, if k > 0 then { arms = 0, legs = 0.3 * k, trunk = 0.3 * k, head = 0.2 * k } else 0)
 		return
 	end
-	local mob = Bones.mobility(b)
-	local t = now
 	if d.heldBy then
-		Ragdoll.pose(rig, Ragdoll.POSES.flail(t), 0.7)
+		Ragdoll.pose(rig, POSES.flail(now), 0.7)
+		d.landed = nil
 		return
 	end
-	if speed > 14 then
-		-- flying or tumbling: brace
-		Ragdoll.pose(rig, Ragdoll.POSES.brace(t), 1.0)
+	local under = workspace:Raycast(ut.Position, Vector3.new(0, -70, 0), self.ground)
+	local height = if under then ut.Position.Y - under.Position.Y else 70
+	if d.landed and (speed > 16 or height > 5.5) then
+		d.landed = nil -- thrown again
+	end
+	if not d.landed then
+		if height < 2.2 and v.Y > -8 and speed < 11 and age > 0.3 then
+			d.landed = now
+		else
+			-- how long until it gets there
+			local down, g = math.max(-v.Y, 0), workspace.Gravity
+			local left = (math.sqrt(down * down + 2 * g * math.max(height - 1.2, 0)) - down) / g
+			if left > 0.4 and age > 0.12 then
+				-- a long way: arms and legs everywhere
+				Ragdoll.pose(rig, POSES.flail(now * 0.95 + d.id), { arms = 0.8, legs = 0.5, trunk = 0.35, head = 0.4 })
+			else
+				-- hands out toward the ground, wherever it's going (or leaning)
+				local way = flat(v) + (if speed < 9 then flat(ut.CFrame.UpVector) * 9 else Vector3.zero)
+				local to = (if way.Magnitude > 0.5 then way.Unit * 0.6 else Vector3.zero) - Vector3.yAxis
+				Ragdoll.pose(rig, POSES.catch(ut.CFrame:VectorToObjectSpace(to.Unit), d.id),
+					{ arms = 1, legs = math.clamp(0.7 - age * 0.8, 0.3, 0.7), trunk = 0.6, head = 1 })
+			end
+			return
+		end
+	end
+	local lain = now - (d.landed or now)
+	local mob = Bones.mobility(b)
+	local hurt = b.health < 55 or #Bones.brokenList(b) > 0 or b.bleed > 1
+	if now < d.flinch then
+		Ragdoll.pose(rig, POSES.curl(now), 0.9)
+		return
+	end
+	-- the wind's knocked out of it: everything it was holding gives
+	if lain < 0.45 then
+		local k = 1 - lain / 0.45
+		Ragdoll.pose(rig, POSES.lie(now, d.id), { arms = 0.1 + 0.25 * k, legs = 0.05 + 0.15 * k, trunk = 0.1 + 0.2 * k, head = 0.25 + 0.4 * k })
 		return
 	end
 	if mob == "crawl" then
@@ -911,7 +1076,6 @@ function Dummies.downMind(self: any, d: Dummy, now: number, dt: number)
 		return
 	end
 	d.crawl = nil
-	local hurt = b.health < 55 or #Bones.brokenList(b) > 0 or b.bleed > 1
 	-- getting up
 	if now > d.downMin and now - d.stillSince > (if hurt then 1.8 else 0.9) and (mob == "walk" or mob == "limp") then
 		if self:getUp(d) then
@@ -919,9 +1083,9 @@ function Dummies.downMind(self: any, d: Dummy, now: number, dt: number)
 		end
 	end
 	if hurt then
-		Ragdoll.pose(rig, Ragdoll.POSES.curl(t), 0.55)
+		Ragdoll.pose(rig, POSES.curl(now), 0.15 + 0.4 * math.clamp((lain - 0.45) / 0.9, 0, 1))
 	else
-		Ragdoll.pose(rig, Ragdoll.POSES.brace(t), 0.3)
+		Ragdoll.pose(rig, POSES.lie(now, d.id), 0.16)
 	end
 end
 
@@ -930,10 +1094,6 @@ end
 -- in bursts and stops to get its breath, more often the more blood it's lost. One good arm: a slower one-armed drag.
 -- On its back it rolls over; if that keeps failing it pushes itself along on its back. Someone close who didn't hurt
 -- it: it stops and reaches out to them.
-local function flat(v: Vector3): Vector3
-	return Vector3.new(v.X, 0, v.Z)
-end
-
 function Dummies.crawl(self: any, d: Dummy, now: number, dt: number)
 	local rig = d.rig
 	local b = d.body
@@ -1148,6 +1308,17 @@ local function step(self: any, d: Dummy, dt: number, now: number)
 		if d.rig.ragdolled then
 			self:impacts(d, now)
 		end
+		local fade = d.fade
+		if fade and now >= d.poseAt then
+			d.poseAt = now + 0.05
+			local k = 1 - (now - fade.t0) / fade.dur
+			if k <= 0 then
+				d.fade = nil
+				Ragdoll.pose(d.rig, nil, 0)
+			else
+				Ragdoll.pose(d.rig, fade.pose, { arms = 0.12 * k, legs = 0.32 * k, trunk = 0.35 * k, head = 0.3 * k })
+			end
+		end
 		if now - d.deadAt > DEAD_FOR and not d.heldBy then
 			self:remove(d)
 		end
@@ -1182,6 +1353,27 @@ local function step(self: any, d: Dummy, dt: number, now: number)
 		if d.hrp.Position.Y < -40 then
 			self:drop(d)
 		end
+		local s = d.stumble
+		if s and not d.rig.ragdolled then
+			local left = s.v * math.exp(-(now - s.t0) * CATCH)
+			if s.trips and now > s.trips then
+				-- its feet didn't keep up: they stop, the rest of it doesn't
+				self:drop(d, 1.1)
+				d.ignoreUntil = now + 0.12
+				local feet = d.hrp.Position.Y - d.hum.HipHeight - 1
+				for _, p in d.rig.parts do
+					local h = math.clamp((p.Position.Y - feet) / 4.6, 0, 1.25)
+					p.AssemblyLinearVelocity = s.dir * (left * 0.5 + 9) * 1.5 * h + Vector3.new(0, math.min(v.Y, 0), 0)
+				end
+			elseif left < 1.3 or d.state ~= "stand" then
+				d.stumble = nil
+				d.hum.AutoRotate = true
+				d.hum.WalkSpeed = 5.5
+				d.hum:Move(Vector3.zero)
+			else
+				d.hum:Move(s.dir * (left / s.v))
+			end
+		end
 	end
 	if d.state == "getup" then
 		if now - d.stateAt > (d.getupFor or 1.7) then
@@ -1197,8 +1389,9 @@ local function step(self: any, d: Dummy, dt: number, now: number)
 		end
 	elseif d.state == "down" then
 		if now > d.poseAt then
-			d.poseAt = now + 0.1
-			self:downMind(d, now, 0.1)
+			local every = if d.landed then 0.1 else 0.05
+			d.poseAt = now + every
+			self:downMind(d, now, every)
 		end
 	end
 	-- fell off the world
@@ -1207,8 +1400,23 @@ local function step(self: any, d: Dummy, dt: number, now: number)
 	end
 end
 
+-- its body on its feet, posed here the way every client poses it
+local function animate(d: Dummy, dt: number, now: number, clock: number)
+	if d.rig.ragdolled or not d.model.Parent or (d.state ~= "stand" and d.state ~= "getup" and d.state ~= "ride") then
+		return
+	end
+	local m = d.move
+	Moves.apply(m, Moves.pose(m, clock, dt), dt)
+	-- which foot is in front, now and then: the clients count their own steps from there
+	if now > d.strideAt and m.gait.move > 0.5 then
+		d.strideAt = now + 1
+		d.model:SetAttribute("Stride", math.round(m.gait.phase * 500) / 500)
+	end
+end
+
 function Dummies.update(self: any, dt: number)
 	local now = os.clock()
+	local clock = workspace:GetServerTimeNow()
 	if now >= (self.nextSocial or 0) then
 		self.nextSocial = now + 0.5
 		local ok, err = pcall(self.socialTick,self,now)
@@ -1217,6 +1425,9 @@ function Dummies.update(self: any, dt: number)
 	for _, d in table.clone(self.list) do
 		-- one broken dummy must not stop the others
 		local ok, err = pcall(step, self, d, dt, now)
+		if ok then
+			ok, err = pcall(animate, d, dt, now, clock)
+		end
 		if not ok then
 			d.fails = (d.fails or 0) + 1
 			warn(("dummy %s update failed: %s"):format(d.model.Name, tostring(err)))

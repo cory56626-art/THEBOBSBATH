@@ -2,12 +2,14 @@
 -- The dummies' faces, on each client: eyes that blink, dart about and follow whoever is near, brows, lids and a jaw that
 -- show what it's going through (scared, angry, hurt, knocked out), a mouth that moves when it talks, and the glow in a
 -- robot's or a skeleton's eyes, which flickers when it's hit and goes out when it dies.
--- The head's nine face bones are turned a little every frame (Bone.Transform), only for faces near enough to see.
+-- The head's nine face bones are turned a little every frame (Bone.Transform), only for faces near enough to see. Whoever
+-- the eyes settle on goes into Gaze, and DummyAnim turns the head after them.
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local RS = game:GetService("ReplicatedStorage")
 
 local FxRemote = RS:WaitForChild("Net"):WaitForChild("Fx") :: RemoteEvent
+local Gaze = require(script.Parent:WaitForChild("Gaze"))
 local folder = workspace:WaitForChild("Dummies")
 
 local SEE = 85 -- studs: past this a face is a few pixels
@@ -103,6 +105,7 @@ folder.ChildAdded:Connect(function(m)
 end)
 folder.ChildRemoved:Connect(function(m)
 	faces[m :: Model] = nil
+	Gaze[m] = nil
 end)
 for _, m in folder:GetChildren() do
 	task.spawn(track, m)
@@ -169,23 +172,36 @@ local function moodOf(f: Face, now: number): string
 	return if persona == "angry" then "grumpy" elseif persona == "scared" then "wary" else "calm"
 end
 
--- somewhere new to look: whoever is close and in front, or just off to one side
+-- somewhere new to look: who it's talking to, whoever is close and not behind it, or just off to one side
 local function chooseLook(f: Face, now: number, keen: boolean)
-	f.lookAt = now + rnd(0.7, if keen then 1.6 else 2.8)
+	f.lookAt = now + rnd(0.9, if keen then 2.4 else 3.4)
 	f.at = nil
-	if keen or math.random() < 0.6 then
+	local root = f.model:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if root and (keen or math.random() < 0.6) then
 		local best = 26
-		for _, p in Players:GetPlayers() do
-			local head = p.Character and p.Character:FindFirstChild("Head")
+		local function consider(head: Instance?, within: number)
 			if head and head:IsA("BasePart") then
-				local d = f.head.CFrame:PointToObjectSpace(head.Position)
-				if d.Magnitude < best and d.Z < d.Magnitude * -0.25 then
+				local d = root.CFrame:PointToObjectSpace(head.Position)
+				if d.Magnitude < math.min(best, within) and d.Z < d.Magnitude * 0.2 then
 					best = d.Magnitude
 					f.at = head
 				end
 			end
 		end
+		if f.model:GetAttribute("Thought") == "Chatting" then
+			for other, o in faces do
+				if other ~= f.model then
+					consider(o.head, 13)
+				end
+			end
+		end
+		if not f.at then
+			for _, p in Players:GetPlayers() do
+				consider(p.Character and p.Character:FindFirstChild("Head"), 26)
+			end
+		end
 	end
+	Gaze[f.model] = f.at
 	f.glance = Vector2.new(rnd(-7, 6), rnd(-17, 17))
 end
 
@@ -302,6 +318,7 @@ RunService.PreSimulation:Connect(function(dt)
 		end
 		local dist = (f.head.Position - eye).Magnitude
 		if dist > SEE then
+			Gaze[m] = nil
 			continue
 		end
 		-- every frame up close, every second or fourth further off

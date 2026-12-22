@@ -10,9 +10,10 @@
 -- A limp: the bad leg's time on the ground is squeezed into a short, painful moment (the good leg rushes through its
 -- swing), its knee stays stiff, the foot drags and swings out, and the body dips and leans over it.
 -- Standing still: the weight moves from one leg to the other now and then, the chest breathes (faster when hurt).
--- Pure maths (no Roblox types): DummyAnim turns the angles into Motor6D transforms; tests/gait.test.luau checks it.
+-- Stepping back is the same stride played backwards (as people really do it), with shorter, quicker steps.
+-- Pure maths (no Roblox types): Moves turns the angles into Motor6D transforms; tests/gait.test.luau checks it.
 --   local s = Gait.state(seed)
---   Gait.advance(s, dt, speed, limp)      the stride moves on by how far it went
+--   Gait.advance(s, dt, speed, limp, back) the stride moves on by how far it went (back: it's going backwards)
 --   local pose = Gait.pose(s, now, { limp = "Left"|"Right"|nil, hurt = 0..1 })
 --     pose.joints[name] = { x, y, z }     radians, Transform convention (CFrame.Angles(x, y, z)):
 --                                          +x swings a thigh or arm forward, bends an elbow, tips the chest or head back,
@@ -25,9 +26,9 @@ local Gait = {}
 local rad = math.rad
 local TAU = math.pi * 2
 
--- thigh and shin, joint to joint (a default R15 leg)
-Gait.THIGH = 1.2
-Gait.SHIN = 1.2
+-- thigh and shin, joint to joint (the characters' own: tools/dummies/rig.py)
+Gait.THIGH = 1.151
+Gait.SHIN = 1.179
 
 -- degrees at 0, 10, ... 90% of the stride (100% = 0%)
 local WALK = {
@@ -154,10 +155,11 @@ end
 Gait.warp = warp
 Gait.LIMP_STANCE = LIMP_STANCE
 
-function Gait.advance(s: State, dt: number, speed: number, limp: string?)
-	s.speed += (speed - s.speed) * math.min(1, dt * 7)
+function Gait.advance(s: State, dt: number, speed: number, limp: string?, back: boolean?)
+	-- (a shove is quick: the feet have to be there at once)
+	s.speed += (speed - s.speed) * math.min(1, dt * (if speed > s.speed + 3 then 16 else 7))
 	local v = s.speed
-	local runTarget = if limp then 0 else Gait.runBlend(v)
+	local runTarget = if limp or back then 0 else Gait.runBlend(v)
 	s.run += (runTarget - s.run) * math.min(1, dt * 4)
 	if math.abs(v - s.ampSpeed) > 0.2 then
 		s.ampSpeed = v
@@ -168,7 +170,7 @@ function Gait.advance(s: State, dt: number, speed: number, limp: string?)
 	s.move += ((if v > 0.6 then 1 else 0) - s.move) * math.min(1, dt * (if v > 0.6 then 5 else 3))
 	local f = Gait.cadence(v, s.run) * (if limp then 0.8 else 1)
 	if v > 0.3 then
-		s.phase = (s.phase + f * dt) % 1
+		s.phase = (s.phase + (if back then -f else f) * dt) % 1
 	end
 end
 

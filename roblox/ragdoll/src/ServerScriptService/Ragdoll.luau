@@ -2,8 +2,10 @@
 -- Active ragdoll for an R15 model.
 --   Ragdoll.weigh(model, stuff)             -- once per kind of body: what each part weighs, how it grips and bounces
 --   local rig = Ragdoll.setup(model, stuff) -- once: builds the joints (disabled) next to the Motor6Ds
---   Ragdoll.fall(rig)                       -- motors off, joints on: the body is all physics
---   Ragdoll.pose(rig, "brace", strength, t) -- "muscles": each joint pulls toward a pose (0 = limp)
+--   Ragdoll.fall(rig, motion?)              -- motors off, joints on: the body is all physics. `motion` (Moves.motion):
+--                                              how fast each part was moving as it walked, so a fall carries on from it
+--   Ragdoll.pose(rig, pose, strength)       -- "muscles": each joint pulls toward a pose (0 = limp); one strength, or one
+--                                              each for the arms, legs, trunk and head
 --   local blend = Ragdoll.stand(rig, cf)    -- back on its feet at cf; returns the lying pose as Motor6D
 --                                              transforms, so clients can blend it into a get-up animation
 -- Joints have the limits of a real body: elbows and knees are hinges that only bend one way; shoulders, hips,
@@ -28,23 +30,24 @@ type Spec = {
 	hi: number?,
 	lean: Vector3?, -- where the cone's centre leans (added to axis)
 	torque: number,
+	drag: number, -- what it takes to move the joint at all: flesh isn't string, so limbs slow down and lie still
 }
 local DOWN, UP, FWD = Vector3.new(0, -1, 0), Vector3.new(0, 1, 0), Vector3.new(0, 0, -1)
 local SPECS: { [string]: Spec } = {
-	Neck = { kind = "ball", axis = UP, cone = 42, twist = 60, lean = FWD * 0.15, torque = 140 },
-	Waist = { kind = "ball", axis = UP, cone = 24, twist = 25, lean = FWD * 0.18, torque = 520 },
-	LeftShoulder = { kind = "ball", axis = DOWN, cone = 100, twist = 70, lean = FWD * 0.45 + Vector3.new(-0.3, 0, 0), torque = 190 },
-	RightShoulder = { kind = "ball", axis = DOWN, cone = 100, twist = 70, lean = FWD * 0.45 + Vector3.new(0.3, 0, 0), torque = 190 },
-	LeftElbow = { kind = "hinge", axis = DOWN, lo = -3, hi = 145, torque = 95 },
-	RightElbow = { kind = "hinge", axis = DOWN, lo = -3, hi = 145, torque = 95 },
-	LeftWrist = { kind = "ball", axis = DOWN, cone = 45, twist = 45, torque = 22 },
-	RightWrist = { kind = "ball", axis = DOWN, cone = 45, twist = 45, torque = 22 },
-	LeftHip = { kind = "ball", axis = DOWN, cone = 62, twist = 32, lean = FWD * 0.55 + Vector3.new(-0.12, 0, 0), torque = 480 },
-	RightHip = { kind = "ball", axis = DOWN, cone = 62, twist = 32, lean = FWD * 0.55 + Vector3.new(0.12, 0, 0), torque = 480 },
-	LeftKnee = { kind = "hinge", axis = DOWN, lo = -148, hi = 3, torque = 230 },
-	RightKnee = { kind = "hinge", axis = DOWN, lo = -148, hi = 3, torque = 230 },
-	LeftAnkle = { kind = "ball", axis = DOWN, cone = 28, twist = 14, torque = 45 },
-	RightAnkle = { kind = "ball", axis = DOWN, cone = 28, twist = 14, torque = 45 },
+	Neck = { kind = "ball", axis = UP, cone = 42, twist = 60, lean = FWD * 0.15, torque = 140, drag = 9 },
+	Waist = { kind = "ball", axis = UP, cone = 24, twist = 25, lean = FWD * 0.18, torque = 520, drag = 42 },
+	LeftShoulder = { kind = "ball", axis = DOWN, cone = 100, twist = 70, lean = FWD * 0.45 + Vector3.new(-0.3, 0, 0), torque = 190, drag = 9 },
+	RightShoulder = { kind = "ball", axis = DOWN, cone = 100, twist = 70, lean = FWD * 0.45 + Vector3.new(0.3, 0, 0), torque = 190, drag = 9 },
+	LeftElbow = { kind = "hinge", axis = DOWN, lo = -3, hi = 145, torque = 95, drag = 4 },
+	RightElbow = { kind = "hinge", axis = DOWN, lo = -3, hi = 145, torque = 95, drag = 4 },
+	LeftWrist = { kind = "ball", axis = DOWN, cone = 45, twist = 45, torque = 22, drag = 1 },
+	RightWrist = { kind = "ball", axis = DOWN, cone = 45, twist = 45, torque = 22, drag = 1 },
+	LeftHip = { kind = "ball", axis = DOWN, cone = 62, twist = 32, lean = FWD * 0.55 + Vector3.new(-0.12, 0, 0), torque = 480, drag = 26 },
+	RightHip = { kind = "ball", axis = DOWN, cone = 62, twist = 32, lean = FWD * 0.55 + Vector3.new(0.12, 0, 0), torque = 480, drag = 26 },
+	LeftKnee = { kind = "hinge", axis = DOWN, lo = -148, hi = 3, torque = 230, drag = 10 },
+	RightKnee = { kind = "hinge", axis = DOWN, lo = -148, hi = 3, torque = 230, drag = 10 },
+	LeftAnkle = { kind = "ball", axis = DOWN, cone = 28, twist = 14, torque = 45, drag = 3 },
+	RightAnkle = { kind = "ball", axis = DOWN, cone = 28, twist = 14, torque = 45, drag = 3 },
 }
 Ragdoll.SPECS = SPECS
 -- the bone (R15 part) each joint moves, for limp broken limbs
@@ -55,6 +58,13 @@ local CHILD = {
 	LeftAnkle = "LeftFoot", RightAnkle = "RightFoot",
 }
 Ragdoll.CHILD = CHILD
+-- which muscles go together
+local GROUP = { Neck = "head", Waist = "trunk" }
+for _, s in { "Left", "Right" } do
+	GROUP[s .. "Shoulder"], GROUP[s .. "Elbow"], GROUP[s .. "Wrist"] = "arms", "arms", "arms"
+	GROUP[s .. "Hip"], GROUP[s .. "Knee"], GROUP[s .. "Ankle"] = "legs", "legs", "legs"
+end
+export type Strength = number | { arms: number, legs: number, trunk: number, head: number }
 
 export type Joint = {
 	name: string,
@@ -192,6 +202,9 @@ function Ragdoll.setup(model: Model, stuff: any?): Rig
 			h.LowerAngle = if Ragdoll.FLIP then -(spec.hi :: number) else spec.lo :: number
 			h.UpperAngle = if Ragdoll.FLIP then -(spec.lo :: number) else spec.hi :: number
 			h.Restitution = 0
+			h.ActuatorType = Enum.ActuatorType.Motor -- a motor going nowhere: friction
+			h.AngularVelocity = 0
+			h.MotorMaxTorque = spec.drag * rig.stiff
 			con = h
 		else
 			local b = Instance.new("BallSocketConstraint")
@@ -201,7 +214,7 @@ function Ragdoll.setup(model: Model, stuff: any?): Rig
 			b.TwistLowerAngle = -(spec.twist :: number)
 			b.TwistUpperAngle = spec.twist :: number
 			b.Restitution = 0
-			b.MaxFrictionTorque = 4 -- joints aren't frictionless: limbs settle instead of swinging forever
+			b.MaxFrictionTorque = spec.drag * rig.stiff
 			con = b
 		end
 		con.Name = motor.Name
@@ -269,7 +282,7 @@ end
 Ragdoll.serverOwn = serverOwn
 
 -- motors off, joints on
-function Ragdoll.fall(rig: Rig)
+function Ragdoll.fall(rig: Rig, motion: { [string]: { v: Vector3, w: Vector3 } }?)
 	if rig.ragdolled then
 		return
 	end
@@ -288,13 +301,23 @@ function Ragdoll.fall(rig: Rig)
 	end
 	rig.hrp.CanCollide = false
 	serverOwn(rig)
+	-- a swinging leg keeps swinging
+	if motion then
+		for name, m in motion do
+			local p = rig.parts[name]
+			if p then
+				p.AssemblyLinearVelocity += m.v
+				p.AssemblyAngularVelocity += m.w
+			end
+		end
+	end
 end
 
 -- Muscles toward a pose: `pose` maps joint names to rotations (Transform convention); joints not in it aim at
 -- rest. `strength` scales every joint's torque (0 = limp). Broken limbs (rig.limp) stay limp.
-function Ragdoll.pose(rig: Rig, pose: { [string]: CFrame }?, strength: number)
+function Ragdoll.pose(rig: Rig, pose: { [string]: CFrame }?, strength: Strength)
 	for name, j in rig.joints do
-		local s = strength
+		local s = if type(strength) == "number" then strength else (strength :: any)[GROUP[name]]
 		if rig.limp[name] then
 			s = 0
 		end
@@ -355,19 +378,66 @@ end
 local A = CFrame.Angles
 Ragdoll.POSES = {}
 
--- falling while awake: arms out in front to break the fall, chin tucked, knees a little bent
-function Ragdoll.POSES.brace(t: number): { [string]: CFrame }
+-- Falling, awake. `to` is where the ground will hit it from, in the chest's own space: the hands go there first and the
+-- head keeps away. On its face: arms out in front, head up and turned. On its back: it sits down into it, hands behind, chin
+-- on its chest. On its side: that arm out, knees together.
+function Ragdoll.POSES.catch(to: Vector3, seed: number): { [string]: CFrame }
+	local front, back, side = math.clamp(-to.Z, 0, 1), math.clamp(to.Z, 0, 1), math.clamp(to.X, -1, 1)
+	local swing = math.atan2(-to.Z, -to.Y) -- 0 down its sides, + in front
+	if swing < -1.9 then
+		swing = 2.3 -- head first: arms over its head
+	end
+	swing = math.clamp(swing, -1.05, 2.4)
+	local r = math.clamp(side * 1.35 + 0.2, -0.2, 1.45)
+	local l = math.clamp(-side * 1.35 + 0.2, -0.2, 1.45)
+	local bent = math.abs(side) * 0.35
+	local turn = if seed % 2 == 0 then 0.5 else -0.5
 	return {
-		LeftShoulder = A(rad(75), 0, rad(-18)),
-		RightShoulder = A(rad(75), 0, rad(18)),
-		LeftElbow = A(rad(25), 0, 0),
-		RightElbow = A(rad(25), 0, 0),
-		Neck = A(rad(-25), 0, 0),
-		Waist = A(rad(-15), 0, 0),
-		LeftHip = A(rad(25), 0, 0),
-		RightHip = A(rad(25), 0, 0),
-		LeftKnee = A(rad(-35), 0, 0),
-		RightKnee = A(rad(-35), 0, 0),
+		LeftShoulder = A(swing, 0, -l),
+		RightShoulder = A(swing, 0, r),
+		LeftElbow = A(0.3 + 0.3 * front, 0, 0),
+		RightElbow = A(0.3 + 0.3 * front, 0, 0),
+		LeftWrist = A(0.5, 0, 0),
+		RightWrist = A(0.5, 0, 0),
+		Neck = A(0.5 * front - 0.65 * back, turn * front, 0.4 * side),
+		Waist = A(0.1 * front - 0.38 * back, 0, 0.2 * side),
+		LeftHip = A(0.15 * front + 0.85 * back + bent, 0, 0),
+		RightHip = A(0.25 * front + 0.7 * back + bent, 0, 0),
+		LeftKnee = A(-0.35 * front - 1.05 * back - bent * 1.7, 0, 0),
+		RightKnee = A(-0.6 * front - 0.8 * back - bent * 1.7, 0, 0),
+	}
+end
+
+-- out like a light: the knees fold, the back follows, the head drops
+function Ragdoll.POSES.crumple(seed: number): { [string]: CFrame }
+	local s = if seed % 2 == 0 then 1 else -1
+	return {
+		Neck = A(-0.65, 0, 0.3 * s),
+		Waist = A(-0.4, 0.2 * s, 0.15 * s),
+		LeftHip = A(0.95, 0, 0),
+		RightHip = A(0.8, 0, 0),
+		LeftKnee = A(-1.7, 0, 0),
+		RightKnee = A(-1.5, 0, 0),
+	}
+end
+
+-- lying there getting its breath back: no two of them the same, and nothing held hard (it's a shape, not a pose)
+function Ragdoll.POSES.lie(t: number, seed: number): { [string]: CFrame }
+	local breath = math.sin(t * 2.6 + seed) * 0.05
+	local s = if seed % 2 == 0 then 1 else -1
+	local up = if s > 0 then "Left" else "Right"
+	local out = if s > 0 then "Right" else "Left"
+	return {
+		Neck = A(-0.1 + breath, 0.35 * s, 0),
+		Waist = A(-0.06 + breath, 0, 0.05 * s),
+		[up .. "Shoulder"] = A(0.55 + breath, 0, 0.25 * s),
+		[up .. "Elbow"] = A(1.5, 0, 0),
+		[out .. "Shoulder"] = A(0.2, 0, 0.7 * s),
+		[out .. "Elbow"] = A(0.4, 0, 0),
+		[up .. "Hip"] = A(0.45, 0, -0.1 * s),
+		[up .. "Knee"] = A(-0.8, 0, 0),
+		[out .. "Hip"] = A(0.08, 0, 0.12 * s),
+		[out .. "Knee"] = A(-0.15, 0, 0),
 	}
 end
 

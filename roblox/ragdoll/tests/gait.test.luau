@@ -150,6 +150,26 @@ do
 	check(deg(lurch) > 6, "it leans over the bad leg: " .. deg(lurch))
 end
 
+-- stepping back: the stride runs backwards, and the planted foot goes forward under the body as fast as the body goes back
+do
+	local s = Gait.state(0.4)
+	local forward, down = 0, 0
+	local last: { number }? = nil
+	for i = 1, 240 do
+		Gait.advance(s, 1 / 60, 5, nil, true)
+		local p = Gait.pose(s, i / 60)
+		local x, y = Gait.foot(p.joints.RightHip[1], -p.joints.RightKnee[1])
+		local _, other = Gait.foot(p.joints.LeftHip[1], -p.joints.LeftKnee[1])
+		if last and i > 90 and y > other + 0.02 and last[2] > other then
+			forward += x - last[1]
+			down += 1 / 60
+		end
+		last = { x, y }
+	end
+	check(s.run < 0.01, "nobody runs backwards")
+	check(down > 0.5 and forward / down / 5 > 0.7 and forward / down / 5 < 1.35, ("the planted foot keeps up going back: %.2f"):format(forward / down / 5))
+end
+
 -- nothing breaks at odd speeds
 for _, v in { 0, 0.2, 1, 30, 60 } do
 	local frames = walk(v, nil, 1)
