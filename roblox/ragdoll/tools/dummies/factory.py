@@ -42,8 +42,19 @@ def bendy(p, soft):
 class Piece:
     """name, mesh, the volumes its paint is looked up in ({material: field}), which face bone turns it (None = the body)"""
     def __init__(s, name, v, f, g=None, layers=None, mat=None, bone=None, n=None, room=1.0): s.name, s.v, s.f, s.g, s.layers, s.mat, s.bone, s.room = name, v, f, g, layers, mat, bone, room; s.n = n if n is not None else (grad(g, np.minimum.reduce(list(layers.values())), v) if g else vnormals(v, f))
+def gap(x, y, half=.019):
+    """a thin slot from the armpit down past the hand, and one between the legs: without it a sleeve grows into the shirt beside it and a raised arm drags a web of cloth along"""
+    x = np.abs(x); arm = np.where(y > -1.6, x - K.armx(np.maximum(y, -1.6)), 9.); return np.maximum(half - np.hypot(arm, np.maximum(y - .60, 0)), half - np.hypot(x, np.maximum(y + 1.38, 0)))
+def tabs(v, f):
+    """scraps of coat or trouser that the slot cut off on the hand's side"""
+    lab = parts_of(v, f); keep = np.ones(lab.max() + 1, bool)
+    for i in range(lab.max() + 1):
+        q = v[np.unique(f[lab == i])]; x = np.abs(q[:, 0]) - K.armx(np.maximum(q[:, 1], -1.6)); keep[i] = not (q[:, 1].max() < .45 and q[:, 1].min() > -1.65 and x.min() > -.03 and x.max() < .15)
+    f = f[keep[lab]]; use = np.unique(f); return v[use], np.searchsorted(use, f)
 def solid(name, g, layers, target, soft=None, **k):
+    if soft: slot = gap(g.x, g.y).astype(np.float32); layers = {q: np.maximum(L, slot) for q, L in layers.items()}
     F = np.minimum.reduce(list(layers.values())); v, f = lowpoly(g, F, target)
+    if soft: v, f = tabs(v, f)
     if soft:
         def snap(q):
             for _ in range(3): q = q - np.clip(g.sample(F, q), -.02, .02)[:, None] * grad(g, F, q)
@@ -119,7 +130,7 @@ def build(name, pieces, paint, bump, size=2048, soft=K.STIFF, faceless=False, lo
         ls = list(q.layers); who[k] = np.array([mats.index(m) for m in ls])[np.argmin(np.stack([q.g.sample(q.layers[m], x) for m in ls]), 0)]
         o = np.zeros(len(x))
         for d, w in ((.03, .30), (.07, .35), (.13, .35)): o += w * np.clip(1 - q.g.sample(U, x + nh[k] * d) / d, 0, 1)
-        ao[k] = 1 - o; edge[k] = np.clip(-(q.g.sample(U, x + nh[k] * -.03) + .03) / .03 * -1, -1, 1)
+        ao[k] = np.where(gap(x[:, 0], x[:, 1], .05) > 0, np.maximum(1 - o, .6), 1 - o); edge[k] = np.clip(-(q.g.sample(U, x + nh[k] * -.03) + .03) / .03 * -1, -1, 1)
     X = Texels(p, nh, mats, who, np.array([q.name for q in pieces])[pid]); X.ao, X.edge = ao.astype(np.float32), edge.astype(np.float32); X.tri = T
     e = .0045; h0 = bump(X, X.p); dT, dB = (bump(X, X.p + (d * e).astype(np.float32)) - h0 for d in (tl, bl)); X.h = h0; nh = unit(nh - tl * (dT / e)[:, None] - bl * (dB / e)[:, None]); X.n = nh.astype(np.float32); paint(X); t2 = time.time()
     tn = np.stack([(nh * tl).sum(1), -(nh * bl).sum(1), (nh * nl).sum(1)], 1); tn[:, 2] = np.maximum(tn[:, 2], .1); tn = unit(tn)   # v runs down the picture, green runs up

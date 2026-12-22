@@ -21,7 +21,7 @@ STIFF = dict(E=.165, W=.06, S=.075, K=.175, A=.08, H=.20, Y=.19, N=.24)      # v
 SOFT = dict(E=.24, W=.10, S=.20, K=.26, A=.12, H=.20, Y=.26, N=.24)           # cloth and skin bend over a longer stretch
 def weights(p, b=STIFF):
     x, y, z = np.abs(p[:, 0]), p[:, 1], p[:, 2]; c = joints(x, y, z); s = lambda k: ss(-b[k], b[k], c[k])
-    q = b['S'] * ss(.36, .80, y) + .012; arm = np.where(y > .40, ss(-q, q, c['S']), (x > armx(y)) * 1.) * (y < 1.75); leg = s('H') * (y < -.40) * (1 - arm); r = ss(-.09, .09, p[:, 0]); r = np.where(arm > 0, p[:, 0] > 0, r)
+    q = b['S'] * ss(.36, .80, y) + .012; arm = np.where(y > .40, ss(-q, q, c['S']), (x > armx(y)) * 1.) * (y < 1.75); leg = s('H') * (y < -.40) * (1 - arm); m = .012 + .078 * ss(-1.62, -1.38, y); r = ss(-m, m, p[:, 0]); r = np.where(arm > 0, p[:, 0] > 0, r)
     e, w, k, a = s('E'), s('W'), s('K'), s('A'); t = np.clip(1 - arm - leg, 0, 1); up, hd = s('Y'), s('N'); o = {}
     for sd, m in (('Right', r), ('Left', 1 - r)):
         o[sd + 'UpperArm'], o[sd + 'LowerArm'], o[sd + 'Hand'] = arm * m * (1 - e), arm * m * e * (1 - w), arm * m * e * w
