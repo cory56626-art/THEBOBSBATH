@@ -1,0 +1,5 @@
+work/
+w/
+glb/
+*.lock
+__pycache__/
