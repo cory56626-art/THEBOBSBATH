@@ -2,12 +2,13 @@
 --
 -- A thing. The same table for as long as it's there, so keep hold of it; everything that changes is worked out when you ask for it:
 --   key = something that's only this one's
---   kind = "threat" | "door" | "window" | "arch" | "bars" | "item" | "search" | "drink" | "ladder" | "bench" | "bed" | "chest" | "knot" | "bell" | "chain" | "thing" | "place"
+--   kind = "threat" | "goat" | "door" | "window" | "arch" | "bars" | "item" | "search" | "drink" | "ladder" | "bench" | "bed" | "chest" | "knot" | "bell" | "chain" | "thing" | "place"
 --   name = "plank 2", what to call it: it never changes, and nothing else has it (a room can have the same name in two buildings)
 --   ref = the game's own table or part for it: a server Brain body, a client Doors way, or the part the use key would work on
 --   at = function(self) -> where to look at,  feet = function(self) -> where to walk to,  here = function(self) -> is it still there, and any use
 --   far = studs from your feet,  side = degrees round from where you're looking, left more than nought,  up = studs above your eyes
 --   seen = you've seen it.  cell = the room it's in (house * 100 + room, 0 outdoors)
+-- Threats and goats have everything P:threats() says of them too (guard.luau): plain, knows, down, state, tame, w; beast = the game's word for its kind
 -- Doors, windows, arches and bars: way = the client Doors way (= ref), id, open (0 to 1), shut, broken, glass, boards, slots, outer = it's a way in
 --   from outdoors, house, a, b = the cells either side, joins = "bathroom and back hall"
 -- Items: item = the game's word for it ("gun38"), count, gun, slot = it takes one of your four hands' places (else it goes in a pocket)
@@ -62,7 +63,7 @@ return function(P, V3)
 		local name, more = string.match(called, "^([^|]*)|?(.*)$")
 		t.P, t.base, t.more = self, name, words(more)
 		t.words = words(name)
-		t.plain = table.concat(t.words, " ")
+		t.said = table.concat(t.words, " ")
 		return setmetatable(t, LIVE)
 	end
 	-- its number, if it wants one, the first time anybody hears of it
@@ -474,23 +475,24 @@ return function(P, V3)
 	-- the room you're in (house * 100 + room), or 0
 	function P:cell() return self.s.shared("Nav").near(self.s.client("Body").feet) end
 
-	-- The threats, until guard.luau has something better
+	-- who's about, as things: guard.luau says who and what they're called, and all it says of one is in the thing too (plain =
+	-- what it's doing, knows, down, state, w). A goat's kind is "goat", so "nearest" is never one
+	local COPY = { "far", "side", "state", "knows", "down", "plain", "tame", "w", "id" }
 	local function threats(self)
-		if self.threats then return self:threats() end
 		local s, out = self.s, {}
 		self.foes = self.foes or {}
-		for id, w in s.server("Brain").all do
-			if not w.dead then
-				local t = self.foes[id]
-				if not t or t.ref ~= w then
-					t = thing(self, { key = "w" .. id, kind = "threat", id = id, ref = w, seen = true, cell = 0,
-						at = function() return s.client("Herd").part(id, "head") or w.pos + V3.new(0, 5, 0) end,
-						feet = function() return w.pos end, here = function() return not w.dead and s.server("Brain").all[id] == w end }, w.kind .. "|" .. BEAST)
-					call(self, t)
-					self.foes[id] = t
-				end
-				table.insert(out, t)
+		for _, f in self:threats() do
+			local w, id = f.w, f.id
+			local t = self.foes[id]
+			if not t or t.ref ~= w then
+				local base, n = string.match(f.name, "^(.-)%s*(%d*)$")
+				t = thing(self, { key = "w" .. id, kind = if f.tame then "goat" else "threat", beast = f.kind, ref = w, seen = true, cell = 0, name = f.name, num = tonumber(n) or 1, reach = 2,
+					at = function() return s.client("Herd").part(id, "head") or w.pos + V3.new(0, 5, 0) end,
+					feet = function() return w.pos end, here = function() return not w.dead and s.server("Brain").all[id] == w end }, base .. "|" .. f.kind .. (if f.tame then "" else " " .. BEAST))
+				self.foes[id] = t
 			end
+			for _, k in COPY do t[k] = f[k] end
+			table.insert(out, t)
 		end
 		return out
 	end
@@ -529,19 +531,13 @@ return function(P, V3)
 	end
 	-- how well a thing answers to it: 1 is its very name; 4 and more, only if there's nothing better. nil if it doesn't
 	local function score(t, q, plain, num)
-		if not t.words then -- (one of guard.luau's)
-			local base, n = string.match(string.lower(t.name), "^(.-)%s*(%d*)$")
-			local w = words(base)
-			if t.kind == "threat" then for _, x in words(BEAST) do table.insert(w, x) end end
-			t.words, t.more, t.plain, t.num = words(base), w, table.concat(words(base), " "), tonumber(n) or 1
-		end
 		local n = #q
 		if num and t.num ~= num then
 			-- (.38, 12 Mill Street: a number that's a word of its name)
 			if not fits(tostring(num), t.more) then return nil end
 		end
 		if n == 0 then return if t.kind == "threat" and not num then 1 else nil end
-		if t.plain == plain or t.plain .. "s" == plain or t.plain == plain .. "s" then return 1 end
+		if t.said == plain or t.said .. "s" == plain or t.said == plain .. "s" then return 1 end
 		local level = 2
 		for _, w in q do
 			if not fits(w, t.words) then
