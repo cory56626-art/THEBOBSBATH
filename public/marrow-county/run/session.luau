@@ -186,9 +186,13 @@ return function(Capture, Auto, V3, CF, Pilot)
 	function Session:set(scene)
 		local e, me = self.e, self.me
 		if scene == "house" then
-			local People, Brain, Director, Guns = self.server("People"), self.server("Brain"), self.server("Director"), self.shared("Guns")
-			Director.calm = true
-			for _, w in Brain.all do Brain.remove(w) end
+			local People, Guns = self.server("People"), self.shared("Guns")
+			-- as if you'd come in from the road and seen to the three who were standing in here. Everybody else is where the
+			-- game put them, and whatever comes next is up to its own Director (unless the script player's driving: whose())
+			local Brain, was = self.server("Brain"), e.cx
+			e.cx = "server"
+			for _, w in Brain.all do if w.cell // 100 == 1 then Brain.remove(w) end end
+			e.cx = was
 			self:hour(20.6)
 			local rifle = People.tool("rifle", 1, Guns.load(Guns.all.rifle.holds, 0, 0, 1))
 			me.slots = { { name = "hammer", wear = 1 }, rifle }
@@ -253,6 +257,21 @@ return function(Capture, Auto, V3, CF, Pilot)
 		if on and self.pilot then self.pilot:finish("the test player has the controls") end
 		self.driving = on
 		if on then self.idle = 1e9 elseif self.auto then self.auto:off() end
+		self:whose()
+	end
+	-- whose night it is. At the farmhouse the script player brings its own Wendigo, and there's nobody else about; anybody
+	-- playing it by hand gets the game's own night, with everything where the game put it
+	function Session:whose()
+		local script = self.driving == true and self.scene == "house"
+		if script == (self.scripts == true) then return end
+		self.scripts = script
+		self.server("Director").calm = script
+		if script then
+			local Brain, was = self.server("Brain"), self.e.cx
+			self.e.cx = "server"
+			for _, w in Brain.all do Brain.remove(w) end
+			self.e.cx = was
+		end
 	end
 
 	-- Time --------------------------------------------------------------------------------------------------------------------
@@ -263,6 +282,7 @@ return function(Capture, Auto, V3, CF, Pilot)
 		local pilot = if self.ready then self.pilot else nil
 		if pilot then pilot:step(DT) end
 		if self.ready then
+			self:whose()
 			self.idle += DT
 			if self.driving and self.idle > 5 then self.auto:step(DT) end
 		end
