@@ -343,7 +343,8 @@ return function(Capture, Auto, V3, CF, Pilot)
 		local who = {}
 		for _, o in self.client("Herd").all do who[self.e.unwrap(o.mesh)] = o.kind end
 		local sea = self.shared("Sea").level(self.e.now + 1000 - (self.e.workspace:GetAttribute("Began") or self.e.now + 1000))
-		local f = self.capture:take({ t = self.clock, sea = sea, who = who, info = if self.ready then self:info() else nil, said = self.said, faults = self.faults, flash = self.client("Sky").flash, hud = hud })
+		local Sky = self.client("Sky")
+		local f = self.capture:take({ rain = Sky.rain, wind = Sky.wind, t = self.clock, sea = sea, who = who, info = if self.ready then self:info() else nil, said = self.said, faults = self.faults, flash = Sky.flash, hud = hud })
 		self.said, self.faults = {}, {}
 		return f
 	end
