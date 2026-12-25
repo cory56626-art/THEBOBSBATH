@@ -12,8 +12,8 @@ return function(P, V3)
 	local function whole(x) return floor(x + 0.5) end
 
 	-- Words ---------------------------------------------------------------------------------------------------------------------
-	local MANY = { plank = "planks", nails = "nails", rags = "bandages", food = "tins of food", water = "water", flare = "flares", round38 = "revolver rounds", shell12 = "shotgun shells", round762 = "rifle rounds", saw = "saw blades", weight = "sash weights", knife = "gutting knives", medbox = "first aid tin" }
-	local ONE = { plank = "plank", nails = "nail", rags = "bandage", food = "tin of food", flare = "flare", round38 = "revolver round", shell12 = "shotgun shell", round762 = "rifle round", saw = "saw blade", weight = "sash weight", knife = "gutting knife" }
+	local MANY = { plank = "planks", nails = "nails", rags = "bandages", food = "food", water = "water", flare = "flares", round38 = "revolver rounds", shell12 = "shotgun shells", round762 = "rifle rounds", saw = "saw blades", weight = "sash weights", knife = "gutting knives", medbox = "first aid tin" }
+	local ONE = { plank = "plank", nails = "nail", rags = "bandage", food = "food", flare = "flare", round38 = "revolver round", shell12 = "shotgun shell", round762 = "rifle round", saw = "saw blade", weight = "sash weight", knife = "gutting knife" }
 	local KIND = { fresh = "runner", resident = "zombie", crusted = "crusted zombie" }
 	local SPECIAL = { wendigo = true, doorman = true, stander = true, dowser = true, wrack = true, lodger = true }
 	local STATE = { still = "asleep on its feet", wander = "hasn't noticed", curious = "coming to look", stalk = "stalking you", hunt = "coming at you", attack = "swinging at you", bash = "breaking in", climb = "climbing in", charge = "charging you", stagger = "staggered", down = "on the floor", rise = "getting up", hold = "feeding", knock = "knocking at a door", siege = "at the house", work = "at work", root = "in the wall", sealed = "shut in" }
@@ -57,9 +57,7 @@ return function(P, V3)
 			local w = s.server("Brain").all[id]
 			if by ~= s.e.player or not w then return end
 			if not w.k.tame then life.kills += 1 end
-			local name = called(P, id, w)
-			local last = P.notes[#P.notes]
-			if not (last and last.t > P.clock - 0.2 and string.find(last.words, name, 1, true) and string.find(last.words, "kill", 1, true)) then P:note("killed " .. name) end
+			P:note("killed " .. called(P, id, w))
 		end)
 		-- every sound there is goes through here on its way to whatever has ears
 		local Noise = s.server("Noise")
@@ -80,7 +78,7 @@ return function(P, V3)
 		if P.s.me ~= life.me then
 			life.me, life.began, life.kills, life.over = P.s.me, P.clock, 0, nil
 			life.n += 1
-			P:note("you're up again, with nothing on you")
+			if not P.threats then P:note("you're up again") end -- (or guard.luau says so)
 		elseif not life.me.alive and not life.over then
 			life.over = P.clock
 		end
@@ -169,16 +167,19 @@ return function(P, V3)
 	local function where(P, B)
 		local s = P.s
 		local Director, Noise = s.server("Director"), s.server("Noise")
-		local place = s:where()
+		local place = if P.placeName then P:placeName(P:cell()) else s:where()
 		if place == "outside" then
 			local best, far = nil, 1e9
-			for _, plan in s.shared("Plans") do
+			for id, plan in s.shared("Plans") do
 				if type(plan) == "table" and plan.x and plan.z then
 					local d = sqrt((plan.x - B.feet.X) ^ 2 + (plan.z - B.feet.Z) ^ 2)
-					if d < far then best, far = plan, d end
+					if d < far then best, far = id, d end
 				end
 			end
-			if best then place = fmt("outside, %d from %s (%s)", whole(steady("house", far, 1.2)), if best.title then lower(best.title) else "the " .. best.name, way(B, V3.new(best.x, B.feet.Y, best.z))) end
+			if best then
+				local plan = s.shared("Plans")[best]
+				place = fmt("outside, %d from the %s (%s)", whole(far), if P.builds and P.builds[best] then P.builds[best].name else plan.name, way(B, V3.new(plan.x, B.feet.Y, plan.z)))
+			end
 		end
 		local dark = steady("dark", s.shared("Day").dark(Director.hour), 0.08)
 		local m = floor(Director.hour * 60)
@@ -187,8 +188,6 @@ return function(P, V3)
 		return { place, fmt("day %d, %d:%02d, %s%s", Director.day, m // 60 % 24, m % 60, if dark < 0.25 then "light" elseif dark < 0.8 then "dusk" else "dark", if steady("rain", Noise.drops, 0.06) > 0.12 then ", raining" else ""), "facing " .. WAYS[was.face] }
 	end
 
-	-- one that somebody else has put words to (guard.luau), or straight from the game
-	local function say(x, ...) if type(x) == "function" then return x(...) end return x end
 	local function threats(P, B)
 		local all = {}
 		if P.threats then
@@ -218,19 +217,35 @@ return function(P, V3)
 		return out
 	end
 
-	local DULL = { threat = true, place = true }
-	local function near(P, B)
+	-- what there is to know about a thing that's near (around.luau), past which way it is
+	local function about(t)
+		local k = t.kind
+		if k == "door" or k == "window" or k == "bars" or k == "arch" then
+			local n = t.boards or 0
+			local how = if t.broken then "broken in" elseif k == "door" then (if t.open and t.open > 0.3 then "open" else "shut") elseif k == "window" and t.glass == false then "no glass" else nil
+			local boards = if n > 0 or (k == "window" and t.outer) then fmt("%d/%d boards", n, t.slots or 0) else nil
+			return if how and boards then how .. ", " .. boards else how or boards
+		elseif k == "search" then
+			return "unsearched"
+		elseif k == "knot" then
+			return if t.state == "open" then "broken, not sealed" elseif t.state == "sealed" then "sealed" else nil
+		end
+		return nil
+	end
+	local DULL = { threat = true, place = true, thing = true }
+	local function near(P, B, most)
 		local out = {}
 		local sees = P:sees()
 		if sees ~= "" then table.insert(out, "[use] " .. sees) end
 		local n = 0
 		for _, t in P:things() do
-			if t.far > 25 or n >= 8 then break end
-			if not DULL[t.kind] and not t.searched and not t.done then
-				local at = t:feet()
-				local words = say(t.words, t) or say(t.state, t)
+			local far = t.far
+			if far > 25 or n >= most then break end
+			if not DULL[t.kind] and not t.w and t.feet and not (t.kind == "arch" and (t.slots or 0) == 0) then
+				local at, words = t:feet(), about(t)
 				n += 1
-				table.insert(out, fmt("%s %s, %d%s%s", t.name, way(B, at), whole(t.far), level(B, at), if words and words ~= "" then ", " .. tostring(words) else ""))
+				local many = if t.kind == "item" and (t.count or 1) > 1 then " (" .. t.count .. ")" else ""
+				table.insert(out, fmt("%s%s: %s, %d%s%s", t.name, many, way(B, at), whole(far), level(B, at), if words then ", " .. words else ""))
 			end
 		end
 		return out
@@ -243,26 +258,40 @@ return function(P, V3)
 		return lower(G.head) .. (if line ~= "" then ". " .. line else "")
 	end
 
-	-- everything from the line before this one on. The same thing over and over is said once
+	-- everything from the line before this one on. The same thing over and over is said once, and so is a death that more than
+	-- one of us noticed; and where something was then is left out, when the threats say where it is now
+	local SPOT = { ",? %d+ studs, %d+ left", ",? %d+ studs, %d+ right", ",? %d+ studs, dead ahead", ",? %d+ studs, behind you" }
 	local function since(P)
-		local out, at = {}, {}
+		local out, at, dead = {}, {}, {}
 		for _, x in P.notes do
-			if x.n >= P.count - 1 then
-				local what, much = string.match(x.words, "^(.-) for (%d+)$")
-				local key = what or (if #x.words > 70 then string.sub(x.words, 1, 67) .. "..." else x.words)
-				local o = at[key]
-				if o then table.remove(out, table.find(out, o)) else o = { what = key, n = 0, much = 0, hurt = what ~= nil } at[key] = o end
-				o.n += 1
-				o.much += tonumber(much or 0)
-				table.insert(out, o)
+			if x.n < P.count - 1 then continue end
+			local words, much = x.words, nil
+			local hit, off = string.match(words, "^(hit by [^(,]-) ?%b(), (%d+) off")
+			if not hit then hit, off = string.match(words, "^(.-) for (%d+)$") end
+			if hit then
+				words, much = hit, tonumber(off)
+			elseif not string.find(words, ", by ", 1, true) then
+				for _, p in SPOT do words = string.gsub(words, p, "") end
 			end
+			local gone = string.match(words, "^killed (.*)$") or string.match(words, "^(.*) is dead$")
+			if gone then
+				gone = lower(string.gsub(gone, "^the ", ""))
+				if dead[gone] then continue end
+				dead[gone] = true
+			end
+			if #words > 80 then words = string.sub(words, 1, 77) .. "..." end
+			local o = at[words]
+			if o then table.remove(out, table.find(out, o)) else o = { words = words, n = 0, much = 0, hurt = much ~= nil } at[words] = o end
+			o.n += 1
+			o.much += much or 0
+			table.insert(out, o)
 		end
 		local cut = max(0, #out - 8)
-		local words = if cut > 0 then { cut .. " older things" } else {}
+		local all = if cut > 0 then { cut .. " older things" } else {}
 		for i, o in out do
-			if i > cut then table.insert(words, o.what .. (if o.n > 1 then " x" .. o.n else "") .. (if o.hurt then (if o.n > 1 then fmt(", %d in all", o.much) else " for " .. o.much) else "")) end
+			if i > cut then table.insert(all, o.words .. (if o.hurt then (if o.n > 1 then fmt(" x%d, %d in all", o.n, o.much) else " for " .. o.much) elseif o.n > 1 then " x" .. o.n else "")) end
 		end
-		return words
+		return all
 	end
 
 	function P:status()
@@ -273,8 +302,9 @@ return function(P, V3)
 		if me.alive then
 			line("has: ", things(self, me))
 			line("where: ", where(self, B))
-			line("threats: ", threats(self, B))
-			line("in reach: ", near(self, B))
+			local foes = threats(self, B)
+			line("threats: ", foes)
+			line("in reach: ", near(self, B, if #foes > 2 then 5 else 8))
 			local g = goal(self)
 			if g then table.insert(out, "goal: " .. g) end
 		end
