@@ -157,7 +157,7 @@ return function(P, V3)
 				table.insert(slots, n .. " " .. name .. more)
 			end
 		end
-		if #empty > 0 then table.insert(slots, table.concat(empty, ", ") .. " empty") end
+		if #empty == 4 then slots, hand = { "empty hands, 4 empty slots" }, true elseif #empty > 0 then table.insert(slots, table.concat(empty, ", ") .. " empty") end
 		if not hand then table.insert(slots, "nothing in hand") end
 		local bag = {}
 		for k, n in me.counts do if n > 0 and not fed[k] then table.insert(bag, n .. " " .. ((if n == 1 then ONE[k] else MANY[k]) or label(P, k))) end end
@@ -240,7 +240,7 @@ return function(P, V3)
 		local G = P.s.client("Goal")
 		if G.head == "" then return nil end
 		local line = string.match(G.line, "^(.-)[.:] ") or G.line -- (only the first of it, which says where)
-		return lower(G.head) .. (if line ~= "" then ": " .. line else "")
+		return lower(G.head) .. (if line ~= "" then ". " .. line else "")
 	end
 
 	-- everything from the line before this one on. The same thing over and over is said once
@@ -249,7 +249,7 @@ return function(P, V3)
 		for _, x in P.notes do
 			if x.n >= P.count - 1 then
 				local what, much = string.match(x.words, "^(.-) for (%d+)$")
-				local key = what or x.words
+				local key = what or (if #x.words > 70 then string.sub(x.words, 1, 67) .. "..." else x.words)
 				local o = at[key]
 				if o then table.remove(out, table.find(out, o)) else o = { what = key, n = 0, much = 0, hurt = what ~= nil } at[key] = o end
 				o.n += 1
