@@ -249,7 +249,7 @@ function tell() {
   if (!info || !$('numbers').open) return;
   const facts = {
     Health: Math.max(0, info.hp) + (info.down ? ', down' : info.alive ? '' : ', dead'), Alive: alive(), Place: info.place, Hand: info.hand + (info.gun ? ` (${info.gun})` : ''),
-    Rifle: `${info.live} in it, ${info.spare} spare${info.jam > 0 ? ', jammed' : ''}`, Bag: list(info.bag).join(', '), Reach: (info.sees || 'nothing').toLowerCase(), Goal: info.goal || '', Night: `day ${info.day}, ${clock(info.hour * 60)}`,
+    'Gun in hand': /rifle|gun|revolver/i.test(info.hand || '') ? `${info.live} loaded, ${info.spare} spare${info.jam > 0 ? ', jammed' : ''}` : 'none', Bag: list(info.bag).join(', '), Reach: (info.sees || 'nothing').toLowerCase(), Goal: info.goal || '', Night: `day ${info.day}, ${clock(info.hour * 60)}`,
   };
   const dl = $('facts');
   if (!dl.children.length) for (const k of Object.keys(facts)) { const a = document.createElement('dt'), b = document.createElement('dd'); a.textContent = k; b.id = 'f-' + k; dl.append(a, b); }
