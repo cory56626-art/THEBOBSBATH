@@ -26,7 +26,9 @@ Roblox space: right-handed, Y up, a camera looks along its own -Z. Studs. Colour
       sky: {clock, ambient:[r,g,b], outdoor:[r,g,b], fogCol:[r,g,b], fogNear, fogFar, bright}, // or null = unchanged
       sea: 0.4,                      // height of the water, or null
       hud: tree | null,              // what tests/screen.luau's Screen.take gives; null = unchanged
-      info: { hp, place, day, herd:[{id,kind,state,x,y,z,hp}], ... },
+      info: { hp, place, day, herd:[{id,kind,state,x,y,z,hp}], ...,
+        pilot: { n, busy, doing, left,             // the line of moves: which one, is it running, the move it's on, how many are left
+                 text, map, ended:{n, line, why, took} } },    // these three only when they're new. No `why`: it did it all
       said: ["..."], faults: ["..."] // new lines since the last frame
     }
     Part = { id, c:ClassName, shape:"Block"|"Ball"|"Cylinder"|"Wedge"|"CornerWedge"|"Mesh", s:[x,y,z], col:[r,g,b], m:MaterialName, t:transparency, mesh:name|null, cf:cf12 }
@@ -43,8 +45,13 @@ The first frame's `add` holds everything within about 250 studs; parts come and 
     `apply` takes in a Frame; `draw` paints the latest state. Must also run in Node without a canvas: `renderToBuffer(w,h) -> Uint8ClampedArray RGBA`.
 
 ## The game:  run/game.js
-    export async function createGame({ scene, onFrame, onStatus }) -> {
-      step(n=1), play(speed), pause(),            // 1/30 s steps; speed 0.25..1
+    export async function createGame({ scene, onFrame, onStatus, auto }) -> {
+      step(n=1), play(speed), pause(),            // 1/30 s steps. play: how fast time goes with no line running; nothing moves before it
+      say(text, rate=1),                          // a line of moves in words. Resolves to '' or what's wrong with it (then nothing's happened). Time goes at `rate` till it's over
+      words,                                      // every word a line can use, "back, breath, climb, ..."
       key(code,down), mouse(dx,dy), button(n,down), touch(kind,id,x,y),   // what the engine's e:key, e:mouse, e:button, fingers take
       auto(on), scenes:[{id,title}], close() }
     runs in a Web Worker (run/worker.js), and the same core runs in Node for testing.
+
+## The map:  map.js
+    export function drawMap(canvas, map)          // `map` is info.pilot.map. The page works without this file
