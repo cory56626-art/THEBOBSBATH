@@ -20,7 +20,7 @@ export async function createGame({ scene = 'house', onFrame = () => {}, onStatus
       onStatus(m.status);
       if (m.status.error) broke(new Error(m.status.text));
     } else if (m.kind === 'line') onLine(m.line);
-    else if (m.kind === 'ready') ready();
+    else if (m.kind === 'ready') ready(m.words);
     else if (m.kind === 'heard') { steps.get(m.id)?.(m.wrong); steps.delete(m.id); }
     else if (m.kind === 'stepped') { steps.get(m.id)?.(); steps.delete(m.id); }
   }
@@ -48,10 +48,12 @@ export async function createGame({ scene = 'house', onFrame = () => {}, onStatus
   const options = { uis: touch ? { TouchEnabled: true, KeyboardEnabled: false, MouseEnabled: false } : { TouchEnabled: false, KeyboardEnabled: true, MouseEnabled: true } };
   if (view) { options.w = Math.round(view[0]); options.h = Math.round(view[1]); }
   tell({ kind: 'open', scene, options, auto });
-  await open;
+  const words = await open;
   return {
     scenes,
+    words, // every word a line of moves can start with, "back, breath, climb, ..."
     step: (n = 1) => new Promise(done => { const id = ++nextStep; steps.set(id, done); tell({ kind: 'step', n, id }); }),
+    // how fast time goes with no line of moves running; one that's running goes at its own rate
     play: (speed = 1) => tell({ kind: 'play', speed }),
     pause: () => tell({ kind: 'play', speed: 0 }),
     key: (code, down) => tell({ kind: 'key', code, down: !!down }),
@@ -62,6 +64,6 @@ export async function createGame({ scene = 'house', onFrame = () => {}, onStatus
     // a line of moves in words. Comes back at once with '' or what's wrong with it; info.pilot.ended says when it's over
     say: (text, rate = 1) => new Promise(done => { const id = ++nextStep; steps.set(id, done); tell({ kind: 'say', text, rate, id }); }),
     auto: on => tell({ kind: 'auto', on: !!on }),
-    close: () => { closed = true; stop(); },
+    close: () => { closed = true; stop(); for (const f of steps.values()) f('it was closed'); steps.clear(); },
   };
 }
