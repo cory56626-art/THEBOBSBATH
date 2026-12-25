@@ -39,8 +39,10 @@ return function(V3, parts)
 	-- Words -------------------------------------------------------------------------------------------------------------------
 	-- cmd = { text = as typed, verb = the word, words = the rest of them, name = the rest in one string without the/to/at/a,
 	--         n = the first number in it or nil, times = 1, or 5 for "x5" and "5 times", on = "head" | "legs" | "body" | nil }
-	local SKIP = { the = true, to = true, at = true, a = true, an = true, it = true, of = true, my = true, ["for"] = true, second = true, seconds = true, sec = true, secs = true, degrees = true, studs = true, please = true }
+	local SKIP = { the = true, to = true, at = true, a = true, an = true, it = true, of = true, my = true, ["for"] = true, please = true }
+	local UNIT = { second = true, seconds = true, sec = true, secs = true, s = true, degrees = true, studs = true } -- after a number
 	local ON = { head = "head", legs = "legs", leg = "legs", body = "body", chest = "body" }
+	local AIMED = { aim = true, fire = true, hit = true, shove = true, stomp = true, fight = true, finish = true, backstab = true } -- the ones that go for a part of somebody
 	function Pilot:parse(text)
 		local cmds = {}
 		text = string.lower(text)
@@ -50,18 +52,20 @@ return function(V3, parts)
 			local c = { text = string.gsub(string.gsub(piece, "^%s+", ""), "%s+$", ""), words = {}, times = 1 }
 			local names = {}
 			piece = string.gsub(piece, "(%d+)%s*times", "x%1")
+			local last = ""
 			for w in string.gmatch(piece, "%S+") do
 				local x = tonumber(string.match(w, "^x(%d+)$") or string.match(w, "^(%d+)x$") or "")
 				if x then
 					c.times = math.clamp(x, 1, 50)
 				elseif not c.verb then
 					c.verb = self.also[w] or w
-				elseif ON[w] then
+				elseif ON[w] and AIMED[c.verb] then
 					c.on = ON[w]
-				elseif not SKIP[w] then
+				elseif not SKIP[w] and not (UNIT[w] and tonumber(last)) then
 					table.insert(names, w)
 					c.n = c.n or tonumber(w)
 				end
+				last = w
 			end
 			c.words, c.name = names, table.concat(names, " ")
 			if c.verb then

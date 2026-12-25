@@ -203,8 +203,11 @@ return function(P, V3)
 			if w and not w.dead then
 				if t.name then names[t.id or w.id] = t.name end
 				local far = ((w.pos - B.feet) * FLAT).Magnitude
-				if far < (if SPECIAL[w.kind] then 300 else 120) then
-					table.insert(out, { far = far, rank = far * (if t.knows then 0.3 else ({ 0.3, 0.5, 0.7 })[COMING[w.state] or 9] or 1), w = w, name = t.name or w.kind, words = t.plain or STATE[w.state] or w.state })
+				-- one you've never laid eyes on, and that isn't after you, is only there when it's near enough to be heard
+				local foe = P.foes and P.foes[t.id or w.id]
+				local unseen = foe ~= nil and foe.seen == false
+				if far < (if unseen and not t.knows then 40 elseif SPECIAL[w.kind] then 300 else 120) then
+					table.insert(out, { far = far, rank = far * (if t.knows then 0.3 else ({ 0.3, 0.5, 0.7 })[COMING[w.state] or 9] or 1), w = w, name = t.name or w.kind, words = (t.plain or STATE[w.state] or w.state) .. (if unseen then ", not seen yet" else "") })
 				end
 			end
 		end

@@ -310,7 +310,7 @@ function fit() {
 }
 new ResizeObserver(fit).observe(screen);
 function paint(at) {
-  if (dirty && view) { dirty = false; view.draw(); shown++; }
+  if (view?.animate()) shown++;
   if (at - since > 1000) {
     if (view && $('numbers').open) fix($('speed'), `${Math.round(shown * 1000 / (at - since))} pictures a second, ${view.stats.w} by ${view.stats.h}`);
     shown = 0; since = at;

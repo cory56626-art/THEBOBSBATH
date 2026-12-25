@@ -53,8 +53,13 @@ return function(P, V3)
 		local wendigo = false
 		for _, t in P:things() do
 			if t.kind == "threat" and not harmless(t.ref) and (not fits or fits(t.ref)) and (t.seen ~= false or after(t.ref)) then
-				if t.ref.kind ~= "wendigo" then return t end
-				wendigo = true
+				if t.ref.kind == "wendigo" then
+					wendigo = true
+				elseif t.far > 50 then -- (nobody named it, so don't go running after it)
+					P:stop("nothing close to fight: " .. t.name .. " is " .. math.floor(t.far + 0.5) .. " studs off. Name it to go after it")
+				else
+					return t
+				end
 			end
 		end
 		P:stop(if wendigo then 'there\'s only the Wendigo; name it if you mean it' else what or "you don't see anything to fight")
@@ -854,7 +859,14 @@ return function(P, V3)
 		if not w.dead then duel(p, w, w.kind) end
 		tally(p)
 	end
-	V.sneak = V.backstab
+	-- "sneak up zombie" is this; "sneak kitchen" only goes there quietly (moves.luau)
+	local creep = V.sneak
+	V.sneak = function(p, c)
+		if c.words[1] ~= "up" and c.words[1] ~= "behind" and creep then return creep(p, c) end
+		local words = table.move(c.words, 2, #c.words, 1, {})
+		c.words, c.name = words, table.concat(words, " ")
+		return V.backstab(p, c)
+	end
 
 	for a, b in { shoot = "fire", swing = "hit", attack = "fight", kill = "fight", push = "shove", kick = "stomp" } do P.also[a] = b end
 end
