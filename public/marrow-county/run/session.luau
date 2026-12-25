@@ -1,6 +1,6 @@
 -- One go at the game: raises the county, brings the player in through the title the way a person would, sets a scene, then
 -- steps time and says what there is to see. What tests/play.luau does, kept going a frame at a time.
-return function(Capture, Auto, V3, CF)
+return function(Capture, Auto, V3, CF, Pilot)
 	local Session = {}
 	Session.__index = Session
 	local DT = 1 / 30
@@ -114,6 +114,7 @@ return function(Capture, Auto, V3, CF)
 		self.ready = true
 		self.clock = 0
 		self.auto = Auto.new(self)
+		self.pilot = Pilot.new(self)
 		return true, "Ready", 1
 	end
 
@@ -242,15 +243,25 @@ return function(Capture, Auto, V3, CF)
 		if d then self:press(d) end
 		return d ~= nil
 	end
+	-- a line of moves, in words (pilot.luau). True, or false and what's wrong with it
+	function Session:give(text)
+		self.driving = false
+		if self.auto then self.auto:off() end
+		return self.pilot:say(text)
+	end
 	function Session:drive(on)
+		if on and self.pilot then self.pilot:finish("the test player has the controls") end
 		self.driving = on
 		if on then self.idle = 1e9 elseif self.auto then self.auto:off() end
 	end
 
 	-- Time --------------------------------------------------------------------------------------------------------------------
 
+	-- true if a line of moves ended with this one
 	function Session:tick()
 		local e = self.e
+		local pilot = if self.ready then self.pilot else nil
+		if pilot then pilot:step(DT) end
 		if self.ready then
 			self.idle += DT
 			if self.driving and self.idle > 5 then self.auto:step(DT) end
@@ -266,6 +277,7 @@ return function(Capture, Auto, V3, CF)
 			end
 		end
 		if self.watch.on then self:check() end
+		return pilot ~= nil and pilot:after()
 	end
 
 	function Session:info()
@@ -292,7 +304,7 @@ return function(Capture, Auto, V3, CF)
 			hand = if tool then tool.name else "nothing", bag = bag, goal = Goal.head, goalLine = Goal.line,
 			sees = if c then (if c.label ~= "" then c.verb .. " " .. c.label else c.verb) else nil, bracing = Interact.bracing ~= nil, boarding = Interact.boarding ~= nil,
 			x = math.floor(Body.feet.X * 10) / 10, y = math.floor(Body.feet.Y * 10) / 10, z = math.floor(Body.feet.Z * 10) / 10,
-			auto = self.driving == true and self.idle > 5, doing = self.auto and self.auto.doing or "", yaw = math.floor(math.deg(Body.yaw) * 100) / 100, pitch = math.floor(math.deg(Body.pitch) * 100) / 100, live = Gun.live, spare = Gun.pocket, gun = Gun.busy, jam = Gun.jam, up = Gun.up == true, hurts = self.watch.hurts, unseen = self.watch.unseen, strays = self.watch.strays, herd = herd,
+			auto = self.driving == true and self.idle > 5, doing = self.auto and self.auto.doing or "", yaw = math.floor(math.deg(Body.yaw) * 100) / 100, pitch = math.floor(math.deg(Body.pitch) * 100) / 100, live = Gun.live, spare = Gun.pocket, gun = Gun.busy, jam = Gun.jam, up = Gun.up == true, pilot = if self.pilot then self.pilot:tell() else nil, hurts = self.watch.hurts, unseen = self.watch.unseen, strays = self.watch.strays, herd = herd,
 		}
 	end
 	function Session:where()

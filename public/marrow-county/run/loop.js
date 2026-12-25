@@ -17,7 +17,8 @@ export function createLoop(send, base) {
   channel.port1.onmessage = () => { const w = waiting; waiting = []; for (const f of w) f(); };
   const rest = () => new Promise(f => { waiting.push(f); channel.port2.postMessage(0); });
 
-  let game = null, speed = 0, due = 0, last = 0, timer = null, away = 0, counted = 0, closed = false;
+  let game = null, speed = 0, base = 0, // base: how fast time goes when no line of moves is running
+    due = 0, last = 0, timer = null, away = 0, counted = 0, closed = false;
   let sinceHud = 99, spent = 0, spentOn = 0, clock = 0;
   const queue = [];
 
@@ -31,9 +32,10 @@ export function createLoop(send, base) {
   }
   function steps(n) {
     const a = now();
-    game.tick(n);
+    const over = game.tick(n);
     spent = spent * 0.95 + (now() - a);
     spentOn = spentOn * 0.95 + n;
+    return over;
   }
   function turn() {
     timer = null;
@@ -46,8 +48,9 @@ export function createLoop(send, base) {
     if (n > 0) {
       due -= n;
       try {
-        steps(n);
-        if (away < 3) frame(); // (a page that's still busy with the last few gets this one with the next)
+        // a line of moves ended: whatever time does between them, it does from this very tick
+        if (steps(n)) { speed = base; due = 0; sinceHud = 99; frame(); if (!speed) return; }
+        else if (away < 3) frame(); // (a page that's still busy with the last few gets this one with the next)
       } catch (e) { fail(e); return; }
     }
     timer = setTimeout(turn, Math.max(0, (1 - due) * STEP / speed - 1));
@@ -72,7 +75,16 @@ export function createLoop(send, base) {
     if (!game) { queue.push(m); return; }
     try {
       switch (m.kind) {
-        case 'play': speed = Math.min(8, Math.max(0, +m.speed || 0)); last = now(); due = 0; if (speed && !timer) turn(); break;
+        case 'play': base = speed = Math.min(8, Math.max(0, +m.speed || 0)); last = now(); due = 0; if (speed && !timer) turn(); break;
+        // a line of moves, in words: time goes at `rate` till the line's over, then as play() said again
+        case 'say': {
+          const wrong = game.say(m.text);
+          send({ kind: 'heard', id: m.id, wrong });
+          if (wrong) break;
+          speed = Math.min(8, +m.rate || 1); last = now(); due = 1;
+          if (!timer) turn();
+          break;
+        }
         case 'step': { speed = 0; const n = Math.max(1, m.n | 0); steps(n); sinceHud = 99; frame(); send({ kind: 'stepped', id: m.id }); break; }
         case 'key': game.key(m.code, m.down); sinceHud = 99; break;
         case 'mouse': game.mouse(m.dx, m.dy); break;

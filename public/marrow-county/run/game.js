@@ -21,6 +21,7 @@ export async function createGame({ scene = 'house', onFrame = () => {}, onStatus
       if (m.status.error) broke(new Error(m.status.text));
     } else if (m.kind === 'line') onLine(m.line);
     else if (m.kind === 'ready') ready();
+    else if (m.kind === 'heard') { steps.get(m.id)?.(m.wrong); steps.delete(m.id); }
     else if (m.kind === 'stepped') { steps.get(m.id)?.(); steps.delete(m.id); }
   }
   // in the page itself, where a worker can't be had
@@ -58,6 +59,8 @@ export async function createGame({ scene = 'house', onFrame = () => {}, onStatus
     button: (n, down) => tell({ kind: 'button', n, down: !!down }),
     touch: (what, id, x, y) => tell({ kind: 'touch', what, id, x, y }),
     tap: label => tell({ kind: 'tap', label }),
+    // a line of moves in words. Comes back at once with '' or what's wrong with it; info.pilot.ended says when it's over
+    say: (text, rate = 1) => new Promise(done => { const id = ++nextStep; steps.set(id, done); tell({ kind: 'say', text, rate, id }); }),
     auto: on => tell({ kind: 'auto', on: !!on }),
     close: () => { closed = true; stop(); },
   };
