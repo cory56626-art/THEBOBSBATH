@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Marrow County test player</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="page.css">
+<main>
+  <section id="left">
+    <div id="screen" tabindex="0" aria-label="The game's picture. Drag to look round.">
+      <canvas id="view" width="960" height="540"></canvas>
+      <div id="hud" aria-hidden="true"></div>
+      <div id="badge" hidden></div>
+      <div id="cover"><b id="covertext">Starting…</b><i><u id="bar"></u></i></div>
+    </div>
+    <div id="controls">
+      <div class="row" id="modes" role="group" aria-label="Who plays"></div>
+      <form class="row" id="say"><label for="moves">Moves</label><input id="moves" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="turn left 30, forward 2, aim, fire, wait 1"><button>Go</button></form>
+      <div class="row" id="walk" role="group" aria-label="Move"></div>
+      <div class="row" id="look" role="group" aria-label="Look"></div>
+      <div class="row" id="hands" role="group" aria-label="Hands"></div>
+    </div>
+  </section>
+  <section id="right">
+    <h1>Marrow County test player</h1>
+    <p class="small">A test view. It runs the game's own code and draws it with simple shapes. It isn't the real Roblox game, and it has no sound.</p>
+    <div id="health"><span id="hp">Health 100</span><i><u id="hpbar"></u></i></div>
+    <dl id="facts"></dl>
+    <h2>Near you</h2>
+    <ul id="near"><li>Nothing</li></ul>
+    <h2>What broke <span id="broken">0</span></h2>
+    <ol id="faults"><li>Nothing so far</li></ol>
+    <h2>What happened</h2>
+    <ol id="events"></ol>
+    <p class="small" id="speed"></p>
+  </section>
+</main>
+<script type="module" src="app.js"></script>
+</html>
