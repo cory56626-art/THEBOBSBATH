@@ -399,6 +399,7 @@ return function(P, V3)
 		local I = p.s.client("Interact")
 		if not c.hold then tap(p, "E") return true end
 		local on = false
+		p:wait(0.4, function() return body(p).speed < 2.5 end) -- (it lets go of it if you're still walking)
 		p:hold("E", true)
 		local ok = p:wait(math.min(c.hold, 20) + 0.6, function(t)
 			if I.active then on = true end
@@ -813,7 +814,8 @@ return function(P, V3)
 		local x = p:want(if c.name == "" then "knot" else c.name)
 		must(p, p:reach(x))
 		if not p:wait(1, function() p:turn(x:at(), 14) return I.choice ~= nil and I.choice.key == "seal" end) then p:stop(the(x) .. " can't be sealed yet: it has to be broken, and the house held") end
-		must(p, press(p, I.choice), "couldn't finish sealing it")
+		local id = x.house or p.s.shared("Nav").near(x:feet()) // 100
+		must(p, press(p, I.choice) and p:wait(1, function() return I.house[id] == "sealed" end), "couldn't finish sealing it")
 		p:note("sealed " .. the(x))
 	end
 	V.sleep = function(p, c)
