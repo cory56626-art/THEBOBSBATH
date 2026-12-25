@@ -31,7 +31,8 @@ function M.start(scene)
 	local Screen = parts.screen()
 	local Capture = parts.capture()(Screen)
 	local Auto = parts.auto()(T.Vector3)
-	local Session = parts.session()(Capture, Auto, T.Vector3, T.CFrame)
+	local Pilot = parts.pilot()(T.Vector3, { around = parts.around(), moves = parts.moves(), fight = parts.fight(), guard = parts.guard(), report = parts.report(), map = parts.map() })
+	local Session = parts.session()(Capture, Auto, T.Vector3, T.CFrame, Pilot)
 	post = parts.post()(Json)
 	session = Session.new(e, scene, out)
 	capture = session.capture
@@ -44,7 +45,12 @@ function M.scenes()
 	return Json.encode(Session.scenes)
 end
 function M.advance() return session:advance() end
-function M.tick(n) for _ = 1, n or 1 do session:tick() end end
+function M.tick(n)
+	for _ = 1, n or 1 do if session:tick() then return true end end
+	return false
+end
+function M.say(text) return session:give(text) end
+function M.busy() return session.pilot:busy() end
 function M.frame(hud) return post.write(session:frame(hud), capture) end
 function M.key(c, d) session:key(c, d) end
 function M.mouse(x, y) session:mouse(x, y) end

@@ -1126,6 +1126,7 @@ return function(T, Json, place_: string, chunk: (number) -> any)
 		end
 		-- a very plain stand-in for how a Humanoid carries its body
 		local AIR, FALLEN = Enum.Material.Air, Enum.HumanoidStateType.Physics
+		local TRUNK = { -0.8, -0.55, -0.3, -0.05, 0.2, 0.45, 0.7 }
 		local function walkers(dt)
 			local c = store(plr).character
 			local h = c and c:FindFirstChildOfClass("Humanoid")
@@ -1143,8 +1144,9 @@ return function(T, Json, place_: string, chunk: (number) -> any)
 			p.RespectCanCollide = true
 			local vy = y.vy or 0
 			if root.Anchored then return end
-			-- walls
-			for _, up_ in { -0.6, 0.7 } do
+			-- walls. What's solid of it is its trunk, that floats at its hips over whatever its feet are on: anything lower than
+			-- that it walks up on to, and nothing gets past between one of these and the next (a porch floor's 0.3 thick)
+			for _, up_ in TRUNK do
 				local m = v * dt
 				if vmag(m) > 1e-4 then
 					local hit = e:cast(at + V3new(0, up_, 0), m + m / vmag(m) * (root.Size.X / 2), p)

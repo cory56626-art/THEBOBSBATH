@@ -2,7 +2,7 @@
 // worker: the same in Node as in a browser. `read(path)` gives back a file from this folder's parent, as bytes.
 import { openLuau } from './luau.js';
 
-const PARTS = ['types', 'json', 'engine', 'screen', 'capture', 'auto', 'session', 'post', 'boot'];
+const PARTS = ['types', 'json', 'engine', 'screen', 'capture', 'auto', 'around', 'moves', 'fight', 'guard', 'report', 'map', 'pilot', 'session', 'post', 'boot'];
 const text = bytes => new TextDecoder().decode(bytes);
 async function unzip(bytes) {
   if (!(bytes[0] === 0x1f && bytes[1] === 0x8b)) return bytes; // (a server may have unpacked it on the way)
@@ -26,7 +26,7 @@ export async function openGame({ scene = 'house', read, onStatus = () => {}, onL
   const boot = m.call(m.run('--!optimize 2\n' + text(files.boot), '=run/boot'), parts)[0];
   const get = m.call(m.run('return function(t, k) return t[k] end', 'get'))[0];
   const M = {};
-  for (const k of ['lines', 'give', 'engine', 'open', 'start', 'advance', 'tick', 'frame', 'key', 'mouse', 'click', 'touch', 'tap', 'auto']) M[k] = m.call(get, boot, k)[0];
+  for (const k of ['lines', 'give', 'engine', 'open', 'start', 'advance', 'tick', 'frame', 'key', 'mouse', 'click', 'touch', 'tap', 'auto', 'say', 'busy']) M[k] = m.call(get, boot, k)[0];
   // every vector answers to types.luau
   const vec = m.call(m.run('return vector.create(1, 2, 3)', 'v'))[0];
   m.setMeta(vec, m.call(get, boot, 'vectorMeta')[0]);
@@ -98,7 +98,8 @@ export async function openGame({ scene = 'house', read, onStatus = () => {}, onL
   }
   return {
     m, M, boot, take, lines,
-    tick: (n = 1) => { m.call(M.tick, n); lines(); },
+    tick: (n = 1) => { const over = m.call(M.tick, n)[0]; lines(); return over; }, // true if a line of moves ended, and then it stopped there
+    say: text => { const [ok, wrong] = m.call(M.say, text); return ok ? '' : wrong; }, busy: () => m.call(M.busy)[0],
     key: (c, d) => m.call(M.key, c, d), mouse: (x, y) => m.call(M.mouse, x, y), button: (n, d) => m.call(M.click, n, d),
     touch: (k, id, x, y) => m.call(M.touch, k, id, x, y), tap: l => m.call(M.tap, l)[0], auto: on => m.call(M.auto, on),
   };

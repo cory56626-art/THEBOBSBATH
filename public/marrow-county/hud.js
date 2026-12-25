@@ -1,4 +1,6 @@
-// What the game puts on the player's screen, drawn as page elements. The game says where everything goes; this only follows.
+// Everything that's written over the picture: what the game puts on the player's screen (it says where; this only follows),
+// the clock, a few words on what's going on, and the cover while it loads. It's all in a closed shadow root, so nothing that
+// reads the page as text has to wade through it: what's worth reading is in #now.
 const list = x => Array.isArray(x) ? x : Object.values(x || {});
 const rgba = (c, t) => `rgba(${c[0]},${c[1]},${c[2]},${Math.max(0, 1 - t)})`;
 const WEIGHT = { Light: 300, Regular: 400, Medium: 500, SemiBold: 600, Bold: 700, Heavy: 900 };
@@ -6,9 +8,17 @@ const FACE = { SpecialElite: '"American Typewriter","Courier New",monospace', Me
 
 export function createHud(root) {
   let W = 1280, H = 720, last = '', later = [], at = 0, next = null, timer = 0;
-  const stage = document.createElement('div');
-  stage.className = 'hudstage';
-  root.appendChild(stage);
+  const over = root.attachShadow({ mode: 'closed' });
+  const css = document.createElement('style');
+  css.textContent = `.stage{position:absolute;left:0;top:0;transform-origin:0 0}.stage div{position:absolute;box-sizing:border-box}
+    .top{position:absolute;left:10px;top:10px;display:flex;gap:6px;max-width:80%;font-weight:600}.top b{padding:4px 10px;border-radius:4px;background:rgba(10,12,14,.82);color:#f0c07a}.top b:first-child{color:#d5d9d6;white-space:nowrap}.top b:empty{display:none}
+    .cover{position:absolute;inset:0;display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;background:rgba(5,7,10,.86);text-align:center;padding:20px}
+    .cover i{display:block;width:260px;max-width:70%;height:8px;border-radius:4px;background:#23292d;overflow:hidden}.cover u{display:block;height:100%;width:0;background:#c98b3c}`;
+  const make = (tag, into, name) => { const d = document.createElement(tag); if (name) d.className = name; into.appendChild(d); return d; };
+  over.appendChild(css);
+  const stage = make('div', over, 'stage'), top = make('div', over, 'top'), clock = make('b', top), words = make('b', top);
+  const cover = make('div', over, 'cover'), coverWords = make('b', cover), bar = make('u', make('i', cover));
+  const fix = (el, x) => { if (el.textContent !== x) el.textContent = x; };
 
   function put(n, parent, inList) {
     const d = document.createElement('div'), S = d.style;
@@ -80,6 +90,9 @@ export function createHud(root) {
       if (timer) return;
       timer = setTimeout(() => { timer = 0; at = performance.now(); build(next); }, Math.max(0, 160 - (performance.now() - at)));
     },
+    clock(x) { fix(clock, x); },
+    words(x) { fix(words, x); },
+    cover(x, k = 0) { cover.style.display = x ? 'flex' : 'none'; fix(coverWords, x); bar.style.width = Math.round(k * 100) + '%'; },
     fit(w, h) { stage.style.transform = `scale(${w / W},${h / H})`; },
   };
 }

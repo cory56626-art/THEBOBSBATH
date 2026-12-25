@@ -268,6 +268,7 @@ return function(Screen)
 		table.sort(frame.lights, function(a, b) return a.far < b.far end)
 		for i, l in frame.lights do if i > 28 then frame.lights[i] = nil else l.far = nil end end
 		frame.sky = self:sky(more.flash)
+		if more.rain then frame.sky.rain, frame.sky.wind = n3(more.rain), { n3(more.wind.X), n3(more.wind.Z) } end
 		if more.hud ~= false and (e.rev == nil or e.rev ~= self.rev) then
 			frame.hud = Screen.take(e)
 			self.rev = e.rev

@@ -1,6 +1,6 @@
 -- One go at the game: raises the county, brings the player in through the title the way a person would, sets a scene, then
 -- steps time and says what there is to see. What tests/play.luau does, kept going a frame at a time.
-return function(Capture, Auto, V3, CF)
+return function(Capture, Auto, V3, CF, Pilot)
 	local Session = {}
 	Session.__index = Session
 	local DT = 1 / 30
@@ -114,6 +114,7 @@ return function(Capture, Auto, V3, CF)
 		self.ready = true
 		self.clock = 0
 		self.auto = Auto.new(self)
+		self.pilot = Pilot.new(self)
 		return true, "Ready", 1
 	end
 
@@ -185,9 +186,13 @@ return function(Capture, Auto, V3, CF)
 	function Session:set(scene)
 		local e, me = self.e, self.me
 		if scene == "house" then
-			local People, Brain, Director, Guns = self.server("People"), self.server("Brain"), self.server("Director"), self.shared("Guns")
-			Director.calm = true
-			for _, w in Brain.all do Brain.remove(w) end
+			local People, Guns = self.server("People"), self.shared("Guns")
+			-- as if you'd come in from the road and seen to the three who were standing in here. Everybody else is where the
+			-- game put them, and whatever comes next is up to its own Director (unless the script player's driving: whose())
+			local Brain, was = self.server("Brain"), e.cx
+			e.cx = "server"
+			for _, w in Brain.all do if w.cell // 100 == 1 then Brain.remove(w) end end
+			e.cx = was
 			self:hour(20.6)
 			local rifle = People.tool("rifle", 1, Guns.load(Guns.all.rifle.holds, 0, 0, 1))
 			me.slots = { { name = "hammer", wear = 1 }, rifle }
@@ -242,16 +247,42 @@ return function(Capture, Auto, V3, CF)
 		if d then self:press(d) end
 		return d ~= nil
 	end
+	-- a line of moves, in words (pilot.luau). True, or false and what's wrong with it
+	function Session:give(text)
+		self.driving = false
+		if self.auto then self.auto:off() end
+		return self.pilot:say(text)
+	end
 	function Session:drive(on)
+		if on and self.pilot then self.pilot:finish("the test player has the controls") end
 		self.driving = on
 		if on then self.idle = 1e9 elseif self.auto then self.auto:off() end
+		self:whose()
+	end
+	-- whose night it is. At the farmhouse the script player brings its own Wendigo, and there's nobody else about; anybody
+	-- playing it by hand gets the game's own night, with everything where the game put it
+	function Session:whose()
+		local script = self.driving == true and self.scene == "house"
+		if script == (self.scripts == true) then return end
+		self.scripts = script
+		self.server("Director").calm = script
+		if script then
+			local Brain, was = self.server("Brain"), self.e.cx
+			self.e.cx = "server"
+			for _, w in Brain.all do Brain.remove(w) end
+			self.e.cx = was
+		end
 	end
 
 	-- Time --------------------------------------------------------------------------------------------------------------------
 
+	-- true if a line of moves ended with this one
 	function Session:tick()
 		local e = self.e
+		local pilot = if self.ready then self.pilot else nil
+		if pilot then pilot:step(DT) end
 		if self.ready then
+			self:whose()
 			self.idle += DT
 			if self.driving and self.idle > 5 then self.auto:step(DT) end
 		end
@@ -266,6 +297,7 @@ return function(Capture, Auto, V3, CF)
 			end
 		end
 		if self.watch.on then self:check() end
+		return pilot ~= nil and pilot:after()
 	end
 
 	function Session:info()
@@ -292,7 +324,7 @@ return function(Capture, Auto, V3, CF)
 			hand = if tool then tool.name else "nothing", bag = bag, goal = Goal.head, goalLine = Goal.line,
 			sees = if c then (if c.label ~= "" then c.verb .. " " .. c.label else c.verb) else nil, bracing = Interact.bracing ~= nil, boarding = Interact.boarding ~= nil,
 			x = math.floor(Body.feet.X * 10) / 10, y = math.floor(Body.feet.Y * 10) / 10, z = math.floor(Body.feet.Z * 10) / 10,
-			auto = self.driving == true and self.idle > 5, doing = self.auto and self.auto.doing or "", yaw = math.floor(math.deg(Body.yaw) * 100) / 100, pitch = math.floor(math.deg(Body.pitch) * 100) / 100, live = Gun.live, spare = Gun.pocket, gun = Gun.busy, jam = Gun.jam, up = Gun.up == true, hurts = self.watch.hurts, unseen = self.watch.unseen, strays = self.watch.strays, herd = herd,
+			auto = self.driving == true and self.idle > 5, doing = self.auto and self.auto.doing or "", yaw = math.floor(math.deg(Body.yaw) * 100) / 100, pitch = math.floor(math.deg(Body.pitch) * 100) / 100, live = Gun.live, spare = Gun.pocket, gun = Gun.busy, jam = Gun.jam, up = Gun.up == true, pilot = if self.pilot then self.pilot:tell() else nil, hurts = self.watch.hurts, unseen = self.watch.unseen, strays = self.watch.strays, herd = herd,
 		}
 	end
 	function Session:where()
@@ -311,7 +343,8 @@ return function(Capture, Auto, V3, CF)
 		local who = {}
 		for _, o in self.client("Herd").all do who[self.e.unwrap(o.mesh)] = o.kind end
 		local sea = self.shared("Sea").level(self.e.now + 1000 - (self.e.workspace:GetAttribute("Began") or self.e.now + 1000))
-		local f = self.capture:take({ t = self.clock, sea = sea, who = who, info = if self.ready then self:info() else nil, said = self.said, faults = self.faults, flash = self.client("Sky").flash, hud = hud })
+		local Sky = self.client("Sky")
+		local f = self.capture:take({ rain = Sky.rain, wind = Sky.wind, t = self.clock, sea = sea, who = who, info = if self.ready then self:info() else nil, said = self.said, faults = self.faults, flash = Sky.flash, hud = hud })
 		self.said, self.faults = {}, {}
 		return f
 	end
