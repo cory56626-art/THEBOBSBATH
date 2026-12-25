@@ -22,7 +22,7 @@ return function(P, V3)
 		if x.kind ~= "door" and x.kind ~= "window" then return nil end
 		return p.s.client("Doors").by[x.id], p.s.server("Openings").by[x.id]
 	end
-	local LOOSE = { threat = true, door = true, window = true, place = true }
+	local LOOSE = { threat = true, door = true, window = true, place = true, arch = true, bars = true }
 	-- the part it is, if it's a part
 	local function partOf(x)
 		if LOOSE[x.kind] or not x.ref then return nil end
@@ -59,7 +59,7 @@ return function(P, V3)
 			return math.abs(q.Z) > 1.3 and math.abs(q.Z) < (close or 5) and math.abs(q.X) < w.width / 2 + (if close then 0.4 else 1.5)
 		elseif x.kind == "threat" then
 			return flat(x:feet() - B.feet) < 7
-		elseif x.kind == "place" then
+		elseif x.kind == "place" or x.kind == "arch" then
 			return flat(x:feet() - B.feet) < 1.6
 		end
 		local on, at = partOf(x), where(p, x)
@@ -136,6 +136,43 @@ return function(P, V3)
 	local STEPS = V3.new(1.5, 0, 25)
 	local function porch(at) return at.Z > 15.2 and at.Z < 21.6 and at.X > -12.5 and at.X < 10.5 end
 
+	-- the way there, for somebody who can open a door: a shut one's hardly out of the way, a boarded one's the last resort
+	local function route(p, from, to)
+		local was = {}
+		for _, st in p.s.server("Openings").all do
+			local w = st.way
+			if w.cost < 900 and w.kind ~= "window" then
+				was[w] = w.cost
+				w.cost = if next(st.boards) then 500 elseif w.shut then 6 else 1
+			end
+		end
+		local Nav = p.s.shared("Nav")
+		local function long(at, list) local n = 0 for _, leg in list do n += flat(leg.at - at) at = leg.at end return n end
+		local ok, legs = pcall(function()
+			local c0 = Nav.near(from)
+			if c0 == 0 or Nav.near(to) ~= 0 then return Nav.path(from, to, 1, "doors") end
+			-- going out, the game takes whichever way out is nearest, wherever you're off to. This counts the rest of it as well
+			local best, least = nil, 1e9
+			for _, st in p.s.server("Openings").all do
+				local w = st.way
+				local inner = math.max(w.a, w.b)
+				if math.min(w.a, w.b) == 0 and inner // 100 == c0 // 100 and w.kind ~= "window" and w.cost < 900 and w.width >= 2.4 then
+					local a, b = Nav.beside(w, inner, 1.7), Nav.beside(w, 0, 1.7)
+					local one, two = Nav.path(from, a, 1, "doors"), Nav.path(b, to, 1, "doors")
+					local n = long(from, one) + w.cost + long(b, two)
+					if n < least then
+						least, best = n, one
+						table.insert(best, { at = b, way = w })
+						for _, leg in two do table.insert(best, leg) end
+					end
+				end
+			end
+			return best or Nav.path(from, to, 1, "doors")
+		end)
+		for w, cost in was do w.cost = cost end
+		return if ok and #legs > 0 then legs else { { at = to } }
+	end
+
 	local function named(p, st)
 		for _, t in p:things() do if (t.kind == "door" or t.kind == "window") and t.id == st.o.id then return t.name end end
 		return "door"
@@ -178,8 +215,7 @@ return function(P, V3)
 		local legs, tail, i, goal
 		local function plan()
 			goal, i = to(), 1
-			legs = Nav.path(B.feet, goal, 0.8, "doors")
-			if #legs == 0 then legs = { { at = goal } } end
+			legs = route(p, B.feet, goal)
 			-- up on to the porch, or off it, by the steps
 			local k, was = 1, B.feet
 			while k <= #legs do
@@ -290,7 +326,7 @@ return function(P, V3)
 		if handy(self, x, close) then return true end
 		local ok, why = self:walk(stand(self, x, close and math.min(3, close - 0.5)), function() return handy(self, x, close) end, how or "go", function() return where(self, x) end)
 		if handy(self, x, close) then return true end
-		if x.kind == "place" then return ok and flat(x:feet() - body(self).feet) < 4, why end
+		if x.kind == "place" or x.kind == "arch" then return ok and flat(x:feet() - body(self).feet) < 4, why end
 		if (ok or why == "stuck") and x.kind ~= "threat" and (x:feet() - body(self).feet).Magnitude < 14 and sideways(self, x, how) then return true end
 		return false, if ok or why == "stuck" then "I can't get to " .. the(x) else why
 	end
@@ -334,7 +370,7 @@ return function(P, V3)
 			local x = p:want(c.name)
 			local ok, why = p:reach(x, how)
 			if not ok then p:stop(why or "I can't get to " .. the(x)) end
-			if x.kind ~= "place" then p:look(function() return where(p, x) end, 0.5) end
+			if x.kind ~= "place" and x.kind ~= "arch" then p:look(function() return where(p, x) end, 0.5) end
 		end
 	end
 	V.go, V.run, V.sneak = goer("go"), goer("run"), goer("sneak")
@@ -414,11 +450,12 @@ return function(P, V3)
 		local item = p.s.shared("Items").all[name]
 		return if item then string.lower(item.label) else name
 	end
+	local MANY = { plank = true, flare = true, weight = true, saw = true, knife = true, rags = true }
 	local function gained(p, was)
 		local list = {}
 		for k, n in pockets(p) do
 			local more = n - (was[k] or 0)
-			if more > 0 then table.insert(list, if more > 1 then more .. " " .. label(p, k) else label(p, k)) end
+			if more > 0 then table.insert(list, if more > 1 then more .. " " .. label(p, k) .. (if MANY[k] then "s" else "") else label(p, k)) end
 		end
 		table.sort(list)
 		return table.concat(list, ", ")
@@ -440,7 +477,7 @@ return function(P, V3)
 		if not ok then
 			local name = on and on:GetAttribute("Item")
 			local item = name and p.s.shared("Items").all[name]
-			if item and item.stack and (p.s.me.counts[name] or 0) >= item.stack then why = "no room for more " .. label(p, name) end
+			if item and item.stack and (p.s.me.counts[name] or 0) >= item.stack then why = "no room for more " .. label(p, name) .. (if MANY[name] then "s" else "") end
 			return false, why
 		end
 		p:wait(0.12) -- (for your side to hear about it)
