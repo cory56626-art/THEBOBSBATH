@@ -131,14 +131,23 @@ return function(P, V3)
 		local lunge = if h.thrust then clamp((d - h.long + 0.7) * 5.5, 0, 7) else clamp((d - 2.2) * 5.5, 0, 11)
 		return d - v * h.there - lunge * (1 - exp(-5 * h.there)) / 5 - h.long
 	end
-	-- works M1 for a full blow at it. off: how much too far it'd be. go: don't hold out for all of it. True once it's let go
+	-- A blow to the head comes down on it from above, or the shaft finds the chest first. Which way a swing goes is which way the
+	-- mouse is moving when it's let go: so look a little over it while it's hauled back, and pull down as it goes
+	local OVER = 0.2
+	local function over(p, at)
+		if not p.held.M1 or C("Hands").item.thrust then return at end
+		return at + UP * (at - C("Body").cf.Position).Magnitude * OVER
+	end
+	-- works M1 for a full blow at it. off: how much too far it'd be. go: don't hold out for all of it. down: it's one from above.
+	-- True once it's let go
 	local eaten = 0
-	local function arms(p, h, off, v, go)
+	local function arms(p, h, off, v, go, down)
 		local s = C("Hands").swing
 		if p.held.M1 then
 			if s and s.phase == "wind" then
 				eaten = 0
 				if s.t >= h.wind * (if go then 0.74 else 1) - p.dt * 0.5 and off < 0 then
+					if down and not h.thrust then p:swing(0, -OVER) end
 					p:hold("M1", false)
 					return true
 				end
@@ -521,12 +530,13 @@ return function(P, V3)
 			if w.dead then return true end
 			local down = floored(w)
 			local at = part(w, if down then "head" else c.on)
-			p:turn(at, 18)
+			local skull = not down and w.kind ~= "wendigo" and (c.on == nil or c.on == "head")
+			p:turn(if skull then over(p, at) else at, 18)
 			local d = flat(at - C("Body").cf.Position)
 			local v, h = closing(w, d), heft(w)
 			local far = if down then d - 3.6 else short(h, d, v)
 			p:hold("W", far > -0.2 and d > 2.4)
-			return arms(p, h, if down and C("Body").cf.LookVector.Y > -0.3 then 1 else far, v)
+			return arms(p, h, if down and C("Body").cf.LookVector.Y > -0.3 then 1 else far, v, false, skull)
 		end)
 		off(p)
 		p:hold("M1", false)
@@ -558,7 +568,8 @@ return function(P, V3)
 		local d, dh = dist(w), flat(at - B.cf.Position)
 		local v, h = closing(w, dh), heft(w)
 		local s = Hands.swing
-		p:turn(at, 20)
+		local skull = w.kind ~= "wendigo"
+		p:turn(if skull then over(p, at) else at, 20)
 		p:hold("LeftShift", false)
 		-- when would one land, if it's gone on with now
 		local ours = h.there + (if not s then 0.04 + h.wind * 0.75
@@ -585,28 +596,39 @@ return function(P, V3)
 			p:hold("W", false)
 			p:hold("S", true)
 			-- and if it's in reach anyway, let it have it on the way out
-			if arms(p, h, far, v, true) then mark(w) end
+			if arms(p, h, far, v, true, skull) then mark(w) end
+			return
+		end
+		-- what's in your hands won't even rock it: get it over, and use your boots
+		if not h.jar and not h.thrust and not big(w) and not tired and w.k.poise > 60 then
+			p:hold("M1", false)
+			p:hold("S", false)
+			p:hold("W", d > 4.6)
+			if free() and d < 5.2 and w.state ~= "rise" and #asClient(C("Herd").front, B.cf.Position, B.cf.LookVector, 5.4) > 0 then
+				mark(w)
+				p:hold("V", true)
+			end
 			return
 		end
 		if tired and cornered < 0.5 and d < 14 then
 			p:hold("W", false)
 			p:hold("S", w.k.run < 8 or d < 8)
-			if not p.held.M1 and (w.k.run > 8 and d < 9) then arms(p, h, far, v) end
-			if p.held.M1 and arms(p, h, far, v) then mark(w) end
+			if not p.held.M1 and (w.k.run > 8 and d < 9) then arms(p, h, far, v, false, skull) end
+			if p.held.M1 and arms(p, h, far, v, false, skull) then mark(w) end
 			return
 		end
 		p:hold("S", false)
 		-- the quick ones come to you; the rest are gone to
 		local wait = w.k.run > 8 and v > 3 and d > 5
 		p:hold("W", far > -0.3 and dh > 2.6 and not wait)
-		if arms(p, h, far, v, its < 2 or w.k.run > 8) then mark(w) p:hold("W", false) end
+		if arms(p, h, far, v, its < 2 or w.k.run > 8, skull) then mark(w) p:hold("W", false) end
 	end
 
 	-- goal: the one that's to die, or nil for every one of them that's after you
 	local function duel(p, goal, named)
 		local Brain, Hands = p.s.server("Brain"), C("Hands")
 		if P.aiming or p.held.M2 then unaim(p) end
-		local began, quiet, cur = p.clock, 0, goal
+		local began, quiet, cur, held_ = p.clock, 0, goal, 0
 		tired, cornered = false, 0
 		local function foes(within)
 			local out = {}
@@ -663,7 +685,20 @@ return function(P, V3)
 					p:turn(part(cur, "head"), 10)
 				else
 					p:hold("M1", false)
-					if not step(p, cur.pos) then off(p) p:hold("A", false) p:stop("can't get to it from here") end
+					local breaking = cur.state == "bash" or cur.state == "climb" or cur.state == "knock"
+					if breaking then
+						-- it's on its way in: wait for it, out of the way of whatever it's coming through
+						off(p)
+						p:hold("A", false)
+						p:hold("S", d < 5)
+						p:turn(part(cur, "head"), 10)
+						held_ += p.dt
+						if held_ > 12 then off(p) p:stop("it's " .. math.floor(d) .. " studs off, still breaking in") end
+					elseif not step(p, cur.pos) then
+						off(p)
+						p:hold("A", false)
+						p:stop("can't get to it from here")
+					end
 				end
 			end
 			if p.clock - began > 60 then p:stop("still at it after a minute") end
@@ -698,12 +733,14 @@ return function(P, V3)
 		local gun, name = gunOf(c.words), clean(unGun(c.name))
 		if name == "all" or name == "them all" or name == "everything" or name == "them" then
 			if not gun then return duel(p, nil) end
+			local some = false
 			while true do
-				local near, d = nil, 25
+				local near, d = nil, 70
 				for _, w in p.s.server("Brain").all do
 					if not w.dead and after(w) and not harmless(w) and w.kind ~= "wendigo" and dist(w) < d then near, d = w, dist(w) end
 				end
-				if not near then return end
+				if not near then if not some then p:stop("nothing's after you") end return end
+				some = true
 				gunfight(p, near, gun)
 			end
 		end
@@ -730,11 +767,12 @@ return function(P, V3)
 			local dh = flat(at - B.cf.Position)
 			if side < 0.1 and d < 9 and clear(w) then
 				local v, h = closing(w, dh), heft(w)
-				p:turn(at, 12)
+				local skull = w.kind ~= "wendigo"
+				p:turn(if skull then over(p, at) else at, 12)
 				local far = short(h, dh, v)
 				p:hold("W", far > -0.5 and dh > 2.6)
 				p:hold("A", false)
-				let = arms(p, h, far + 0.3, v)
+				let = arms(p, h, far + 0.3, v, false, skull)
 			else
 				-- round behind it, keeping well out
 				local to = w.pos - w.face * 3
