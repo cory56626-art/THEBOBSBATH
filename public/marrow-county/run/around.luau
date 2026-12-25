@@ -8,7 +8,8 @@
 --   at = function(self) -> where to look at,  feet = function(self) -> where to walk to,  here = function(self) -> is it still there, and any use
 --   far = studs from your feet,  side = degrees round from where you're looking, left more than nought,  up = studs above your eyes
 --   seen = you've seen it.  cell = the room it's in (house * 100 + room, 0 outdoors)
--- Threats and goats have everything P:threats() says of them too (guard.luau): plain, knows, down, state, tame, w; beast = the game's word for its kind
+-- Threats and goats have everything P:threats() says of them too (guard.luau): plain, knows, down, state, tame, w; beast = the game's word for its kind.
+--   These are listed whether you've seen them or not: seen = you have at some time, last = P.clock when you last had a clear line to it (-99: never)
 -- Doors, windows, arches and bars: way = the client Doors way (= ref), id, open (0 to 1), shut, broken, glass, boards, slots, outer = it's a way in
 --   from outdoors, house, a, b = the cells either side, joins = "bathroom and back hall"
 -- Items: item = the game's word for it ("gun38"), count, gun, slot = it takes one of your four hands' places (else it goes in a pocket)
@@ -192,14 +193,14 @@ return function(P, V3)
 				else
 					base = if outer then face .. " doorway" else owner .. " doorway"
 				end
-				local more = {}
-				for _, x in { A_, B_, B } do if x and not HALL[x.name] then table.insert(more, x.base) end end
+				local more, by = {}, {}
+				for _, x in { A_, B_, B } do if x and not HALL[x.name] then for _, w in x.words do table.insert(by, w) end end end
 				if outer then table.insert(more, face .. " " .. compass .. (if w.kind == "door" or w.kind == "arch" then " exit out" else "")) end
 				if w.kind == "arch" then table.insert(more, "arch archway opening") end
 				if w.kind == "bars" then table.insert(more, "cell") end
 				local at = w.at * V3.new(0, clamp((w.sill + w.head) / 2, 3.2, 5), 0)
 				local t = thing(self, {
-					key = "d" .. w.id, id = w.id, kind = w.kind, ref = w, way = w, slots = w.slots, house = w.house, a = a, b = b, cell = own.cell, outer = outer, face = compass, wall = face,
+					key = "d" .. w.id, id = w.id, kind = w.kind, ref = w, way = w, slots = w.slots, house = w.house, a = a, b = b, cell = own.cell, outer = outer, face = compass, wall = face, by = by,
 					joins = (if A_ then A_.name else "outside") .. " and " .. (if B_ then B_.name else "outside"),
 					at = function() return at end, feet = function() return w.at.Position end, here = yes, reach = w.width / 2 + 0.6,
 				}, base .. "|" .. table.concat(more, " "))
@@ -251,12 +252,20 @@ return function(P, V3)
 			end
 			return best, far
 		end
+		-- the roads as lines, and the two streets of the town with them
+		self.roads = {}
+		for _, r in Land.roads do table.insert(self.roads, r.line) end
+		for _, w in { { -138, 0, 138, 0 }, { 0, -82, 0, 118 } } do
+			local street = {}
+			for i = 0, 20 do table.insert(street, Land.TOWN + V3.new(w[1] + (w[3] - w[1]) * i / 20, 0, w[2] + (w[4] - w[2]) * i / 20)) end
+			table.insert(self.roads, street)
+		end
 		local start = ground(World.start.Position)
 		spot("start", start, "beginning sign")
 		spot("road", function()
 			local me, best, far = s.client("Body").feet, nil, 1e9
-			for _, r in Land.roads do
-				local q, f = near(r.line, me)
+			for _, line in self.roads do
+				local q, f = near(line, me)
 				if f < far then best, far = q, f end
 			end
 			return ground(best)
@@ -349,7 +358,7 @@ return function(P, V3)
 		t = thing(self, t, called)
 		local room = self.rooms[cell]
 		if room then
-			for _, w in room.words do table.insert(t.more, w) end
+			t.by = room.words
 			t.level = self.builds[room.house].nav.cf.Position.Y
 		end
 		t.x, t.z = at.X, at.Z
@@ -422,13 +431,13 @@ return function(P, V3)
 	end
 
 	-- Seeing ------------------------------------------------------------------------------------------------------------------
-	local function look(self, t)
+	local function look(self, t, most)
 		local cell = self.cell_
 		if cell > 0 and (t.cell == cell or t.a == cell or t.b == cell) then return true end
 		local B = self.s.client("Body")
 		local eye, at = B.cf.Position, t:at()
 		local d = at - eye
-		if d.Magnitude > LOOK then return false end
+		if d.Magnitude > (most or LOOK) then return false end
 		local hit = B.cast(eye, d)
 		if not hit or hit.Instance == t.ref then return true end
 		return (hit.Position - at).Magnitude < 1.1 + (t.reach or 0)
@@ -450,6 +459,16 @@ return function(P, V3)
 		self.cell_ = cell
 		ready(self)
 		if cell > 0 and not self.been[cell // 100] then self.been[cell // 100] = true end
+		-- whoever's about, one of them a tick
+		local foes = self.about_ or {}
+		if #foes > 0 then
+			self.turnOn = (self.turnOn or 0) % #foes + 1
+			local t = foes[self.turnOn]
+			if t.w and not t.w.dead then
+				t.cell = t.w.cell or 0
+				if look(self, t, 130) then t.seen, t.last = true, self.clock end
+			end
+		end
 		local crowd = self.crowd
 		for _ = 1, min(3, #crowd) do
 			local i = self.turnOf % #crowd + 1
@@ -486,7 +505,7 @@ return function(P, V3)
 			local t = self.foes[id]
 			if not t or t.ref ~= w then
 				local base, n = string.match(f.name, "^(.-)%s*(%d*)$")
-				t = thing(self, { key = "w" .. id, kind = if f.tame then "goat" else "threat", beast = f.kind, ref = w, seen = true, cell = 0, name = f.name, num = tonumber(n) or 1, reach = 2,
+				t = thing(self, { key = "w" .. id, kind = if f.tame then "goat" else "threat", beast = f.kind, ref = w, seen = false, last = -99, cell = 0, name = f.name, num = tonumber(n) or 1, reach = 2,
 					at = function() return s.client("Herd").part(id, "head") or w.pos + V3.new(0, 5, 0) end,
 					feet = function() return w.pos end, here = function() return not w.dead and s.server("Brain").all[id] == w end }, base .. "|" .. f.kind .. (if f.tame then "" else " " .. BEAST))
 				self.foes[id] = t
@@ -494,6 +513,7 @@ return function(P, V3)
 			for _, k in COPY do t[k] = f[k] end
 			table.insert(out, t)
 		end
+		self.about_ = out
 		return out
 	end
 
@@ -538,14 +558,21 @@ return function(P, V3)
 		end
 		if n == 0 then return if t.kind == "threat" and not num then 1 else nil end
 		if t.said == plain or t.said .. "s" == plain or t.said == plain .. "s" then return 1 end
-		local level = 2
+		local level, own = 2, false
 		for _, w in q do
-			if not fits(w, t.words) then
-				if not fits(w, t.more) then return nil end
+			if fits(w, t.words) then
+				own = true
+			elseif fits(w, t.more) then
+				own, level = true, 3
+			elseif t.by and fits(w, t.by) then
 				level = 3
+			else
+				return nil
 			end
 		end
-		return if t.kind ~= "place" then level elseif t.sub == "building" and level == 2 then 2.5 else level + 2
+		if not own then return nil end -- (which room it's in only narrows it down)
+		if t.kind ~= "place" then return level end
+		return if t.sub == "building" and level == 2 then (if fits(q[1], { t.words[1] }) then 1.5 else 2.5) else level + 2
 	end
 	local function split_(name)
 		local q, num = {}, nil
@@ -596,11 +623,11 @@ return function(P, V3)
 	-- names of things near you, for when there's nothing by the name that was asked for
 	function P:names(most, like)
 		local out, had = {}, {}
-		local first = like and string.sub(like, 1, 3)
-		for turn = if first and first ~= "" then 1 else 2, 2 do
+		local first = like and string.match(like, "^%w%w%w")
+		for turn = if first then 1 else 2, 2 do
 			for _, t in self:things() do
 				if #out >= most then break end
-				if not had[t.name] and t.name and t.sub ~= "spot" and (turn == 2 or string.find(t.name, first, 1, true)) then
+				if not had[t.name] and t.name and t.sub ~= "spot" and (turn == 2 or string.find(" " .. t.name, " " .. first, 1, true)) then
 					had[t.name] = true
 					table.insert(out, t.name)
 				end
