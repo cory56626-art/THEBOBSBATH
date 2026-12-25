@@ -36,9 +36,15 @@ return function(P, V3)
 		name = clean(name)
 		if name == "nearest" or name == "it" then name = "" end
 		if name ~= "" then
+			local like = nil
 			for _, t in P:things() do
-				if t.kind == "threat" and string.find(t.name, name, 1, true) and (not fits or fits(t.ref)) then return t end
+				if t.kind == "threat" and (not fits or fits(t.ref)) then
+					local n = string.lower(t.name)
+					if n == name then return t end
+					if not like and not string.find(name, "%d") and string.find(n, name, 1, true) then like = t end
+				end
 			end
+			if like then return like end
 			if fits then P:stop(what) end
 			local t = P:want(name)
 			if t.kind ~= "threat" then P:stop(t.name .. " isn't something to fight") end
@@ -46,12 +52,12 @@ return function(P, V3)
 		end
 		local wendigo = false
 		for _, t in P:things() do
-			if t.kind == "threat" and not harmless(t.ref) and (not fits or fits(t.ref)) then
+			if t.kind == "threat" and not harmless(t.ref) and (not fits or fits(t.ref)) and (t.seen ~= false or after(t.ref)) then
 				if t.ref.kind ~= "wendigo" then return t end
 				wendigo = true
 			end
 		end
-		P:stop(if wendigo then 'there\'s only the Wendigo; name it if you mean it' else what or "there's nothing here to fight")
+		P:stop(if wendigo then 'there\'s only the Wendigo; name it if you mean it' else what or "you don't see anything to fight")
 	end
 	local function called(w)
 		for _, t in P:things() do if t.ref == w then return t.name end end
@@ -72,6 +78,8 @@ return function(P, V3)
 		end
 	end
 	table.insert(P.watchers, tally)
+	-- P.fighting: whoever's being fought just now, for anything that would otherwise stop a line for them
+	table.insert(P.watchers, function(p) if not p.co then P.fighting = nil end end)
 
 	-- Where ---------------------------------------------------------------------------------------------------------------------
 
@@ -698,6 +706,7 @@ return function(P, V3)
 				quiet = 0
 				if best ~= cur then way = nil end
 				cur = best
+				P.fighting = cur
 				local d = dist(cur)
 				if floored(cur) and d < 9 then
 					downed(p, cur)
@@ -733,11 +742,13 @@ return function(P, V3)
 		p:hold("A", false)
 		p:hold("V", false)
 		if p.held.M1 then p:hold("M1", false) end
+		P.fighting = nil
 		tally(p)
 	end
 	-- the same, with a gun
 	local function gunfight(p, goal, want)
 		arm(p, want, function() p:turn(part(goal, "head"), 14) end)
+		P.fighting = goal
 		while not goal.dead do
 			local fine = shot(p, goal, nil, true, function()
 				local d = dist(goal)
@@ -751,6 +762,7 @@ return function(P, V3)
 			end
 		end
 		p:hold("S", false)
+		P.fighting = nil
 		tally(p)
 		unaim(p)
 	end
