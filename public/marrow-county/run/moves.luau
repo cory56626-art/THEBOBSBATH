@@ -707,7 +707,10 @@ return function(P, V3)
 	end
 	local function feed(word, count, what)
 		return function(p, c)
-			if c.name ~= "" and p:find(c.name) then return other(p, p:want(c.name)) end
+			if c.name ~= "" and c.name ~= what and not tonumber(c.name) then -- (a barrel, say. Anything else it'd be out of your pockets)
+				local x = p:want(c.name)
+				if x.kind == "drink" then return other(p, x) end
+			end
 			local B, n = body(p), p.s.me.counts
 			local h, had = p.s.client("Interact").bag.hand, n[count] or 0
 			if had < 1 then p:stop("no " .. what .. " on you") end
