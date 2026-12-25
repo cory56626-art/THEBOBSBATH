@@ -1,6 +1,8 @@
 // Draws the Frames of FORMAT.md with nothing but arithmetic: no WebGL, no libraries.
 //   Pass one writes, for every pixel, how near the nearest thing is and which face of what it is. Pass two works out the
-// light on just those faces. Pass three lays glass and water over the top.
+// light on just those faces (every other row; the rows between go halfway). Pass three lays glass, water and rain over the
+// top, and pass four smooths the steps out of every edge.
+//   draw(k) shows how things stood k of the way from the frame before the last to the last: 1, or nothing, is the last.
 import { SHAPES, SMOOTH, LESS, BOX, patterns, patternOf, modelOf } from './shapes.js';
 import { makeBodies } from './bodies.js';
 
@@ -32,7 +34,8 @@ class View {
   constructor(canvas, ground) {
     this.canvas = canvas; this.stats = { ms: 0, tris: 0, w: 0, h: 0, prims: 0 };
     this.level = 0.6; this.tall = 0; this.auto = true; this.ema = 0; this.held = 0;
-    this.cam = [0, 20, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1]; this.fov = 70; this.lights = []; this.sea = null; this.t = 0; this.rigs = [];
+    this.cam = [0, 20, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1]; this.fov = 70; this.lights = []; this.sea = null; this.t = 0;
+    this.camA = this.camB = this.cam; this.fovA = this.fovB = 70; this.tA = this.tB = 0; this.lightsA = this.lightsB = this.lights; this.rigs = new Map(); this.live = []; this.moving = []; this.blent = -1; this.came = 0; this.apart = 1000 / 30; this.shown = true; this.mixed = new Float64Array(12);
     this.lift = 1; this.gain = 1.2;
     this.room(24000); this.top = RIGS; this.free = []; this.parts = new Map(); this.rigTop = 0;
     this.sight(null);
@@ -41,6 +44,8 @@ class View {
     this.pat = new Float32Array(n); this.patAt = new Int32Array(pat.length * 4); n = 0; pat.forEach((p, k) => p.forEach((m, l) => { this.pat.set(m, n); this.patAt[k * 4 + l] = n; n += m.length; }));
     // bright enough for a screen: a soft shoulder, then gamma
     this.tone = new Uint8Array(4097); for (let i = 0; i <= 4096; i++) { const v = i / 1024 * 1.25; this.tone[i] = min(255, Math.round(255 * Math.pow(v * (1 + v / 12) / (1 + v), 1 / 2.2))); }
+    // (the same, ready to go in a pixel, and with room at the top so nothing has to be checked on the way)
+    this.toR = new Int32Array(16384); this.toG = new Int32Array(16384); this.toB = new Int32Array(16384); for (let i = 0; i < 16384; i++) { const v = this.tone[min(4096, i)]; this.toR[i] = v; this.toG[i] = v << 8; this.toB[i] = 0xff000000 | v << 16; }
     this.haze = new Float32Array(257);
     this.QX = new Float64Array(64); this.QY = new Float64Array(64); this.CV = new Float64Array(64 * 3); this.KX = new Float64Array(64); this.KY = new Float64Array(64); this.KZ = new Float64Array(64);
     this.TX = new Float64Array(64); this.TY = new Float64Array(64); this.TZ = new Float64Array(64);
@@ -69,20 +74,53 @@ class View {
 
   // Taking a Frame in ---------------------------------------------------------------------------------------------------
   apply(f) {
-    if (f.t !== undefined) this.t = f.t;
-    if (f.cam) this.cam = f.cam; if (f.fov) this.fov = f.fov;
+    this.camA = this.camB; this.fovA = this.fovB; this.tA = this.tB; this.lightsA = this.lightsB;
+    if (f.t !== undefined) this.tB = this.t = f.t;
+    if (f.cam) this.camB = this.cam = f.cam; if (f.fov) this.fovB = this.fov = f.fov;
     if (f.sky) this.sight(f.sky);
     if (f.sea !== undefined && f.sea !== null) this.sea = f.sea;
+    for (const p of this.moving) if (p.k !== 1) { p.k = 1; this.place(p, p.to, 0); } // (wherever they'd got to, that's where they were going)
+    this.moving.length = 0;
     if (f.gone) for (const id of rows(f.gone)) this.drop(id);
     if (f.add) for (const p of rows(f.add)) this.add(p);
-    if (f.move) { const m = f.move; for (let i = 0; i < (m.length || 0); i += 13) { const p = this.parts.get(m[i]); if (p) this.place(p, m, i + 1); } }
-    if (f.lights) this.lights = rows(f.lights);
-    if (f.rigs) { this.rigs = rows(f.rigs); this.rigTop = 0; for (const r of this.rigs) this.body(r); }
+    if (f.move) { const m = f.move; for (let i = 0; i < (m.length || 0); i += 13) {
+      const p = this.parts.get(m[i]); if (!p || !p.at.length) continue;
+      const was = p.to; if (!p.from) p.from = new Float64Array(12); for (let j = 0; j < 12; j++) { p.from[j] = was[j]; was[j] = m[i + 1 + j]; }
+      p.k = 0; if (abs(was[0] - p.from[0]) + abs(was[1] - p.from[1]) + abs(was[2] - p.from[2]) > 9) p.from.set(was); this.moving.push(p);
+    } }
+    if (f.lights) this.lights = this.lightsB = rows(f.lights);
+    if (f.rigs) {
+      const live = this.live; live.length = 0;
+      for (const r of rows(f.rigs)) {
+        const names = Object.keys(r.bones || {}); let q = this.rigs.get(r.id);
+        if (!q || q.names.length !== names.length || q.names[0] !== names[0]) {
+          q = { id: r.id, names, from: new Float64Array(names.length * 12), to: new Float64Array(names.length * 12), now: new Float64Array(names.length * 12), body: { id: r.id, bones: {} }, seen: 0 };
+          names.forEach((n, i) => { q.body.bones[n] = q.now.subarray(i * 12, i * 12 + 12); q.to.set(r.bones[n], i * 12); });
+        }
+        const t = q.from; q.from = q.to; q.to = t; for (let i = 0; i < names.length; i++) { const b = r.bones[names[i]], o = i * 12; for (let j = 0; j < 12; j++) t[o + j] = b[j]; }
+        if (names.length && abs(t[0] - q.from[0]) + abs(t[1] - q.from[1]) + abs(t[2] - q.from[2]) > 9) q.from.set(t);
+        q.body.kind = r.kind; q.body.mesh = r.mesh; q.body.look = r.look; q.body.col = r.col; q.body.s = r.s; live.push(q);
+      }
+      this.rigs.clear(); for (const q of live) this.rigs.set(q.id, q);
+    }
+    const at = now(), gap = at - this.came; this.came = at; if (gap < 400) this.apart += (gap - this.apart) * (gap < this.apart ? 0.4 : 0.2); else this.apart = 1000 / 30;
+    this.blent = -1; this.shown = false;
+  }
+  // everything that moves, k of the way from where it was to where it is
+  blend(k) {
+    if (this.blent === k) return; this.blent = k;
+    const a = this.camA, b = this.camB, far = abs(b[0] - a[0]) + abs(b[1] - a[1]) + abs(b[2] - a[2]) > 12, u = far ? 1 : k;
+    this.cam = u === 1 ? b : between(a, b, u, new Float64Array(12)); this.fov = this.fovA + (this.fovB - this.fovA) * u; this.t = this.tA + (this.tB - this.tA) * k;
+    for (const p of this.moving) if (p.k !== k) { p.k = k; this.place(p, k === 1 ? p.to : between(p.from, p.to, k, this.mixed), 0); }
+    this.rigTop = 0;
+    for (const q of this.live) { const { from, to, now: at } = q; if (u === 1) at.set(to); else for (let i = 0; i < to.length; i++) at[i] = from[i] + (to[i] - from[i]) * u; this.body(q.body); }
+    const la = this.lightsA, lb = this.lightsB;
+    this.lights = u === 1 || la === lb ? lb : lb.map((l, i) => { const o = la[i]; if (!o || o.range !== l.range || !o.spot !== !l.spot || abs(o.p[0] - l.p[0]) + abs(o.p[1] - l.p[1]) + abs(o.p[2] - l.p[2]) > 5) return l; const m = (x, y) => [x[0] + (y[0] - x[0]) * u, x[1] + (y[1] - x[1]) * u, x[2] + (y[2] - x[2]) * u]; return { p: m(o.p, l.p), col: l.col, range: l.range, bright: o.bright + (l.bright - o.bright) * u, spot: l.spot && { d: m(o.spot.d, l.spot.d), angle: l.spot.angle } }; });
   }
   drop(id) { const p = this.parts.get(id); if (!p) return; for (const i of p.at) { this.RAD[i] = 0; this.free.push(i); } this.parts.delete(id); }
   add(q) {
     this.drop(q.id);
-    const p = { id: q.id, at: [], bits: null, s: q.s, still: true };
+    const p = { id: q.id, at: [], bits: null, s: q.s, to: Float64Array.from(q.cf), from: null, k: 1 };
     const t = q.t || 0, model = q.shape === 'Mesh' || (q.mesh && q.shape !== 'Block' && q.shape !== 'Ball' && q.shape !== 'Cylinder');
     if (t > 0.97 || (q.mesh && SKINNED.test(q.mesh))) return void this.parts.set(q.id, { ...p, bits: [] }); // (bodies come in `rigs`)
     const col = q.col || [0.6, 0.6, 0.6], glow = q.m === 'Neon' ? 1.6 : 0;
@@ -97,7 +135,7 @@ class View {
     }
     p.t = t; p.solid = !model && t < 0.5;
     for (let k = 0; k < p.bits.length; k++) { let i = this.free.pop(); if (i === undefined) { i = this.top++; if (i >= this.cap) this.room(this.cap * 2); } p.at.push(i); }
-    this.parts.set(q.id, p); this.place(p, q.cf, 0);
+    this.parts.set(q.id, p); this.place(p, p.to, 0);
     if (p.solid) this.roof(q.s, q.cf);
   }
   place(p, m, o) {
@@ -219,37 +257,69 @@ class View {
   }
   fill(n, a, b, c, id) {
     this.tris += n - 2; if (!this.edges(n)) return;
-    const { L, Rt, w, Z, ID, ya, yb } = this;
+    const { L, Rt, w, Z, ID, HZ, tw, ya, yb } = this;
     for (let y = ya; y < yb; y++) {
       let x = ceil(L[y] - 0.5), e = ceil(Rt[y] - 0.5); if (x < 0) x = 0; if (e > w) e = w; if (x >= e) continue;
-      let i = y * w + x, z = a * (x + 0.5) + b * (y + 0.5) + c; e += y * w;
-      for (; i < e; i++) { if (z > Z[i]) { Z[i] = z; ID[i] = id; } z += a; }
+      const o = y * w; let i = o + x, z = a * (x + 0.5) + b * (y + 0.5) + c;
+      if (e - x < 12) { e += o; for (; i < e; i++) { if (z > Z[i]) { Z[i] = z; ID[i] = id; } z += a; } continue; }
+      // sixteen at a time: nothing to do where everything there already is nearer than this
+      e += o;
+      let t = (y >> 4) * tw + (x >> 4), stop = o + (x | 15) + 1;
+      for (; i < e; t++, stop += 16) {
+        if (stop > e) stop = e; const m = stop - i, zl = z + a * (m - 1), h = HZ[t];
+        if (z <= h && zl <= h) { z += a * m; i = stop; } else for (; i < stop; i++) { if (z > Z[i]) { Z[i] = z; ID[i] = id; } z += a; }
+      }
     }
+  }
+  // how far off the farthest thing is in each square of sixteen
+  farthest() {
+    const { w, h, tw, th, Z, HZ } = this;
+    for (let ty = 0; ty < th; ty++) { const y1 = min(h, ty * 16 + 16); for (let tx = 0; tx < tw; tx++) {
+      const x0 = tx * 16, n = min(16, w - x0); let least = 1e9;
+      for (let y = ty * 16; y < y1 && least > 0; y++) for (let i = y * w + x0, e = i + n; i < e; i++) { const z = Z[i]; if (z < least) least = z; }
+      HZ[ty * tw + tx] = least;
+    } }
+  }
+  // is all of a ball behind what's there?
+  behind(x, y, z, r) {
+    const d = z - r; if (d < 0.3) return false;
+    const { F, hw, hh, tw, th, HZ } = this, q = F / d, near = 1 / d, X = F * x / z, Y = F * y / z, R = r * q * 1.25 + (abs(X) + abs(Y)) * r / d;
+    let x0 = (hw + X - R) / 16 | 0, x1 = (hw + X + R) / 16 | 0, y0 = (hh - Y - R) / 16 | 0, y1 = (hh - Y + R) / 16 | 0; if (x0 < 0) x0 = 0; if (y0 < 0) y0 = 0; if (x1 >= tw) x1 = tw - 1; if (y1 >= th) y1 = th - 1;
+    if ((x1 - x0) * (y1 - y0) > 400) return false;
+    for (let j = y0; j <= y1; j++) for (let i = x0, k = j * tw + x0; i <= x1; i++, k++) if (HZ[k] < near) return false;
+    return true;
   }
 
   // Drawing -------------------------------------------------------------------------------------------------------------
   size(w, h) {
     w = max(16, w | 0); h = max(16, h | 0); if (this.w === w && this.h === h) return; this.w = w; this.h = h;
-    this.Z = new Float32Array(w * h); this.ID = new Int32Array(w * h); this.L = new Float64Array(h); this.Rt = new Float64Array(h);
-    this.tw = (w + 15) >> 4; this.th = (h + 15) >> 4; this.tn = new Uint8Array(this.tw * this.th); this.tl = new Uint8Array(this.tw * this.th * 12);
+    this.Z = new Float32Array(w * h); this.ID = new Int32Array(w * h); this.VR = new Int32Array(w); this.L = new Float64Array(h); this.Rt = new Float64Array(h);
+    this.tw = (w + 15) >> 4; this.th = (h + 15) >> 4; this.HZ = new Float32Array(this.tw * this.th); this.kI = new Int32Array(this.tw * 4); this.kX = new Int32Array(this.tw * 4); this.kY = new Int32Array(this.tw * 4); this.kL = new Float32Array(this.tw * 12); this.tn = new Uint8Array(this.tw * this.th); this.tl = new Uint8Array(this.tw * this.th * 12);
     if (this.small) { this.small.width = w; this.small.height = h; this.image = this.sctx.createImageData(w, h); this.out8 = this.image.data; } else this.out8 = new Uint8ClampedArray(w * h * 4);
-    this.out = new Uint32Array(this.out8.buffer, this.out8.byteOffset, w * h);
+    this.out = new Int32Array(this.out8.buffer, this.out8.byteOffset, w * h);
   }
-  resize(w, h) { if (this.canvas) { if (this.canvas.width !== w) this.canvas.width = w; if (this.canvas.height !== h) this.canvas.height = h; } this.vw = max(16, w); this.vh = max(16, h); this.tall = 0; this.pick(); }
+  resize(w, h) { if (this.canvas) { if (this.canvas.width !== w) this.canvas.width = w; if (this.canvas.height !== h) this.canvas.height = h; } this.vw = max(16, w); this.vh = max(16, h); this.tall = 0; this.shown = false; this.pick(); }
   // q: 0 (quick) to 1 (sharp), or 'low', 'medium', 'high'. It still drops by itself when a picture takes too long; quality(q, false) stops that
-  quality(q, auto = true) { this.level = typeof q === 'string' ? { low: 0.15, medium: 0.6, high: 1 }[q] ?? 0.6 : max(0, min(1, q)); this.auto = auto; this.tall = 0; this.ema = 0; this.pick(); }
+  quality(q, auto = true) { this.level = typeof q === 'string' ? { low: 0.15, medium: 0.6, high: 1 }[q] ?? 0.6 : max(0, min(1, q)); this.auto = auto; this.tall = 0; this.ema = 0; this.shown = false; this.pick(); }
   pick() {
-    const most = Math.round(132 + (min(480, this.vh || 480) - 132) * this.level * 0.9 + 0), start = min(most, 240);
+    const tall = min(900, this.vh || 480), most = Math.round(tall * (0.35 + 0.65 * this.level)), start = min(most, 400);
     if (!this.tall) this.tall = start; this.most = most; const h = min(this.tall, most); this.size(Math.round(h * this.vw / this.vh), h);
   }
-  draw() {
-    const t0 = now(); this.paint(); const { ctx, canvas } = this;
+  draw(k = 1) {
+    const t0 = now(); this.blend(max(0, min(1, k))); this.paint(); const { ctx, canvas } = this;
     if (ctx) { this.sctx.putImageData(this.image, 0, 0); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'medium'; ctx.drawImage(this.small, 0, 0, canvas.width, canvas.height); }
     const ms = now() - t0; this.stats.ms = ms; this.ema = this.ema ? this.ema * 0.85 + ms * 0.15 : ms;
     if (ctx && this.auto && ++this.held > 14) {
-      if (this.ema > 62 && this.tall > 110) { this.tall = max(110, Math.round(this.tall * max(0.7, sqrt(50 / this.ema)))); this.held = 0; this.ema = 0; this.pick(); }
-      else if (this.ema < 24 && this.tall < this.most && this.held > 45) { this.tall = min(this.most, Math.round(this.tall * 1.15)); this.held = 0; this.ema = 0; this.pick(); }
+      // sixty pictures a second if it can: as sharp as leaves time for that
+      if (this.ema > 19 && this.tall > 180) { this.tall = max(180, Math.round(this.tall * max(0.7, sqrt(14 / this.ema)))); this.held = 0; this.ema = 0; this.pick(); }
+      else if (this.ema < 9.5 && this.tall < this.most && this.held > 60) { this.tall = min(this.most, Math.round(this.tall * 1.12)); this.held = 0; this.ema = 0; this.pick(); }
     }
+  }
+  // for a page to call every time it's about to show a picture: draws, if there's anything new to see since the last one, and
+  // says whether it did. What moves goes smoothly from each frame to the next, however far apart they come
+  animate() {
+    if (!this.came || this.shown) return false;
+    const k = min(1, (now() - this.came) / max(8, this.apart)); this.draw(k > 0.97 ? 1 : k); this.shown = k > 0.97; return true;
   }
   // where a place in the world comes out on the canvas, for writing over it: { x, y, far } or null when it's behind you
   project(p) {
@@ -257,23 +327,23 @@ class View {
     const vh = this.canvas ? this.canvas.height : this.h, vw = this.canvas ? this.canvas.width : this.w, F = vh / 2 / Math.tan(this.fov * Math.PI / 360);
     return { x: vw / 2 + F * (x * c[3] + y * c[6] + z * c[9]) / d, y: vh / 2 - F * (x * c[4] + y * c[7] + z * c[10]) / d, far: d };
   }
-  renderToBuffer(w, h) { this.size(w, h); const t0 = now(); this.paint(); this.stats.ms = now() - t0; return this.out8; }
+  renderToBuffer(w, h, k = 1) { this.size(w, h); const t0 = now(); this.blend(k); this.paint(); this.stats.ms = now() - t0; return this.out8; }
 
   paint() {
     const { w, h, Z, ID } = this, c = this.cam;
-    this.tris = 0; Z.fill(0); ID.fill(0); this.cn = 0; this.wn = 0;
+    this.tris = 0; Z.fill(0); ID.fill(0); this.HZ.fill(0); this.cn = 0; this.wn = 0;
     this.ex = c[0]; this.ey = c[1]; this.ez = c[2];
     // rows: right, up, ahead
     const M = this.M = this.M || new Float64Array(9); M[0] = c[3]; M[1] = c[6]; M[2] = c[9]; M[3] = c[4]; M[4] = c[7]; M[5] = c[10]; M[6] = -c[5]; M[7] = -c[8]; M[8] = -c[11];
     this.hw = w / 2; this.hh = h / 2; const F = this.F = h / 2 / Math.tan(this.fov * Math.PI / 360); this.sideX = w / 2 / F; this.sideY = h / 2 / F;
     const far = this.fogF * 1.02;
     for (let i = 0; i <= 256; i++) { const d = i / 256 * far, x = max(0, min(1, (d - this.fogN) / (this.fogF - this.fogN))); this.haze[i] = 1 - (1 - x) * (1 - x); }
-    this.lamps(); this.prims(far); this.drawGround(); this.shade(); this.over(); this.eyes();
+    this.lamps(); this.prims(far); this.drawGround(); this.shade(); this.over(); this.rain(); this.smooth(); this.eyes();
     this.stats.tris = this.tris; this.stats.w = w; this.stats.h = h;
   }
 
   prims(far) {
-    const { C, RAD, LOD, TR, M, ex, ey, ez, F, seen, keys, order, bins } = this, sx = this.sideX, sy = this.sideY, kx = sqrt(1 + sx * sx), ky = sqrt(1 + sy * sy);
+    const { C, A, H, RAD, LOD, TR, M, ex, ey, ez, F, seen, keys, order, bins } = this, sx = this.sideX, sy = this.sideY, kx = sqrt(1 + sx * sx), ky = sqrt(1 + sy * sy);
     const m0 = M[0], m1 = M[1], m2 = M[2], m3 = M[3], m4 = M[4], m5 = M[5], m6 = M[6], m7 = M[7], m8 = M[8];
     let n = 0; bins.fill(0); const near2 = max(40, F * 0.22);
     for (let pass = 0; pass < 2; pass++) for (let i = pass ? RIGS : 0, e = pass ? this.top : this.rigTop; i < e; i++) {
@@ -283,10 +353,23 @@ class View {
       const u = x * m0 + y * m1 + z * m2; if (abs(u) > d * sx + r * kx) continue; const v = x * m3 + y * m4 + z * m5; if (abs(v) > d * sy + r * ky) continue;
       if (r * F < 0.7 * d) continue;
       if (TR[i] > 0.03) { if (this.cn < 2048) { this.cd[this.cn] = d; this.ci[this.cn++] = i; } continue; }
-      if (n >= SEEN_MAX) break; const q = d - r; const b = q <= 0 ? 0 : min(511, (sqrt(q) * 32) | 0); keys[n] = b; seen[n++] = i; bins[b + 1]++;
+      if (n >= SEEN_MAX) break; let q = d - r;
+      if (r > 2.5) { // (a ball round a long wall says very little about where the wall is)
+        const i9 = i * 9, a = abs(x * A[i9] + y * A[i9 + 1] + z * A[i9 + 2]) - H[i3], b = abs(x * A[i9 + 3] + y * A[i9 + 4] + z * A[i9 + 5]) - H[i3 + 1], c = abs(x * A[i9 + 6] + y * A[i9 + 7] + z * A[i9 + 8]) - H[i3 + 2];
+        q = sqrt((a > 0 ? a * a : 0) + (b > 0 ? b * b : 0) + (c > 0 ? c * c : 0));
+      }
+      const b = q <= 0 ? 0 : min(511, (sqrt(q) * 32) | 0); keys[n] = b; seen[n++] = i; bins[b + 1]++;
     }
     for (let i = 1; i < 513; i++) bins[i] += bins[i - 1]; for (let i = 0; i < n; i++) order[bins[keys[i]]++] = seen[i];
-    this.stats.prims = n; for (let i = 0; i < n; i++) this.prim(order[i], false);
+    this.stats.prims = n;
+    let look = 8;
+    for (let i = 0; i < n; i++) {
+      const p = order[i];
+      if (i === look) { this.farthest(); look = look * 1.8 | 0; }
+      if (i > 8) { const p3 = p * 3, x = C[p3] - ex, y = C[p3 + 1] - ey, z = C[p3 + 2] - ez; if (this.behind(x * m0 + y * m1 + z * m2, x * m3 + y * m4 + z * m5, x * m6 + y * m7 + z * m8, RAD[p])) continue; }
+      this.prim(p, false);
+    }
+    this.farthest();
   }
   // one shape: turn it to face the eye, then each of its sides that's this way round
   prim(i, clear) {
@@ -356,84 +439,161 @@ class View {
     lit[0] = r; lit[1] = g; lit[2] = b;
   }
   shade() {
-    const { w, h, Z, ID, out, M, F, hw, hh, ex, ey, ez, C, A, H, COL, KIND, PAT, GLOW, pat, patAt, tone, haze, lit, fogL, g, tw } = this;
-    const fr = fogL[0], fg = fogL[1], fb = fogL[2], hk = 256 / (this.fogF * 1.02), dxx = M[0] / F, dxy = M[1] / F, dxz = M[2] / F, sp = patAt[4 * 4], sp1 = patAt[4 * 4 + 1], top = this.day * 0.25 + 0.55, K = 1024 * this.gain, GK = K / 65535;
-    const f32 = this.f32 = this.f32 || new Float32Array(8);
-    for (let y = 0; y < h; y++) {
-      const ry = (hh - y - 0.5) / F; let i = y * w, x = 0; const trow = (y >> 4) * tw;
-      const bx = M[6] + M[3] * ry + M[0] * (0.5 - hw) / F, by = M[7] + M[4] * ry + M[1] * (0.5 - hw) / F, bz = M[8] + M[5] * ry + M[2] * (0.5 - hw) / F; // the way each pixel looks
-      // the sky: thicker toward the bottom
-      const el = (M[7] + M[4] * ry) / hypot(1, ry), sk = el <= 0 ? 1 : 1 - (1 - top) * min(1, el * 1.6);
-      const sky = 0xff000000 | tone[min(4096, fb * sk * K) | 0] << 16 | tone[min(4096, fg * sk * K) | 0] << 8 | tone[min(4096, fr * sk * K) | 0];
-      while (x < w) {
-        const id = ID[i];
-        if (id === 0) { do { out[i++] = sky; x++; } while (x < w && ID[i] === 0); continue; }
-        const lim = min(w, (x | 7) + 1); let e = x + 1, j = i + 1; while (e < lim && ID[j] === id) { e++; j++; }
-        const last = e - 1, n = last - x, tile = trow + (x >> 4);
-        const ax = bx + dxx * x, ay = by + dxy * x, az = bz + dxz * x, cx = ax + dxx * n, cy = ay + dxy * n, cz = az + dxz * n;
-        const ta = 1 / Z[i], tb = 1 / Z[j - 1], pax = ex + ax * ta, pay = ey + ay * ta, paz = ez + az * ta, pbx = ex + cx * tb, pby = ey + cy * tb, pbz = ez + cz * tb;
-        const len = sqrt(ax * ax + ay * ay + az * az); const hz0 = haze[min(256, ta * len * hk) | 0]; let hz = hz0, dh = n ? (haze[min(256, tb * len * hk) | 0] - hz0) / n : 0;
-        if (id === -1) {
-          // the ground: its colour from what it's made of there
-          const gi = 1 / g.step, nx = g.nx, nz = g.nz, N = g.N;
-          let qx = (pax - g.x0) * gi + 0.5 | 0, qz = (paz - g.z0) * gi + 0.5 | 0; qx = qx < 0 ? 0 : qx >= nx ? nx - 1 : qx; qz = qz < 0 ? 0 : qz >= nz ? nz - 1 : qz; let k = (qz * nx + qx) * 3;
-          this.glow(pax, pay, paz, N[k], N[k + 1], N[k + 2], tile, false); let lr = lit[0], lg = lit[1], lb = lit[2], dr = 0, dg = 0, db = 0;
-          if (n) { qx = (pbx - g.x0) * gi + 0.5 | 0; qz = (pbz - g.z0) * gi + 0.5 | 0; qx = qx < 0 ? 0 : qx >= nx ? nx - 1 : qx; qz = qz < 0 ? 0 : qz >= nz ? nz - 1 : qz; k = (qz * nx + qx) * 3; this.glow(pbx, pby, pbz, N[k], N[k + 1], N[k + 2], tile, false); dr = (lit[0] - lr) / n; dg = (lit[1] - lg) / n; db = (lit[2] - lb) / n; }
-          let rx = ax, rz = az; const tint = g.tint, gx0 = g.x0, gz0 = g.z0, cw = this.cnx, cd = this.cnz, close = ta < F * 0.16, mid = ta < F * 0.6;
-          for (; i < j; i++) {
-            const t = 1 / Z[i], wx = ex + rx * t, wz = ez + rz * t; let v = GK;
-            if (mid) { const s1 = pat[sp1 + ((wx * 2.3 & 31) | (wz * 2.3 & 31) << 5)], s2 = pat[sp1 + ((wz * 1.1 & 31) | (wx * 1.1 & 31) << 5)]; v *= (0.35 + 0.65 * s1) * (0.4 + 0.6 * s2); if (close) v *= 0.1 + 0.9 * pat[sp + ((wx * 9 & 63) | (wz * 9 & 63) << 6)]; }
-            let a = wx - gx0 | 0, b = wz - gz0 | 0; a = a < 0 ? 0 : a >= cw ? cw - 1 : a; b = b < 0 ? 0 : b >= cd ? cd - 1 : b;
-            const m = (b * cw + a) * 3, u = (1 - hz) * v, q = hz * K;
-            let R = tint[m] * lr * u + fr * q, G = tint[m + 1] * lg * u + fg * q, B = tint[m + 2] * lb * u + fb * q;
-            out[i] = 0xff000000 | tone[B > 4096 ? 4096 : B | 0] << 16 | tone[G > 4096 ? 4096 : G | 0] << 8 | tone[R > 4096 ? 4096 : R | 0];
-            rx += dxx; rz += dxz; hz += dh; lr += dr; lg += dg; lb += db;
-          }
-          x = e; continue;
-        }
-        const p = (id >> 6) - 1, face = id & 63, p3 = p * 3, p9 = p * 9; let kind = KIND[p];
-        if (this.RAD[p] * F < 13 * ((C[p3] - ex) * M[6] + (C[p3 + 1] - ey) * M[7] + (C[p3 + 2] - ez) * M[8])) kind = LESS[kind];
-        const S = SHAPES[kind], hx = H[p3], hy = H[p3 + 1], hzz = H[p3 + 2], gl = GLOW[p], cr = COL[p3], cg = COL[p3 + 1], cb = COL[p3 + 2], pt = PAT[p];
-        const a0 = A[p9], a1 = A[p9 + 1], a2 = A[p9 + 2], b0 = A[p9 + 3], b1 = A[p9 + 4], b2 = A[p9 + 5], c0 = A[p9 + 6], c1 = A[p9 + 7], c2 = A[p9 + 8];
-        let n0 = S.N[face * 4] / hx, n1 = S.N[face * 4 + 1] / hy, n2 = S.N[face * 4 + 2] / hzz, lr, lg, lb, dr = 0, dg = 0, db = 0; const r = SMOOTH[kind], round = r !== 0 && S.flat[face] === 0, soft = pt === 7;
-        if (gl > 0.9) { lr = lg = lb = gl; }
-        else {
-          if (round) { const vx = pax - C[p3], vy = pay - C[p3 + 1], vz = paz - C[p3 + 2]; if (r !== 2) n0 = (vx * a0 + vy * a1 + vz * a2) / (hx * hx); else n0 = 0; if (r !== 3) n1 = (vx * b0 + vy * b1 + vz * b2) / (hy * hy); else n1 = 0; n2 = (vx * c0 + vy * c1 + vz * c2) / (hzz * hzz); }
-          let nx = n0 * a0 + n1 * b0 + n2 * c0, ny = n0 * a1 + n1 * b1 + n2 * c1, nz = n0 * a2 + n1 * b2 + n2 * c2, l = 1 / (sqrt(nx * nx + ny * ny + nz * nz) + 1e-9); nx *= l; ny *= l; nz *= l;
-          this.glow(pax, pay, paz, nx, ny, nz, tile, soft); lr = lit[0] + gl; lg = lit[1] + gl; lb = lit[2] + gl;
-          if (n) {
-            if (round) { const vx = pbx - C[p3], vy = pby - C[p3 + 1], vz = pbz - C[p3 + 2]; if (r !== 2) n0 = (vx * a0 + vy * a1 + vz * a2) / (hx * hx); if (r !== 3) n1 = (vx * b0 + vy * b1 + vz * b2) / (hy * hy); n2 = (vx * c0 + vy * c1 + vz * c2) / (hzz * hzz); nx = n0 * a0 + n1 * b0 + n2 * c0; ny = n0 * a1 + n1 * b1 + n2 * c1; nz = n0 * a2 + n1 * b2 + n2 * c2; l = 1 / (sqrt(nx * nx + ny * ny + nz * nz) + 1e-9); nx *= l; ny *= l; nz *= l; }
-            this.glow(pbx, pby, pbz, nx, ny, nz, tile, soft); dr = (lit[0] + gl - lr) / n; dg = (lit[1] + gl - lg) / n; db = (lit[2] + gl - lb) / n;
-          }
-        }
-        // the pattern on it, unless it's too far off to make one out
-        const fine = 16 * ta / F, lv = fine < 1.3 ? 0 : fine < 2.6 ? 1 : fine < 5.2 ? 2 : fine < 9 ? 3 : 4;
-        if (pt === 0 || lv === 4) {
-          for (; i < j; i++) { const u = (1 - hz) * K, q = hz * K; let R = cr * lr * u + fr * q, G = cg * lg * u + fg * q, B = cb * lb * u + fb * q; out[i] = 0xff000000 | tone[B > 4096 ? 4096 : B | 0] << 16 | tone[G > 4096 ? 4096 : G | 0] << 8 | tone[R > 4096 ? 4096 : R | 0]; hz += dh; lr += dr; lg += dg; lb += db; }
-        } else {
-          n0 = abs(S.N[face * 4] / hx); n1 = abs(S.N[face * 4 + 1] / hy); n2 = abs(S.N[face * 4 + 2] / hzz);
-          // which two ways it runs: the longer of them is along the grain
-          let u0, u1, u2, v0, v1, v2, su, sv; const w0 = n0 >= n1 && n0 >= n2, w1 = !w0 && n1 >= n2;
-          if (w0) { u0 = b0; u1 = b1; u2 = b2; su = hy; v0 = c0; v1 = c1; v2 = c2; sv = hzz; } else if (w1) { u0 = a0; u1 = a1; u2 = a2; su = hx; v0 = c0; v1 = c1; v2 = c2; sv = hzz; } else { u0 = a0; u1 = a1; u2 = a2; su = hx; v0 = b0; v1 = b1; v2 = b2; sv = hy; }
-          if ((pt === 3 || pt === 5 || pt === 6) ? (w0 || w1 && false) : sv > su) { let t = u0; u0 = v0; v0 = t; t = u1; u1 = v1; v1 = t; t = u2; u2 = v2; v2 = t; t = su; su = sv; sv = t; }
-          const sc = 16 >> lv, mk = 63 >> lv, sh = 6 - lv, base = patAt[pt * 4 + lv], ox = ex - C[p3], oy = ey - C[p3 + 1], oz = ez - C[p3 + 2], us = (ox * u0 + oy * u1 + oz * u2 + su) * sc + 65536 + (p & 7) * 9, vs = (ox * v0 + oy * v1 + oz * v2 + sv) * sc + 65536 + (p & 3) * (pt < 3 ? 16 : 0) * (sc / 16) + 0.01;
-          let ru = (ax * u0 + ay * u1 + az * u2) * sc, rv = (ax * v0 + ay * v1 + az * v2) * sc; const du = (dxx * u0 + dxy * u1 + dxz * u2) * sc, dv = (dxx * v0 + dxy * v1 + dxz * v2) * sc;
-          for (; i < j; i++) {
-            const t = 1 / Z[i], u = (1 - hz) * K * pat[base + ((us + ru * t & mk) | (vs + rv * t & mk) << sh)], q = hz * K;
-            let R = cr * lr * u + fr * q, G = cg * lg * u + fg * q, B = cb * lb * u + fb * q;
-            out[i] = 0xff000000 | tone[B > 4096 ? 4096 : B | 0] << 16 | tone[G > 4096 ? 4096 : G | 0] << 8 | tone[R > 4096 ? 4096 : R | 0];
-            ru += du; rv += dv; hz += dh; lr += dr; lg += dg; lb += db;
-          }
-        }
-        x = e;
+    const { w, h, ID, out } = this;
+    this.kI.fill(0);
+    for (let y = 0; y < h; y += 2) this.row(y, 0, w);
+    // the rows between: halfway from the one above to the one below, wherever that's all the one thing
+    for (let y = 1; y < h; y += 2) {
+      const last = y + 1 >= h; let i = y * w, from = -1;
+      for (let x = 0; x < w; x++, i++) {
+        const id = ID[i], up = ID[i - w] === id, down = !last && ID[i + w] === id;
+        if (up || down) {
+          if (from >= 0) { this.row(y, from, x); from = -1; }
+          if (up && down) { const a = out[i - w], b = out[i + w]; out[i] = (a & b) + (((a ^ b) & 0xfefefe) >> 1); } else out[i] = out[up ? i - w : i + w];
+        } else if (from < 0) from = x;
       }
+      if (from >= 0) this.row(y, from, w);
+    }
+  }
+  // the light on one spot, into `lit`. The one worked out two rows up will do, if there is one: it changes slowly
+  lamp(x, y, id, px, py, pz, nx, ny, nz, soft) {
+    const { kI, kX, kY, kL, lit, tw } = this, s = (x >> 3) + ((x & 7) === 0 ? 0 : tw * 2), o = s * 3, was = x - kX[s];
+    if (kI[s] === id && was < 3 && was > -3 && y - kY[s] < 3) { lit[0] = kL[o]; lit[1] = kL[o + 1]; lit[2] = kL[o + 2]; return; }
+    this.glow(px, py, pz, nx, ny, nz, (y >> 4) * tw + (x >> 4), soft);
+    kI[s] = id; kX[s] = x; kY[s] = y; kL[o] = lit[0]; kL[o + 1] = lit[1]; kL[o + 2] = lit[2];
+  }
+  // one row, from x0 up to x1
+  row(y, x0, x1) {
+    const { w, Z, ID, out, M, F, hw, hh, ex, ey, ez, C, A, H, COL, KIND, PAT, GLOW, pat, patAt, toR, toG, toB, haze, lit, fogL, g } = this;
+    const fr = fogL[0], fg = fogL[1], fb = fogL[2], hk = 256 / (this.fogF * 1.02), dxx = M[0] / F, dxy = M[1] / F, dxz = M[2] / F, sp = patAt[4 * 4], sp1 = patAt[4 * 4 + 1], K = 1024 * this.gain, yw = y * w;
+    const ry = (hh - y - 0.5) / F, bx = M[6] + M[3] * ry + M[0] * (0.5 - hw) / F, by = M[7] + M[4] * ry + M[1] * (0.5 - hw) / F, bz = M[8] + M[5] * ry + M[2] * (0.5 - hw) / F; // the way each pixel looks
+    let x = x0;
+    while (x < x1) {
+      const id = ID[yw + x]; let e = x + 1; while (e < x1 && ID[yw + e] === id) e++;
+      if (id === 0) {
+        // the sky: thicker toward the bottom
+        const el = by / hypot(1, ry), top = this.day * 0.25 + 0.55, k = (el <= 0 ? 1 : 1 - (1 - top) * min(1, el * 1.6)) * K;
+        out.fill(toR[fr * k | 0] | toG[fg * k | 0] | toB[fb * k | 0], yw + x, yw + e); x = e; continue;
+      }
+      const ground = id === -1, end = e - 1;
+      // what it's made of
+      let cr = 1, cg = 1, cb = 1, gl = 0, round = false, soft = false, r = 0, p3 = 0, hx = 1, hy = 1, hzz = 1, a0 = 0, a1 = 0, a2 = 0, b0 = 0, b1 = 0, b2 = 0, c0 = 0, c1 = 0, c2 = 0, nx = 0, ny = 1, nz = 0;
+      let mode = 0, us = 0, vs = 0, u0 = 0, u1 = 0, u2 = 0, v0 = 0, v1 = 0, v2 = 0, sc = 1, mk = 0, sh = 0, base = 0;
+      let t = 1 / Z[yw + x];
+      if (ground) mode = t < F * 0.16 ? 4 : t < F * 0.6 ? 3 : 2;
+      else {
+        const p = (id >> 6) - 1, face = id & 63, p9 = p * 9; p3 = p * 3; let kind = KIND[p];
+        if (this.RAD[p] * F < 13 * ((C[p3] - ex) * M[6] + (C[p3 + 1] - ey) * M[7] + (C[p3 + 2] - ez) * M[8])) kind = LESS[kind];
+        const S = SHAPES[kind], N = S.N; hx = H[p3]; hy = H[p3 + 1]; hzz = H[p3 + 2]; gl = GLOW[p]; cr = COL[p3]; cg = COL[p3 + 1]; cb = COL[p3 + 2]; const pt = PAT[p];
+        a0 = A[p9]; a1 = A[p9 + 1]; a2 = A[p9 + 2]; b0 = A[p9 + 3]; b1 = A[p9 + 4]; b2 = A[p9 + 5]; c0 = A[p9 + 6]; c1 = A[p9 + 7]; c2 = A[p9 + 8];
+        let n0 = N[face * 4] / hx, n1 = N[face * 4 + 1] / hy, n2 = N[face * 4 + 2] / hzz; r = SMOOTH[kind]; round = r !== 0 && S.flat[face] === 0; soft = pt === 7;
+        if (!round) { nx = n0 * a0 + n1 * b0 + n2 * c0; ny = n0 * a1 + n1 * b1 + n2 * c1; nz = n0 * a2 + n1 * b2 + n2 * c2; const l = 1 / (sqrt(nx * nx + ny * ny + nz * nz) + 1e-9); nx *= l; ny *= l; nz *= l; }
+        // the pattern on it, unless it's too far off to make one out
+        let fine = 20 * t / F; if (!round && pt !== 0) { const dx = bx + dxx * x, dy = by + dxy * x, dz = bz + dxz * x, c = abs(dx * nx + dy * ny + dz * nz) / sqrt(dx * dx + dy * dy + dz * dz); fine /= sqrt(max(0.06, c)); }
+        const lv = fine < 1.4 ? 0 : fine < 2.8 ? 1 : fine < 5.6 ? 2 : fine < 10 ? 3 : 4;
+        if (pt !== 0 && lv !== 4) {
+          mode = 1; n0 = abs(n0); n1 = abs(n1); n2 = abs(n2);
+          // which two ways it runs: the longer of them is along the grain
+          let su, sv; const w0 = n0 >= n1 && n0 >= n2, w1 = !w0 && n1 >= n2;
+          if (w0) { u0 = b0; u1 = b1; u2 = b2; su = hy; v0 = c0; v1 = c1; v2 = c2; sv = hzz; } else if (w1) { u0 = a0; u1 = a1; u2 = a2; su = hx; v0 = c0; v1 = c1; v2 = c2; sv = hzz; } else { u0 = a0; u1 = a1; u2 = a2; su = hx; v0 = b0; v1 = b1; v2 = b2; sv = hy; }
+          if (pt === 3 || pt === 5 || pt === 6 ? w0 : sv > su) { let q = u0; u0 = v0; v0 = q; q = u1; u1 = v1; v1 = q; q = u2; u2 = v2; v2 = q; q = su; su = sv; sv = q; }
+          sc = 16 >> lv; mk = 63 >> lv; sh = 6 - lv; base = patAt[pt * 4 + lv]; const ox = ex - C[p3], oy = ey - C[p3 + 1], oz = ez - C[p3 + 2];
+          us = (ox * u0 + oy * u1 + oz * u2 + su) * sc + 8192 + (p & 7) * 9; vs = (ox * v0 + oy * v1 + oz * v2 + sv) * sc + 8192 + (p & 3) * (pt < 3 ? 16 : 0) * (sc / 16) + 0.01;
+        }
+      }
+      // how it is at one spot after another, no more than eight apart, and straight from each to the next
+      let q0 = x, R0 = 0, G0 = 0, B0 = 0, r0 = 0, g0 = 0, b0_ = 0, U0 = 0, V0 = 0, q1 = x;
+      for (;;) {
+        t = 1 / Z[yw + q1]; const dx = bx + dxx * q1, dy = by + dxy * q1, dz = bz + dxz * q1, px = ex + dx * t, py = ey + dy * t, pz = ez + dz * t;
+        const hz = haze[min(256, t * sqrt(dx * dx + dy * dy + dz * dz) * hk) | 0], q = hz * K, k = K - q; let lr, lg, lb;
+        if (gl > 0.9) lr = lg = lb = gl;
+        else {
+          if (ground) { const N = g.N, gi = 1 / g.step; let i = (px - g.x0) * gi + 0.5 | 0, j = (pz - g.z0) * gi + 0.5 | 0; i = i < 0 ? 0 : i >= g.nx ? g.nx - 1 : i; j = j < 0 ? 0 : j >= g.nz ? g.nz - 1 : j; const o = (j * g.nx + i) * 3; nx = N[o]; ny = N[o + 1]; nz = N[o + 2]; }
+          else if (round) {
+            const vx = px - C[p3], vy = py - C[p3 + 1], vz = pz - C[p3 + 2], n0 = r === 2 ? 0 : (vx * a0 + vy * a1 + vz * a2) / (hx * hx), n1 = r === 3 ? 0 : (vx * b0 + vy * b1 + vz * b2) / (hy * hy), n2 = (vx * c0 + vy * c1 + vz * c2) / (hzz * hzz);
+            nx = n0 * a0 + n1 * b0 + n2 * c0; ny = n0 * a1 + n1 * b1 + n2 * c1; nz = n0 * a2 + n1 * b2 + n2 * c2; const l = 1 / (sqrt(nx * nx + ny * ny + nz * nz) + 1e-9); nx *= l; ny *= l; nz *= l;
+          }
+          this.lamp(q1, y, id, px, py, pz, nx, ny, nz, soft); lr = min(5, lit[0] + gl); lg = min(5, lit[1] + gl); lb = min(5, lit[2] + gl);
+        }
+        const R1 = cr * lr * k, G1 = cg * lg * k, B1 = cb * lb * k, r1 = fr * q, g1 = fg * q, b1_ = fb * q; let U1 = 0, V1 = 0;
+        if (mode === 1) { U1 = us + (dx * u0 + dy * u1 + dz * u2) * t * sc; V1 = vs + (dx * v0 + dy * v1 + dz * v2) * t * sc; } else if (mode > 1) { U1 = px; V1 = pz; }
+        if (q1 > q0 || q1 === end) {
+          let i = yw + q0; const n = q1 > q0 ? 1 / (q1 - q0) : 0, stop = q1 === end ? yw + e : yw + q1; if (n === 0) { R0 = R1; G0 = G1; B0 = B1; r0 = r1; g0 = g1; b0_ = b1_; U0 = U1; V0 = V1; }
+          const dR = (R1 - R0) * n, dG = (G1 - G0) * n, dB = (B1 - B0) * n, dr = (r1 - r0) * n, dg = (g1 - g0) * n, db = (b1_ - b0_) * n;
+          if (mode === 0) { let R = R0 + r0, G = G0 + g0, B = B0 + b0_; const eR = dR + dr, eG = dG + dg, eB = dB + db; for (; i < stop; i++) { out[i] = toR[R | 0] | toG[G | 0] | toB[B | 0]; R += eR; G += eG; B += eB; } }
+          else if (mode === 1) {
+            let U = U0 * 4096 | 0, V = V0 * 4096 | 0; const dU = (U1 - U0) * n * 4096 | 0, dV = (V1 - V0) * n * 4096 | 0, s2 = 12 - sh, mv = mk << sh;
+            for (; i < stop; i++) { const v = pat[base + (U >> 12 & mk | V >> s2 & mv)]; out[i] = toR[R0 * v + r0 | 0] | toG[G0 * v + g0 | 0] | toB[B0 * v + b0_ | 0]; U += dU; V += dV; R0 += dR; G0 += dG; B0 += dB; r0 += dr; g0 += dg; b0_ += db; }
+          } else {
+            // the ground: its colour from what it's made of there
+            const tint = g.tint, gx0 = g.x0, gz0 = g.z0, cw = this.cnx, cd = this.cnz, dU = (U1 - U0) * n, dV = (V1 - V0) * n;
+            for (; i < stop; i++) {
+              let v = 1 / 65535; if (mode > 2) { v *= (0.35 + 0.65 * pat[sp1 + (U0 * 2.3 & 31 | (V0 * 2.3 & 31) << 5)]) * (0.4 + 0.6 * pat[sp1 + (V0 * 1.1 & 31 | (U0 * 1.1 & 31) << 5)]); if (mode === 4) v *= 0.1 + 0.9 * pat[sp + (U0 * 9 & 63 | (V0 * 9 & 63) << 6)]; }
+              let a = U0 - gx0 | 0, b = V0 - gz0 | 0; a = a < 0 ? 0 : a >= cw ? cw - 1 : a; b = b < 0 ? 0 : b >= cd ? cd - 1 : b; const m = (b * cw + a) * 3;
+              out[i] = toR[tint[m] * v * R0 + r0 | 0] | toG[tint[m + 1] * v * G0 + g0 | 0] | toB[tint[m + 2] * v * B0 + b0_ | 0]; U0 += dU; V0 += dV; R0 += dR; G0 += dG; B0 += dB; r0 += dr; g0 += dg; b0_ += db;
+            }
+          }
+        }
+        if (q1 === end) break;
+        q0 = q1; R0 = R1; G0 = G1; B0 = B1; r0 = r1; g0 = g1; b0_ = b1_; U0 = U1; V0 = V1; q1 = min(end, (q1 | 7) + 1);
+      }
+      x = e;
+    }
+  }
+
+  // Edges ---------------------------------------------------------------------------------------------------------------
+  // Wherever one thing stops and another starts there's a line of steps. How long each step is, and which way it goes at
+  // its two ends, says where the edge really ran, and so how much of each pixel along it was the other thing
+  smooth() {
+    const { w, h, ID, VR } = this;
+    for (let y = 0; y < h - 1; y++) {
+      const o = y * w, p = o + w; let from = -1;
+      for (let x = 0; x < w; x++) { if (ID[o + x] !== ID[p + x]) { if (from < 0) from = x; } else if (from >= 0) { this.step(o + from, x - from, 1, w, from > 0, true); from = -1; } }
+      if (from >= 0) this.step(o + from, w - from, 1, w, from > 0, false);
+    }
+    VR.fill(-1);
+    for (let y = 0; y < h; y++) {
+      const o = y * w;
+      for (let x = 0; x < w - 1; x++) { if (ID[o + x] !== ID[o + x + 1]) { if (VR[x] < 0) VR[x] = y; } else if (VR[x] >= 0) { const f = VR[x]; VR[x] = -1; this.step(f * w + x, y - f, w, 1, f > 0, true); } }
+    }
+    for (let x = 0; x < w - 1; x++) if (VR[x] >= 0) this.step(VR[x] * w + x, h - VR[x], w, 1, VR[x] > 0, false);
+  }
+  // i: the first pixel on this side of it. n: how many there are, `on` apart, with what's over the line `over` away
+  step(i, n, on, over, a, b) {
+    const { ID, out } = this; let s = 0, e = 0;
+    if (a) { const q = ID[i - on]; s = q === ID[i] ? -0.5 : q === ID[i + over] ? 0.5 : 0; }
+    if (b) { const j = i + n * on, q = ID[j]; e = q === ID[j - on] ? -0.5 : q === ID[j - on + over] ? 0.5 : 0; }
+    if (s === 0 && e === 0) return;
+    const half = n / 2;
+    for (let k = 0; k < n; k++, i += on) {
+      // how far over the line it was, at each side of this pixel
+      let u, v; if (s * e < 0) { u = s + (e - s) * k / n; v = s + (e - s) * (k + 1) / n; } else { u = k < half ? s * (1 - k / half) : e * (k / half - 1); v = k + 1 < half ? s * (1 - (k + 1) / half) : e * ((k + 1) / half - 1); }
+      let more = 0, less = 0; if (u >= 0 && v >= 0) more = (u + v) / 2; else if (u <= 0 && v <= 0) less = -(u + v) / 2; else { const c = u / (u - v); if (u > 0) { more = u * c / 2; less = -v * (1 - c) / 2; } else { less = -u * c / 2; more = v * (1 - c) / 2; } }
+      const j = i + over, x = out[i], y = out[j];
+      if (more > 0.02) out[i] = mix(x, y, more * 256 | 0); if (less > 0.02) out[j] = mix(y, x, less * 256 | 0);
+    }
+  }
+
+  // Rain: a few hundred drops round about you, wherever there's no roof ----------------------------------------------------
+  rain() {
+    const much = this.sky.rain || 0; if (much < 0.02) return;
+    const { M, F, hw, hh, w, h, Z, out, ex, ey, ez, fogL, t } = this, wind = this.sky.wind || [0, 0], n = min(1, 0.25 + much) * 520 | 0, wx = wind[0] * 0.16, wz = wind[1] * 0.16, fall = 62, B = 34, T = 22;
+    const K = 1024 * this.gain, light = i => this.tone[min(4096, (fogL[i] * 2.1 + 0.05) * K) | 0], c = 0xff000000 | light(2) << 16 | light(1) << 8 | light(0), wrap = (v, m) => v - floor(v / m) * m, thick = h > 520 ? 2 : 1;
+    for (let i = 0; i < n; i++) {
+      const a = i * 0.754877666, b = i * 0.569840291, down = (t * fall * (0.9 + 0.2 * (b - floor(b)))) + i * 7.31;
+      const y = wrap(-down - ey, T) - T * 0.42 + ey, x = wrap(a * B * 7.3 - ex, B) - B / 2 + ex, z = wrap(b * B * 5.7 - ez, B) - B / 2 + ez; if (this.under(x, y, z)) continue;
+      const X = x - ex, Y = y - ey, V = z - ez, d = X * M[6] + Y * M[7] + V * M[8]; if (d < 1.2) continue;
+      const long = 1.5, X2 = X + wx * long, Y2 = Y - long, V2 = V + wz * long, d2 = X2 * M[6] + Y2 * M[7] + V2 * M[8]; if (d2 < 1) continue;
+      let sx = hw + F * (X * M[0] + Y * M[1] + V * M[2]) / d, sy = hh - F * (X * M[3] + Y * M[4] + V * M[5]) / d, tx = hw + F * (X2 * M[0] + Y2 * M[1] + V2 * M[2]) / d2, ty = hh - F * (X2 * M[3] + Y2 * M[4] + V2 * M[5]) / d2;
+      if (ty < sy) { let q = sx; sx = tx; tx = q; q = sy; sy = ty; ty = q; } const y0 = max(0, sy | 0), y1 = min(h - 1, ty | 0), k = (tx - sx) / max(1, ty - sy), near = 1 / d, al = 26 + 60 / (1 + d * 0.12) | 0, wide = d < 7 ? thick : 1;
+      for (let yy = y0; yy <= y1; yy++) { const xx = sx + (yy - sy) * k | 0; if (xx < 0 || xx + wide > w) continue; for (let j = yy * w + xx, e = j + wide; j < e; j++) if (near > Z[j]) out[j] = mix(out[j], c, al); }
     }
   }
 
   // it gets used to the dark, a little: how bright the picture came out settles how bright the next one is
   eyes() {
     const { out } = this; let s = 0, n = 0; for (let i = 37; i < out.length; i += 101) { const o = out[i]; s += (o & 255) * 0.3 + (o >> 8 & 255) * 0.59 + (o >> 16 & 255) * 0.11; n++; }
-    const want = max(0.95, min(2.1, this.gain * Math.pow(74 / max(8, s / n), 1.1))); this.gain += (want - this.gain) * 0.06;
+    const want = max(0.95, min(2.1, this.gain * Math.pow(74 / max(8, s / n), 1.1))); this.gain += (want - this.gain) * 0.05;
   }
 
   // Glass and water, from the back forwards -----------------------------------------------------------------------------
@@ -467,5 +627,15 @@ class View {
       for (; i < e; i++) { if (z > Z[i]) { const o = out[i]; out[i] = 0xff000000 | ((o >> 16 & 255) * ia + B >> 8) << 16 | ((o >> 8 & 255) * ia + G >> 8) << 8 | ((o & 255) * ia + R >> 8); } z += a; }
     }
   }
+}
+// k in 256ths of the way from one colour to another
+const mix = (a, b, k) => { const rb = a & 0xff00ff, g = a & 0xff00; return 0xff000000 | rb + (((b & 0xff00ff) - rb) * k >> 8) & 0xff00ff | g + (((b & 0xff00) - g) * k >> 8) & 0xff00; };
+// and from one place, turned one way, to another
+function between(a, b, k, out) {
+  for (let i = 0; i < 12; i++) out[i] = a[i] + (b[i] - a[i]) * k;
+  if (a[5] * b[5] + a[8] * b[8] + a[11] * b[11] < 0 || a[3] * b[3] + a[6] * b[6] + a[9] * b[9] < 0) { for (let i = 3; i < 12; i++) out[i] = b[i]; return out; } // (it's spun right round)
+  let zx = out[5], zy = out[8], zz = out[11], l = 1 / (sqrt(zx * zx + zy * zy + zz * zz) || 1); zx *= l; zy *= l; zz *= l;
+  let xx = out[3], xy = out[6], xz = out[9]; const d = xx * zx + xy * zy + xz * zz; xx -= zx * d; xy -= zy * d; xz -= zz * d; l = 1 / (sqrt(xx * xx + xy * xy + xz * xz) || 1); xx *= l; xy *= l; xz *= l;
+  out[3] = xx; out[6] = xy; out[9] = xz; out[5] = zx; out[8] = zy; out[11] = zz; out[4] = zy * xz - zz * xy; out[7] = zz * xx - zx * xz; out[10] = zx * xy - zy * xx; return out;
 }
 const now = () => (globalThis.performance ? performance.now() : Date.now());
