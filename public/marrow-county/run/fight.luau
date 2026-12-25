@@ -61,7 +61,7 @@ return function(P, V3)
 	-- whoever's been hit, till they're dead: then it's said, once
 	local marked = {}
 	local function mark(w) marked[w] = marked[w] or called(w) end
-	table.insert(P.watchers, function(p)
+	local function tally(p)
 		for w, name in marked do
 			if w.dead then
 				marked[w] = nil
@@ -70,7 +70,8 @@ return function(P, V3)
 				marked[w] = nil
 			end
 		end
-	end)
+	end
+	table.insert(P.watchers, tally)
 
 	-- Where ---------------------------------------------------------------------------------------------------------------------
 
@@ -193,7 +194,9 @@ return function(P, V3)
 	local function clear(w)
 		local B = C("Body")
 		local eye = B.cf.Position
-		return not asClient(B.cast, eye, (w.pos + UP * 3.4 - eye) * 0.92)
+		if not asClient(B.cast, eye, (w.pos + UP * 3.4 - eye) * 0.92) then return true end
+		-- (round a door frame, or over a table: any of it will do; and if it's this close it can get at you)
+		return part(w, nil, true) ~= nil or (dist(w) < 4 and w.state ~= "bash" and w.state ~= "climb" and w.state ~= "knock")
 	end
 
 	-- What's in your hands ----------------------------------------------------------------------------------------------------
@@ -293,20 +296,20 @@ return function(P, V3)
 			p:hold("M2", true)
 		end
 	end
-	-- looking right at it: whether a round let off now would go into that bit of it
+	-- looking right at it: whether a round let off now would go into it. And whether it'd be that bit of it
 	local function on(p, w, at, name)
 		local B, Herd = C("Body"), C("Herd")
 		local yaw, pitch = p:off(at)
 		local far = (at - B.cf.Position).Magnitude
-		if sqrt(yaw * yaw + pitch * pitch) > max(0.012, 0.3 / far) then return false end
+		if sqrt(yaw * yaw + pitch * pitch) > max(0.012, 0.3 / far) then return false, false end
 		local first = asClient(Herd.shot, B.cf.Position, B.cf.LookVector, far + 3)[1]
-		return first == nil or first.id == w.id
+		return first == nil or first.id == w.id, first == nil or first.where == name or (string.sub(name or "", 1, 3) == "leg" and string.sub(first.where, 1, 3) == "leg")
 	end
 	local WORDS = { head = "its head", legs = "its legs", body = "its body" }
 	-- one round into it. again: load it if there's nothing in it. each: what your feet do meanwhile
 	local function shot(p, w, where, again, each)
 		local Gun = C("Gun")
-		local lost, waited = 0, 0
+		local lost, waited, close = 0, 0, 0
 		while not w.dead do
 			if each then each() end
 			local busy = Gun.busy
@@ -335,10 +338,16 @@ return function(P, V3)
 				p:hold("R", false)
 				raise(p)
 				local at, name = part(w, where, true)
+				local hits, there = false, false
 				if at then
-					lost = 0
 					p:turn(at, 16)
-					if busy == "" and Gun.up and Gun.aimed > 0.92 and on(p, w, at, name) then
+					hits, there = on(p, w, at, name)
+					-- some other part of it's in the way: give it a moment, and if any part will do, that'll do
+					if hits and not there and busy == "" and Gun.aimed > 0.92 then close += p.dt end
+				end
+				if at and (not where or there or not hits) then
+					lost = 0
+					if busy == "" and Gun.up and Gun.aimed > 0.92 and hits and (there or close > 0.4) then
 						mark(w)
 						local live = Gun.live
 						p:hold("M1", true)
@@ -354,7 +363,7 @@ return function(P, V3)
 				else
 					lost += p.dt
 					p:hold("M1", false)
-					p:turn(part(w, where), 10)
+					if not at then p:turn(part(w, where), 10) end
 					if lost > 3 then p:stop("no clear line to " .. (WORDS[where] or "it") .. " for 3 seconds") end
 				end
 			end
@@ -400,7 +409,7 @@ return function(P, V3)
 			else
 				local t = nil
 				if name ~= "" then t = who(name) else
-					for _, x in p:things() do if x.kind == "threat" and not harmless(x.ref) and part(x.ref, c.on, true) then t = x break end end
+					for _, x in p:things() do if x.kind == "threat" and not harmless(x.ref) and part(x.ref, nil, true) then t = x break end end
 					if not t then p:stop('nothing in sight to shoot at ("fire ahead" shoots anyway)') end
 				end
 				target = { w = t.ref, on = c.on }
@@ -409,6 +418,8 @@ return function(P, V3)
 		end
 		if not target or target.w.dead then return end
 		shot(p, target.w, target.on)
+		p:wait(0.04)
+		tally(p)
 		local next_ = p.queue[1]
 		if (p.nth == c.times or target.w.dead) and not p.keep.M2 and not (next_ and GUNVERB[next_.verb]) then unaim(p) end
 	end
@@ -427,8 +438,8 @@ return function(P, V3)
 	local function press(p) p:hold("V", true) coroutine.yield() p:hold("V", false) end
 	local function under(w)
 		local Herd, B = C("Herd"), C("Body")
-		local o, _, at = asClient(Herd.floored, B.cf.LookVector, 4.8)
-		return C("Interact").stomp and o ~= nil and o.id == w.id and flat(at - B.feet) < 4.6
+		local o, bit, at = asClient(Herd.floored, B.cf.LookVector, 4.8)
+		return C("Interact").stomp and o ~= nil and o.id == w.id and flat(at - B.feet) < 4.6, bit
 	end
 	local function free()
 		local H = C("Hands")
@@ -436,6 +447,7 @@ return function(P, V3)
 	end
 
 	-- one tick of dealing with something on the floor. True when a boot's just gone up
+	local over_ = { w = nil, t = 0, since = 0 }
 	local function downed(p, w)
 		local Hands, B = C("Hands"), C("Body")
 		local at = part(w, "head")
@@ -450,12 +462,20 @@ return function(P, V3)
 			elseif not s then
 				p:hold("M1", false)
 			end
-		elseif free() and not (s and s.phase == "wind") and under(w) then
-			mark(w)
-			p:hold("V", true)
-			return true
+		elseif free() and not (s and s.phase == "wind") then
+			local can, bit = under(w)
+			if can then
+				if over_.w ~= w or p.clock - over_.t > 1 then over_.since = p.clock end
+				over_.w, over_.t = w, p.clock
+				-- its head's worth four of its legs: a step nearer that, if it doesn't take long
+				if bit == "head" or p.clock - over_.since > 0.6 then
+					mark(w)
+					p:hold("V", true)
+					return true
+				end
+			end
 		end
-		p:hold("W", d > 2 and Hands.stomping == nil)
+		p:hold("W", d > 1.5)
 		return false
 	end
 
@@ -473,6 +493,8 @@ return function(P, V3)
 		p:hold("V", false)
 		off(p)
 		p:wait(0.7, function() return w.dead or Hands.stomping == nil or Hands.stomping.landed end)
+		if p.nth == c.times or w.dead then p:wait(0.06) end
+		tally(p)
 	end
 	V.shove = function(p, c)
 		local w = mine(p, c, function(w) return not w.dead end)
@@ -547,6 +569,7 @@ return function(P, V3)
 			if not w.dead then p:turn(part(w, if floored(w) then "head" else c.on), 14) end
 			return t > 0.05 and not (Hands.swing and Hands.swing.phase == "strike")
 		end)
+		tally(p)
 	end
 
 	-- The whole of it -------------------------------------------------------------------------------------------------------------
@@ -630,15 +653,17 @@ return function(P, V3)
 		if P.aiming or p.held.M2 then unaim(p) end
 		local began, quiet, cur, held_ = p.clock, 0, goal, 0
 		tired, cornered = false, 0
-		local function foes(within)
+		local function foes(within) -- (the ones you can't see come after all of those you can)
 			local out = {}
 			for _, w in Brain.all do
 				if not w.dead and w ~= goal and not harmless(w) and (w.kind ~= "wendigo" or named == "wendigo") and after(w) then
 					local d = dist(w)
-					if d < within and clear(w) then table.insert(out, { w = w, d = d }) end
+					if d < within then
+						if clear(w) then table.insert(out, { w = w, d = d }) elseif not goal then table.insert(out, { w = w, d = d, hid = 20 }) end
+					end
 				end
 			end
-			table.sort(out, function(a, b) return a.d < b.d end)
+			table.sort(out, function(a, b) return a.d + (a.hid or 0) < b.d + (b.hid or 0) end)
 			return out
 		end
 		local first = goal
@@ -659,7 +684,7 @@ return function(P, V3)
 			for _, o in others do
 				if not o.w.dead then
 					local d = dist(o.w)
-					local n = if floored(o.w) then (if d < 12 then 12 + d else 40 + d) else d + (if o.w.state == "attack" then -4 else 0) + (if goal then 1.5 else 0)
+					local n = if floored(o.w) then (if d < 12 then 12 + d else 40 + d) else d + (if o.w.state == "attack" then -4 else 0) + (if goal then 1.5 else 0) + (o.hid or 0)
 					if o.w == cur then n -= 1.5 end
 					if n < score then best, score = o.w, n end
 				end
@@ -708,6 +733,7 @@ return function(P, V3)
 		p:hold("A", false)
 		p:hold("V", false)
 		if p.held.M1 then p:hold("M1", false) end
+		tally(p)
 	end
 	-- the same, with a gun
 	local function gunfight(p, goal, want)
@@ -725,6 +751,7 @@ return function(P, V3)
 			end
 		end
 		p:hold("S", false)
+		tally(p)
 		unaim(p)
 	end
 
@@ -759,20 +786,28 @@ return function(P, V3)
 		club(p, w)
 		local stood = not B.crouched
 		if stood then p:tap("C") end
-		local began, let = p.clock, false
+		local began, let, risen = p.clock, false, false
 		while not w.dead and not knows() and not let do
 			local me = unit(B.feet - w.pos)
 			local d, side = dist(w), me:Dot(w.face)
 			local at = part(w, if w.kind == "wendigo" then "legs" else "head")
 			local dh = flat(at - B.cf.Position)
-			if side < 0.1 and d < 9 and clear(w) then
+			if side < 0 and d < 9 and clear(w) then
 				local v, h = closing(w, dh), heft(w)
 				local skull = w.kind ~= "wendigo"
 				p:turn(if skull then over(p, at) else at, 12)
 				local far = short(h, dh, v)
 				p:hold("W", far > -0.5 and dh > 2.6)
 				p:hold("A", false)
-				let = arms(p, h, far + 0.3, v, false, skull)
+				-- up, and at it: within a few steps it'll feel you there however quiet you are, so the last of it's quick
+				if not risen and dh < 8.6 and side < -0.5 then
+					risen = true
+					p:hold("C", B.crouched)
+					if not p.held.M1 then p:hold("M1", true) end
+				elseif risen then
+					p:hold("C", false)
+				end
+				let = arms(p, h, far + 0.4, v, false, skull)
 			else
 				-- round behind it, keeping well out
 				local to = w.pos - w.face * 3
@@ -788,20 +823,24 @@ return function(P, V3)
 			if p.clock - began > 45 then off(p) p:stop("couldn't get behind it") end
 			coroutine.yield()
 		end
-		off(p)
+		if not let then off(p) end
+		p:hold("C", false)
 		p:hold("A", false)
 		if let then
+			-- (and on in, right behind it: it'll know you're there as soon as you're close)
 			mark(w)
 			p:wait(0.6, function(t)
 				if not w.dead then p:turn(part(w, "head"), 12) end
 				return w.dead or t > 0.05 and not (C("Hands").swing and C("Hands").swing.phase == "strike")
 			end)
+			off(p)
 		else
 			p:hold("M1", false)
 			if not w.dead then p:note("it noticed you coming") end
 		end
 		if stood and B.crouched then p:tap("C") end
 		if not w.dead then duel(p, w, w.kind) end
+		tally(p)
 	end
 	V.sneak = V.backstab
 
