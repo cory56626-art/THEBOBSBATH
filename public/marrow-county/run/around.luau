@@ -25,7 +25,7 @@ return function(P, V3)
 		bin = "bin|trash garbage can", suitcase = "suitcase|bag case", kelp1 = "weed|kelp seaweed", kelp2 = "weed|kelp seaweed", net1 = "net", net2 = "net", fishbox = "fish box|crate", creel = "creel", Hatch = "hatch", bunks = "bunks|bed", cabinet = "cabinet|cupboard", line = "washing line|line", oilskins = "oilskins|coats", tins = "tins", toolcart = "tool cart|trolley",
 		bed = "bed", cot = "cot|bed", sofa = "sofa|bed couch",
 		gun38 = "revolver|gun pistol handgun weapon", gun12 = "shotgun|gun weapon", rifle = "rifle|gun weapon", round38 = "revolver rounds|ammo bullets 38", shell12 = "shotgun shells|ammo bullets rounds 12", round762 = "rifle rounds|ammo bullets 762",
-		rags = "bandage|rags", medbox = "first aid tin|medkit medical medicine kit health", food = "food|tin tinned can", water = "water|jug drink", nails = "nails", plank = "plank|board wood", knife = "gutting knife", torch = "torch|flashlight light", leg = "table leg|weapon handle", haft = "axe handle|haft weapon", sledge = "sledgehammer|weapon melee", wrench = "wrench|pipe weapon melee",
+		rags = "bandage|rags", medbox = "first aid tin|medkit med medical medicine kit health", food = "food|tin tinned can", water = "water|jug drink", nails = "nails", plank = "plank|board wood", knife = "gutting knife", torch = "torch|flashlight light", leg = "table leg|weapon handle", haft = "axe handle|haft weapon", sledge = "sledgehammer|weapon melee", wrench = "wrench|pipe weapon melee",
 	}
 	local HOUSE = {
 		harlan = "farmhouse|farm house harlan home", shed = "shed|farm", bell = "diner|bell restaurant", drug = "drugstore|tallow drug store pharmacy", hollis = "hardware store|hollis shop", sheriff = "sheriff's office|police station", marsh = "marsh house|boarding", pruitt = "grocery|pruitts store shop", dunmore = "garage|dunmores",
@@ -93,6 +93,7 @@ return function(P, V3)
 				local b = thing(self, { key = "b" .. id, kind = "place", sub = "building", house = id, seen = true, cell = id * 100, nav = h, rooms = {}, ways = {}, here = yes }, HOUSE[plan.name] or string.lower(plan.title or plan.name))
 				b.name = b.base
 				for _, w in words(plan.title or "") do table.insert(b.more, w) end
+				if plan.name == "harlan" then b.words = { "farmhouse", "farm", "house" } end
 				self.builds[id] = b
 				table.insert(self.fixed, b)
 				local wide = {} -- how many ways each room has, windows left out
@@ -191,8 +192,8 @@ return function(P, V3)
 					base = if outer then face .. " doorway" else owner .. " doorway"
 				end
 				local more = {}
-				for _, x in { A_, B_, B } do if x then table.insert(more, x.base) end end
-				table.insert(more, if outer then face .. " " .. compass .. " outside exit way" else "inside")
+				for _, x in { A_, B_, B } do if x and not HALL[x.name] then table.insert(more, x.base) end end
+				if outer then table.insert(more, face .. " " .. compass .. (if w.kind == "door" or w.kind == "arch" then " exit out" else "")) end
 				if w.kind == "arch" then table.insert(more, "arch archway opening") end
 				if w.kind == "bars" then table.insert(more, "cell") end
 				local at = w.at * V3.new(0, clamp((w.sill + w.head) / 2, 3.2, 5), 0)
@@ -270,7 +271,7 @@ return function(P, V3)
 			if not best then return B.feet end
 			local n, p = best.ref.at.ZVector, best.ref.at.Position
 			return p + n * (if ((self.rooms[best.a] or self.rooms[best.b]):at() - p):Dot(n) > 0 then -3.6 else 3.6)
-		end, "outdoors yard")
+		end, "outdoors yard exit out")
 		local farm = World.houses[1]
 		if farm then spot("porch", (farm * CFrame_(self, 1.5, 0, 18.4)).Position, "farmhouse deck") end
 		local over, best = nil, 1e9
@@ -284,14 +285,13 @@ return function(P, V3)
 		if over then spot("bridge", ground(over), "creek") end
 		spot("town", ground(Land.TOWN), "tallow crossroads")
 		spot("harbour", ground(Land.SLIP), "harbor slip gannet")
-		-- the crate at the start: nothing in it, but it's what everything's on
-		for _, p in s.server("Build").folders.Dress:GetChildren() do
-			if p.Name == "crate2" and not p:GetAttribute("Use") and ((p.Position - World.start.Position) * FLAT).Magnitude < 20 then
+		-- the crate at the start (nothing in it, but it's what everything's on), and beds there's no lying on yet
+		for i, p in s.server("Build").folders.Dress:GetChildren() do
+			local bed = p.Name == "bed" or p.Name == "cot"
+			if bed or p.Name == "crate2" and not p:GetAttribute("Use") and ((p.Position - World.start.Position) * FLAT).Magnitude < 20 then
 				local at = p.Position
-				local t = thing(self, { key = "crate", kind = "thing", ref = p, part = p, cell = 0, at = function() return at end, feet = function() return ground(at) end, here = yes, reach = p.Size.Magnitude / 2 }, "crate|box start")
-				call(self, t)
-				table.insert(self.fixed, t)
-				self.crate = t
+				table.insert(self.fixed, thing(self, { key = "f" .. i, kind = "thing", ref = p, part = p, cell = Nav.near(at), at = function() return at end, feet = function() return at - UP * (p.Size.Y / 2) end,
+					here = if bed then function() return not p:GetAttribute("Bed") end else yes, reach = p.Size.Magnitude / 2 }, if bed then CALLED[p.Name] else "crate|box start"))
 			end
 		end
 		for _, p in s.e.game:GetService("CollectionService"):GetTagged("Knot") do
@@ -349,7 +349,6 @@ return function(P, V3)
 		local room = self.rooms[cell]
 		if room then
 			for _, w in room.words do table.insert(t.more, w) end
-			for _, w in self.builds[room.house].words do table.insert(t.more, w) end
 			t.level = self.builds[room.house].nav.cf.Position.Y
 		end
 		t.x, t.z = at.X, at.Z
@@ -520,12 +519,12 @@ return function(P, V3)
 
 	-- Finding -----------------------------------------------------------------------------------------------------------------
 	local DROP = { nearest = true, closest = true, near = true, close = true, the = true, that = true, this = true, some = true, by = true, on = true, ["in"] = true, from = true, next = true, up = true, down = true, over = true, through = true, with = true, any = true, my = true }
-	local SAME = { monster = "threat", enemy = "threat", threat = "threat", thing = "threat", it = "threat" }
+	-- is this one of those words, or the start of one? (A doorway's no door, and a bat's no bathroom)
 	local function fits(q, list)
 		for _, w in list do
-			if string.sub(w, 1, #q) == q then return true end
+			if w == q or #q > 3 and string.sub(w, 1, #q) == q and not (q == "door" and w == "doorway") then return true end
 		end
-		if #q > 3 and string.sub(q, -1) == "s" then return fits(string.sub(q, 1, -2), list) end
+		if #q > 2 and string.sub(q, -1) == "s" then return fits(string.sub(q, 1, -2), list) end
 		return false
 	end
 	-- how well a thing answers to it: 1 is its very name; 4 and more, only if there's nothing better. nil if it doesn't
@@ -550,7 +549,7 @@ return function(P, V3)
 				level = 3
 			end
 		end
-		return if t.kind == "place" then level + 2 else level
+		return if t.kind ~= "place" then level elseif t.sub == "building" and level == 2 then 2.5 else level + 2
 	end
 	local function split_(name)
 		local q, num = {}, nil
@@ -574,10 +573,14 @@ return function(P, V3)
 	-- by name; nil if there's no such thing that you know of or could see from here
 	function P:find(name)
 		local q, plain, num = split_(name)
-		local all = self:things()
-		local got, level = best(all, q, plain, num)
+		local got, level = best(self:things(), q, plain, num)
+		if got and level == 1 or #q == 0 then return got end
+		-- a room of somewhere you've been, seen or not
+		for id in self.been do
+			local r, l = best(self.builds[id].rooms, q, plain, num)
+			if r and l < level then got, level = r, l end
+		end
 		if got and level <= 3 then return got end
-		if #q == 0 then return got end
 		-- what's in plain sight and hasn't been noticed yet
 		survey(self)
 		local new, l = best(self.crowd, q, plain, nil, function(t) return look(self, t) end)
@@ -586,9 +589,8 @@ return function(P, V3)
 			if not num or new.num == num then return new end
 		end
 		if got then return got end
-		-- a room of somewhere you've been, or a building; then what you've been through already, if only to go back to
+		-- somewhere too far off to be on the list; then what you've been through already, if only to go back to
 		local more = {}
-		for id in self.been do for _, t in self.builds[id].rooms do table.insert(more, t) end end
 		for _, t in self.fixed do if t.seen then table.insert(more, t) end end
 		got = best(more, q, plain, num)
 		if got then return got end
