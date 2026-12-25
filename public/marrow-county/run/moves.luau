@@ -13,7 +13,7 @@ return function(P, V3)
 	local function flat(v) return (v * FLAT).Magnitude end
 	local function secs(c, or_) return math.clamp(c.n or or_, 0.05, 30) end
 	local function body(p) return p.s.client("Body") end
-	local function the(x) return "the " .. x.name end
+	local function the(x) return if string.find(x.name, "%d$") then x.name else "the " .. x.name end
 
 	-- What's what -------------------------------------------------------------------------------------------------------------
 
@@ -63,6 +63,7 @@ return function(P, V3)
 			return flat(x:feet() - B.feet) < 1.6
 		end
 		local on, at = partOf(x), where(p, x)
+		if x.kind == "knot" then return (on.Position - B.cf.Position).Magnitude < (close or 7.5) and p.s.shared("Nav").near(B.feet) == p.s.shared("Nav").near(x:feet()) end
 		local most = close or (if x.kind == "item" then 7 else 5 + (if on then on.Size.Magnitude * 0.3 else 0))
 		return (at - B.cf.Position).Magnitude < most and sight(p, at, on)
 	end
@@ -818,8 +819,10 @@ return function(P, V3)
 	V.sleep = function(p, c)
 		local B, R = body(p), p.s.client("Rest")
 		if not B.bed then
-			local x = p:want(if c.name == "" then "bed" else c.name)
-			must(p, use(p, x, nil, function(ch) return ch.key == "bed" end, function() return B.bed ~= nil end), nil)
+			local x = p:want(if c.name == "" or tonumber(c.name) then "bed" else c.name)
+			if x.kind ~= "bed" or p.s.client("Interact").house[x.house or p.s.shared("Nav").near(x:feet()) // 100] ~= "sealed" then p:stop("can't sleep here till the house's knot is sealed") end
+			if B.bleed > 0.02 then p:stop("you're bleeding: bandage first") end
+			if not use(p, x, nil, function(ch) return ch.key == "bed" end, function() return B.bed ~= nil end) then p:stop("can't lie down: something's in the house or after you, or you can't get at the bed") end
 		end
 		local began, went = p.s.server("Director").day, false
 		p:wait(if c.n then c.n else 90, function(t)
