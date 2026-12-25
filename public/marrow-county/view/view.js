@@ -298,9 +298,9 @@ class View {
     if (this.small) { this.small.width = w; this.small.height = h; this.image = this.sctx.createImageData(w, h); this.out8 = this.image.data; } else this.out8 = new Uint8ClampedArray(w * h * 4);
     this.out = new Int32Array(this.out8.buffer, this.out8.byteOffset, w * h);
   }
-  resize(w, h) { if (this.canvas) { if (this.canvas.width !== w) this.canvas.width = w; if (this.canvas.height !== h) this.canvas.height = h; } this.vw = max(16, w); this.vh = max(16, h); this.tall = 0; this.pick(); }
+  resize(w, h) { if (this.canvas) { if (this.canvas.width !== w) this.canvas.width = w; if (this.canvas.height !== h) this.canvas.height = h; } this.vw = max(16, w); this.vh = max(16, h); this.tall = 0; this.shown = false; this.pick(); }
   // q: 0 (quick) to 1 (sharp), or 'low', 'medium', 'high'. It still drops by itself when a picture takes too long; quality(q, false) stops that
-  quality(q, auto = true) { this.level = typeof q === 'string' ? { low: 0.15, medium: 0.6, high: 1 }[q] ?? 0.6 : max(0, min(1, q)); this.auto = auto; this.tall = 0; this.ema = 0; this.pick(); }
+  quality(q, auto = true) { this.level = typeof q === 'string' ? { low: 0.15, medium: 0.6, high: 1 }[q] ?? 0.6 : max(0, min(1, q)); this.auto = auto; this.tall = 0; this.ema = 0; this.shown = false; this.pick(); }
   pick() {
     const tall = min(900, this.vh || 480), most = Math.round(tall * (0.35 + 0.65 * this.level)), start = min(most, 400);
     if (!this.tall) this.tall = start; this.most = most; const h = min(this.tall, most); this.size(Math.round(h * this.vw / this.vh), h);
