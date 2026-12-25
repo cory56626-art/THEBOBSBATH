@@ -300,7 +300,9 @@ return function(P, V3)
 			if w.dead then
 				if r and not r.dead then
 					r.dead = true
-					if gap(s, w.pos) < 150 and not w.k.tame then p:note(the(w) .. " is dead") end
+					local last = p.notes[#p.notes] -- a move that killed it has said so
+					local told = last and now - last.t < 0.5 and string.find(last.words, "killed " .. name(w), 1, true)
+					if gap(s, w.pos) < 150 and not w.k.tame and not told then p:note(the(w) .. " is dead") end
 				end
 				continue
 			end
