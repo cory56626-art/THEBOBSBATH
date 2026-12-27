@@ -5,7 +5,7 @@ return function(place, opt)
 	opt = opt or {}
 	local e = Engine.open(place, { quiet = false, name = "Tester", uis = opt.uis })
 	local game_ = e.game
-	local LEN = { run = 8.101896, walk = 8.557708, scream = 9.147521, drop = 0.55, hum = 8, steps = 4 }
+	local LEN = { run = 6.379521, walk = 6.846396, slam = 8.101896, tread = 8.557708, scream = 9.147521, drop = 0.55, hum = 8, steps = 4 }
 	local function store(i) return e.store(i) end
 	local function x(i) local s = store(i) if not s.snd then s.snd = { on = false, at = 0, t0 = 0, v = 1 } end return s.snd end
 	local byId = {}
@@ -27,7 +27,7 @@ return function(place, opt)
 		part("Head", V.new(1.2, 1.2, 1.2), V.new(0, 4.5, 0)) part("UpperTorso", V.new(2, 1.6, 1), V.new(0, 3.1, 0)) part("LowerTorso", V.new(2, .4, 1), V.new(0, 2.1, 0))
 		for _, s in { -1, 1 } do part("Leg" .. s, V.new(0.9, 2, 0.9), V.new(0.5 * s, 1, 0)) part("Arm" .. s, V.new(0.8, 2.4, 0.8), V.new(1.45 * s, 2.7, 0)) end
 		m.PrimaryPart = root
-		local h = roblox.Instance.new("Humanoid") h.HipHeight = 2 h.CameraOffset = V.new(0, 0, 0) h.WalkSpeed = 9 h.Parent = m
+		local h = roblox.Instance.new("Humanoid") h.HipHeight = 2 h.CameraOffset = V.new(0, 0, 0) h.WalkSpeed = 12 h.Parent = m
 		m.Parent = e.workspace
 		player.Character = e.wrap(m)
 	end

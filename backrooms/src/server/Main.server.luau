@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Place = require(Shared:WaitForChild("Place"))
+local Pace = require(Shared:WaitForChild("Pace"))
 local Build = require(script.Parent:WaitForChild("Build"))
 local Brain = require(script.Parent:WaitForChild("Brain"))
 local Tapes = require(script.Parent:WaitForChild("Tapes"))
@@ -62,7 +63,7 @@ local function wake(player: Player)
 	local body = player.Character
 	local human = body and body:FindFirstChildOfClass("Humanoid")
 	if not body or not human then return end
-	human.WalkSpeed = 9
+	human.WalkSpeed = Pace.walk
 	human.JumpHeight = 0
 	human.UseJumpPower = false
 	human.BreakJointsOnDeath = false

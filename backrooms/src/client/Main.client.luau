@@ -16,6 +16,7 @@ Screen.play(false)
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Place = require(Shared:WaitForChild("Place"))
+local Pace = require(Shared:WaitForChild("Pace"))
 local Him = require(Client:WaitForChild("Him"))
 local Ears = require(Client:WaitForChild("Ears"))
 local Eyes = require(Client:WaitForChild("Eyes"))
@@ -146,7 +147,7 @@ RunService:BindToRenderStep("Tape", Enum.RenderPriority.Camera.Value + 1, functi
 		else
 			still = 0
 		end
-		local want = running and 17.3 or 9
+		local want = running and Pace.run or Pace.walk
 		human.WalkSpeed += (want - human.WalkSpeed) * (1 - math.exp(-dt * 7))
 		-- the camera is held 1.5 metres up, whoever you are
 		human.CameraOffset = Vector3.new(0, 4.55 - (human.HipHeight + root.Size.Y + 0.5), 0)

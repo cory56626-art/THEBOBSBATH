@@ -7,6 +7,7 @@ from shots5 import RUN_T, RUN_L; from wshots import WT, WL
 from gait5 import *; from walk5 import Walk; from split import bone_names; from rig5 import P0 as REST, NB
 from scipy.spatial.transform import Rotation as Ro
 SC = 3.                                                       # studs in a metre
+from pace import RUN_X, RUN_V, WALK_X                         # how much quicker than the test videos he goes in the game
 B = json.load(open(H + '/assets/bones.json'))['bones']; N = bone_names()
 def m4(c): m = np.eye(4); m[:3, 3] = c[:3]; m[:3, :3] = np.array(c[3:]).reshape(3, 3); u, _, v = np.linalg.svd(m[:3, :3]); m[:3, :3] = u @ v; return m
 RW = {k: m4(v['world']) for k, v in B.items()}; ORDER = []
@@ -27,8 +28,8 @@ def mix(a, b, w):                                             # a towards b
     q0, q1 = Ro.from_matrix(a[:, :3, :3]).as_quat(), Ro.from_matrix(b[:, :3, :3]).as_quat(); q1 = q1 * np.sign((q0 * q1).sum(1, keepdims=True)); q = q0 * (1 - w) + q1 * w; o = a.copy(); o[:, :3, :3] = Ro.from_quat(q / np.linalg.norm(q, axis=1, keepdims=True)).as_matrix(); o[:, :3, 3] = a[:, :3, 3] * (1 - w) + b[:, :3, 3] * w; return o
 rep = lambda T, L, n: np.concatenate([T + L * k for k in range(-1, n)])
 def loop(kind):
-    if kind == 'run': L, hz = RUN_L, 60; r = Run(rep(RUN_T, L, 5), -.2, 3.2 * L, v=6.0, seed=8, first=1); dist = lambda t: 6.0 * t; look = lambda x: V(x + 30, 0, 1.3)
-    else: L, hz = WL, 30; r = Walk(rep(WT, WL, 5), -.2, 3.2 * L, seed=5, first=1); dist = lambda t: r.SL * float(r.phi(t)); look = lambda x: V(x + 30, 0, 1.6)
+    if kind == 'run': L, hz = RUN_L / RUN_X, 60; r = Run(rep(RUN_T / RUN_X, L, 5), -.2, 3.2 * L, v=RUN_V, seed=8, first=1); dist = lambda t: RUN_V * t; look = lambda x: V(x + 30, 0, 1.3)
+    else: L, hz = WL / WALK_X, 30; r = Walk(rep(WT / WALK_X, L, 5), -.2, 3.2 * L, seed=5, first=1); dist = lambda t: r.SL * float(r.phi(t)); look = lambda x: V(x + 30, 0, 1.6)
     n = int(round(L * hz)); o = []; d = []
     for i in range(n):
         t = i * L / n; a = local(r.state(t + L, look=look(dist(t + L))), dist(t + L))[0]; w = float(ss(t / .4))
@@ -38,11 +39,11 @@ def loop(kind):
 def stops(kind):
     # u counts from the landing where he stops
     if kind in ('halt', 'grab'):
-        T = rep(RUN_T, RUN_L, 2) - 1.69; T = T[T > -1.7]; k = int(np.searchsorted(T, 2.6)); T = T[:k + 2]; A = dict(stop=k, v=6.0, seed=8, first=1); r = Run(T, -.2, T[k] + 4.2, **A)
+        T = rep(RUN_T, RUN_L, 2) - 1.69; T = T[T > -1.7]; k = int(np.searchsorted(T, 2.6)); T = T[:k + 2] / RUN_X; A = dict(stop=k, v=RUN_V, seed=8, first=1); r = Run(T, -.2, T[k] + 4.2, **A)
         if kind == 'grab': r = Run(T, -.2, T[k] + 4.2, grab=(T[k] + 1.22, (1.42 + r.xs + .16, .10, 1.60)), **A)
         side = 1 if k % 2 == 0 else -1; hz = 30; u0, u1 = 0., (3.7 if kind == 'grab' else 3.)
     else:
-        T = rep(WT, WL, 2) - .35; T = T[T > -3.4]; k = int(np.searchsorted(T, 3.3)); T = T[:k + 2]; hz = 30 if kind != 'stand' else 15; turn = dict(left=(6.0, 1), right=(6.0, -1)).get(kind)
+        T = rep(WT, WL, 2) - .35; T = T[T > -3.4]; k = int(np.searchsorted(T, 3.3)); T = T[:k + 2] / WALK_X; hz = 30 if kind != 'stand' else 15; turn = dict(left=(6.0, 1), right=(6.0, -1)).get(kind)
         r = Walk(T, -.2, T[k] + 26, stop=k, turn=turn, seed=8, first=1); side = 1 if k % 2 == 0 else -1; u0, u1 = dict(rest=(0., 3.), stand=(9.52, 9.52 + 1 / .21), left=(6., 11.), right=(6., 11.))[kind]
     tc = T[k]; xs = r.xs; n = int(round((u1 - u0) * hz)); o = []; d = []
     for i in range(n if kind == 'stand' else n + 1):
@@ -65,7 +66,7 @@ def pack(clips):
             for b in mv: out += struct.pack('<hhh', *[int(round(x * 4000)) for x in F[i, b, :3, 3]])
         d = [round(x * SC, 4) for x in c['dist']]; txt = base64.b64encode(bytes(out)).decode(); cut = [txt[i:i + 90000] for i in range(0, len(txt), 90000)]
         open(f'{H}/src/shared/Clips/{k}.luau', 'w').write('-- made by tools/bake.py\nreturn {\n\tframes = %d,\n\thz = %.6f,\n\tloop = %s,\n\tdist = { %s },\n\tdata = {\n%s\t},\n}\n' % (n, c['hz'], 'true' if c['loop'] else 'false', ', '.join('%g' % x for x in d), ''.join('\t\t"%s",\n' % x for x in cut))); info.append((k, n, round(n / c['hz'], 3), 'travel %.2f studs' % d[-1], c.get('side')))
-    open(H + '/src/shared/Clips/init.luau', 'w').write('-- made by tools/bake.py: the order the bones are packed in, which of them also shift, and when each foot lands (seconds into the sound)\nreturn {\n\tbones = { %s },\n\tmoves = { %s },\n\trunLength = %.6f,\n\trunSteps = { %s },\n\twalkLength = %.6f,\n\twalkSteps = { %s },\n}\n' % (', '.join('"%s"' % x for x in ORDER), ', '.join(str(i + 1) for i in mv), RUN_L, ', '.join('%g' % x for x in RUN_T), WL, ', '.join('%g' % x for x in WT)))
+    open(H + '/src/shared/Clips/init.luau', 'w').write('-- made by tools/bake.py: the order the bones are packed in, which of them also shift, and when each foot lands (seconds into the sound)\nreturn {\n\tbones = { %s },\n\tmoves = { %s },\n\trunLength = %.6f,\n\trunSteps = { %s },\n\twalkLength = %.6f,\n\twalkSteps = { %s },\n\t-- the same steps in the sound files of the test videos, for the last one before he stands still\n\trunLast = { %s },\n\twalkLast = { %s },\n}\n' % (', '.join('"%s"' % x for x in ORDER), ', '.join(str(i + 1) for i in mv), RUN_L / RUN_X, ', '.join('%.5g' % (x / RUN_X) for x in RUN_T), WL / WALK_X, ', '.join('%.5g' % (x / WALK_X) for x in WT), ', '.join('%g' % x for x in RUN_T), ', '.join('%g' % x for x in WT)))
     for i in info: print(*i)
 if __name__ == '__main__':
     with ProcessPoolExecutor(4) as ex: C = dict(zip(KINDS, ex.map(one, KINDS)))

@@ -4,6 +4,7 @@
 local Shared = script.Parent.Parent:FindFirstChild("ReplicatedStorage") or game:GetService("ReplicatedStorage")
 local Place = require(Shared:WaitForChild("Shared"):WaitForChild("Place"))
 local Beat = require(Shared:WaitForChild("Shared"):WaitForChild("Beat"))
+local Pace = require(Shared:WaitForChild("Shared"):WaitForChild("Pace"))
 
 export type Person = { id: number, x: number, z: number, speed: number }
 
@@ -13,10 +14,10 @@ Brain.__index = Brain
 local SEES = 120 -- studs, down a long hallway
 local SIDE = math.rad(112) -- how far round he can see without turning
 local HEARS = 45 -- somebody running, even behind a wall
-local SURE = 2.5 -- for the first seconds of a chase he always knows where you are
+local SURE = 1.7 -- for the first seconds of a chase he always knows where you are
 local CLOSE = 16 -- while he chases, he hears you running this close even when he can't see you.  Walk, and he loses you
 local TOUCH = 3.4 -- middle of him to middle of you
-local KNOWS = 1.0 -- seconds he still knows where you went after you turn a corner
+local KNOWS = 0.6 -- seconds he still knows where you went after you turn a corner
 
 local function wrap(a: number): number
 	return (a + math.pi) % (2 * math.pi) - math.pi
@@ -137,7 +138,7 @@ function Brain:step_(now: number, dt: number, people: { Person })
 		-- ears: somebody running close by, on the other side of a wall
 		if not seen and (mode == "walk" or mode == "stand") and now > self.heard then
 			for _, p in people do
-				if p.speed > 11 and (p.x - self.x) ^ 2 + (p.z - self.z) ^ 2 < HEARS * HEARS then
+				if p.speed > Pace.loud and (p.x - self.x) ^ 2 + (p.z - self.z) ^ 2 < HEARS * HEARS then
 					self.heard = now + 4
 					self.way, self.step = Place.way(self.x, self.z, p.x, p.z), 1
 					self.wait = math.max(self.wait, now + 9)
@@ -190,7 +191,7 @@ function Brain:step_(now: number, dt: number, people: { Person })
 		end
 	elseif mode == "notice" then
 		-- he looks at you.  Run, and he gives you one second.  Stand there, and he takes three.  Walk up to him, and he doesn't wait.
-		if him and him.speed > 11 then self.bolt = self.bolt or now end
+		if him and him.speed > Pace.loud then self.bolt = self.bolt or now end
 		local close = him and (him.x - self.x) ^ 2 + (him.z - self.z) ^ 2 < 11 * 11
 		if t > 3.4 or (self.bolt and now - self.bolt > 1.0 and t > 1.5) or (t > 0.8 and close) then
 			self:enter("run", now)
@@ -204,7 +205,7 @@ function Brain:step_(now: number, dt: number, people: { Person })
 			if p.id == self.who then prey = p end
 		end
 		local blind = now - self.seenAt
-		if prey and (blind < KNOWS or t < SURE or (prey.speed > 11 and (prey.x - self.x) ^ 2 + (prey.z - self.z) ^ 2 < CLOSE * CLOSE)) then
+		if prey and (blind < KNOWS or t < SURE or (prey.speed > Pace.loud and (prey.x - self.x) ^ 2 + (prey.z - self.z) ^ 2 < CLOSE * CLOSE)) then
 			self.lx, self.lz = prey.x, prey.z
 		end
 		if now >= self.plan then
@@ -217,7 +218,7 @@ function Brain:step_(now: number, dt: number, people: { Person })
 		elseif prey and blind < 0.3 then
 			self.stopAt = nil
 		end
-		self:go("run", now, dt, math.rad(190), 0.25)
+		self:go("run", now, dt, math.rad(250), 0.25)
 		-- a safety net: your own screen decides the touch, but standing inside him counts too
 		if prey and (prey.x - self.x) ^ 2 + (prey.z - self.z) ^ 2 < 2.6 * 2.6 then
 			self.near += dt

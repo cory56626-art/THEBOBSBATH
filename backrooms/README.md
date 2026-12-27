@@ -10,6 +10,11 @@ You wake up in the yellow rooms holding a camera. Remainder is in there. He walk
 - `tools/build.sh OUT.rbxl` builds it. `tools/cloud.py publish OUT.rbxl` puts it live, `--save` keeps it as a version nobody plays
 - `assets/ids.json` everything uploaded to Roblox
 
+## Speed and loudness
+- You: `src/shared/Pace.luau` (walk 12, run 23 studs a second). Him: `tools/pace.py` (run 25.2, walk 3), then `tools/bake.py` and `tools/sounds.py`
+- He is quicker than in the test videos because his strides are longer and come sooner, not because a recording is sped up. Every footstep is the approved recording at its own pitch
+- `tools/ready.py 100` before publishing: a sound Roblox is still reviewing plays as silence
+
 ## Rules
 - Approved, don't change: his run, walk, chest twist, footsteps, scream, and the hand closing over the camera
 - Sound is loud. Muffled only when there's a wall between you

@@ -2,6 +2,7 @@
 -- You are holding the camera.  It breathes with your hands, jumps when his feet land close by, and when he gets you it shows all of it.
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Beat = require(Shared:WaitForChild("Beat"))
+local Pace = require(Shared:WaitForChild("Pace"))
 local Clip = require(Shared:WaitForChild("Clip"))
 local Place = require(Shared:WaitForChild("Place"))
 
@@ -43,8 +44,8 @@ function Eyes.after(cam: Camera, dt: number, now: number, speed: number, mode: s
 	local p = cam.CFrame.Position
 	local d = math.sqrt((hx - p.X) ^ 2 + (hz - p.Z) ^ 2)
 	local j = thump(mode, age, d)
-	bobAmount += ((speed > 1.5 and (speed > 12 and 1 or 0.42) or 0) - bobAmount) * (1 - math.exp(-dt * 7))
-	bob += dt * (speed > 12 and 9.8 or 6.4)
+	bobAmount += ((speed > 1.5 and (speed > Pace.loud and 1 or 0.42) or 0) - bobAmount) * (1 - math.exp(-dt * 7))
+	bob += dt * (speed > Pace.loud and 10.5 or 7.5)
 	local up, side = math.sin(bob * 2) * 0.075 * bobAmount, math.sin(bob) * 0.06 * bobAmount
 	cam.CFrame = cam.CFrame
 		* CFrame.new(side, up - j * 0.05, 0)
@@ -53,7 +54,7 @@ function Eyes.after(cam: Camera, dt: number, now: number, speed: number, mode: s
 			drift(now, 20) * 0.008 + math.sin(bob + 0.4) * 0.007 * bobAmount,
 			drift(now, 40) * 0.006 - math.sin(bob) * 0.011 * bobAmount + j * 0.004
 		)
-	local want = Eyes.fov + (speed > 12 and 5 or 0)
+	local want = Eyes.fov + (speed > Pace.loud and 5 or 0)
 	cam.FieldOfView += (want - cam.FieldOfView) * (1 - math.exp(-dt * 6))
 end
 

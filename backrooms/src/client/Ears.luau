@@ -6,6 +6,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Assets = require(Shared:WaitForChild("Assets"))
 local Beat = require(Shared:WaitForChild("Beat"))
 local Place = require(Shared:WaitForChild("Place"))
+local Pace = require(Shared:WaitForChild("Pace"))
 
 local Ears = {}
 local METRE = 3
@@ -13,12 +14,19 @@ local db = function(v: number): number return 10 ^ (v / 20) end
 
 local group, eq, room
 local run, walk, scream, drop, hum
+local slam, tread -- the last step before he stands still, with room to ring out
+local VOICE = 2.4 -- these go well past the top; the lid below keeps them clean
+local LOUD: { [string]: number } = { run = 2.6, walk = 1.1 } -- the walk has less push, so it stays quiet between his steps
+local LAST: { [string]: number } = { run = 2.6, walk = 1.9 }
 local steps: { Sound } = {}
 local wall = 0 -- 0 same room, 1 a wall between you
 local cut = 1 -- the scream's own switch
 local tail = 1 -- lets the last footstep ring out, then silence
 local playing = ""
+local ringing: any = nil
+local lastAge = 0
 local lastStep, stride = 0, 0
+local ring: (kind: string, age: number) -> ()
 
 local function sound(name: string, id: number, parent: Instance, looped: boolean, g: SoundGroup): Sound
 	local s = Instance.new("Sound")
@@ -43,7 +51,7 @@ function Ears.load(root: BasePart): { Instance }
 	eq.Parent = group
 	-- lets everything be pushed right up without cracking
 	local lid = Instance.new("CompressorSoundEffect")
-	lid.Threshold, lid.Ratio, lid.Attack, lid.Release, lid.GainMakeup = -5, 50, 0.004, 0.09, 4
+	lid.Threshold, lid.Ratio, lid.Attack, lid.Release, lid.GainMakeup = -5, 50, 0.001, 0.09, 5.5
 	lid.Priority = 2
 	lid.Parent = group
 	group.Parent = SoundService
@@ -56,6 +64,8 @@ function Ears.load(root: BasePart): { Instance }
 	feet.Parent, mouth.Parent = root, root
 	run = sound("Run", Assets.run, feet, true, group)
 	walk = sound("Walk", Assets.walk, feet, true, group)
+	slam = sound("Slam", Assets.slam, feet, false, group)
+	tread = sound("Tread", Assets.tread, feet, false, group)
 	scream = sound("Scream", Assets.scream, mouth, true, group)
 	drop = sound("Drop", Assets.drop, SoundService, false, room)
 	hum = sound("Hum", Assets.hum, SoundService, true, room)
@@ -65,7 +75,7 @@ function Ears.load(root: BasePart): { Instance }
 		s.PlaybackRegion = NumberRange.new((i - 1) * 0.5, i * 0.5 - 0.02)
 		steps[i] = s
 	end
-	return { run, walk, scream, drop, hum, steps[1] }
+	return { run, walk, slam, tread, scream, drop, hum, steps[1] }
 end
 
 function Ears.start()
@@ -105,6 +115,16 @@ local function between(x: number, z: number, hx: number, hz: number): number
 	return open == 0 and 1 or open == 1 and 0.6 or 0.4
 end
 
+-- swaps the loop for the same step on its own
+function ring(kind: string, age: number)
+	local s = kind == "run" and slam or tread
+	run:Stop()
+	walk:Stop()
+	s:Play()
+	s.TimePosition = Beat[kind].last[Beat.landing(kind, lastAge)] + age
+	ringing = s
+end
+
 -- him: the Him module.  ear: your camera.  mode, age: what he is doing and for how long
 function Ears.step(dt: number, ear: Vector3, hx: number, hz: number, mode: string, age: number, stops: string?)
 	local dx, dz = hx - ear.X, hz - ear.Z
@@ -114,25 +134,25 @@ function Ears.step(dt: number, ear: Vector3, hx: number, hz: number, mode: strin
 	eq.HighGain = -52 * wall
 	eq.MidGain = -20 * wall
 	eq.LowGain = -1 * wall
-	local far = -math.clamp((d - 3) * 0.42, 0, 6.5) - math.clamp((d - 18) * 0.4, 0, 20) - 5 * wall
+	local far = -math.clamp((d - 3) * 0.3, 0, 4.5) - math.clamp((d - 20) * 0.32, 0, 20) - 4 * wall
 
 	if mode == "run" or mode == "walk" then
 		tail, cut = 1, 1
 		local s, other = mode == "run" and run or walk, mode == "run" and walk or run
 		if other.IsPlaying then other:Stop() end
 		hold(s, Beat.at(mode, age))
-		s.Volume = 1.9 * db(far) * math.clamp(age / 0.05, 0, 1)
-		playing = mode
+		s.Volume = LOUD[mode] * db(far) * math.clamp(age / 0.05, 0, 1)
+		playing, lastAge = mode, age
+		if ringing then ringing:Stop(); ringing = nil end
 	elseif playing ~= "" then
 		-- his last step rings out, and before the next one would land there is nothing
-		local s = playing == "run" and run or walk
-		local ring = playing == "run" and 0.30 or 0.72
-		tail = math.clamp((ring + 0.09 - age) / 0.09, 0, 1)
-		s.PlaybackSpeed = 1
-		s.Volume = 1.9 * db(far) * tail ^ 1.5
+		if not ringing then ring(playing, age) end
+		local s = ringing :: Sound
+		tail = math.clamp(((playing == "run" and 0.30 or 0.72) + 0.09 - age) / 0.09, 0, 1)
+		s.Volume = LAST[playing] * db(far) * tail ^ 1.5
 		if tail <= 0 then
 			s:Stop()
-			playing = ""
+			playing, ringing = "", nil
 		end
 	end
 	if mode == "run" then
@@ -140,7 +160,7 @@ function Ears.step(dt: number, ear: Vector3, hx: number, hz: number, mode: strin
 			scream:Play()
 			scream.TimePosition = 1.7
 		end
-		scream.Volume = 1.75 * db(-math.clamp((d - 3) * 0.45, 0, 7.5) - math.clamp((d - 18) * 0.4, 0, 20) - 5 * wall) * math.clamp(age / 0.06, 0, 1)
+		scream.Volume = VOICE * db(-math.clamp((d - 3) * 0.33, 0, 5.5) - math.clamp((d - 20) * 0.32, 0, 20) - 4 * wall) * math.clamp(age / 0.06, 0, 1)
 	elseif scream.IsPlaying then
 		cut = math.max(0, cut - dt / 0.02)
 		scream.Volume *= cut
@@ -154,12 +174,13 @@ function Ears.taken()
 	cut = 0
 	wall = 0
 	eq.HighGain, eq.MidGain, eq.LowGain = 0, 0, 0
-	if walk.IsPlaying then walk:Stop() end
-	if not run.IsPlaying then run:Play() end
-	run.PlaybackSpeed = 1
-	run.TimePosition = Beat.run.steps[4] - 0.008
-	run.Volume = 1.9
-	playing = "run"
+	run:Stop()
+	walk:Stop()
+	tread:Stop()
+	slam:Play()
+	slam.TimePosition = Beat.run.last[4] - 0.008
+	slam.Volume = LAST.run
+	playing, ringing = "run", slam
 end
 
 function Ears.drop()
@@ -173,14 +194,14 @@ function Ears.walk(dt: number, speed: number)
 		stride = 0.6
 		return
 	end
-	stride += speed * dt / (speed > 12 and 5.4 or 4.0)
+	stride += speed * dt / (speed > Pace.loud and 6.6 or 5)
 	if stride >= 1 then
 		stride -= 1
 		local i = math.random(1, 7)
 		if i >= lastStep then i += 1 end
 		lastStep = i
 		local s = steps[i]
-		s.Volume = speed > 12 and 0.55 or 0.28
+		s.Volume = speed > Pace.loud and 0.55 or 0.28
 		s.PlaybackSpeed = 0.94 + math.random() * 0.12
 		s:Play()
 	end
@@ -190,5 +211,5 @@ function Ears.quiet(on: boolean)
 	hum.Volume = on and 0 or 0.05
 end
 
-Ears.state = function() return { wall = wall, cut = cut, tail = tail, playing = playing, eq = eq, run = run, walk = walk, scream = scream } end
+Ears.state = function() return { wall = wall, cut = cut, tail = tail, playing = playing, eq = eq, run = run, walk = walk, scream = scream, last = ringing } end
 return Ears

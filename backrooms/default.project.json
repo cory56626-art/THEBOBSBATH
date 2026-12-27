@@ -23,7 +23,7 @@
     "ServerScriptService": { "Server": { "$path": "src/server" } },
     "StarterPlayer": {
       "$properties": {
-        "CameraMode": "LockFirstPerson", "CharacterUseJumpPower": false, "CharacterJumpHeight": 0, "CharacterWalkSpeed": 9,
+        "CameraMode": "LockFirstPerson", "CharacterUseJumpPower": false, "CharacterJumpHeight": 0, "CharacterWalkSpeed": 12,
         "HealthDisplayDistance": 0, "NameDisplayDistance": 0, "EnableMouseLockOption": false, "AutoJumpEnabled": false, "UserEmotesEnabled": false
       },
       "StarterPlayerScripts": {

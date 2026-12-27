@@ -6,13 +6,24 @@ local ends = { rest = require(script.Parent.Clips.rest), halt = require(script.P
 
 local Beat = {}
 
-Beat.run = { length = Clips.runLength, steps = Clips.runSteps, dist = run.dist, hz = run.hz, lead = 7.75, ramp = 0.45, stopFoot = 0 }
-Beat.walk = { length = Clips.walkLength, steps = Clips.walkSteps, dist = walk.dist, hz = walk.hz, lead = 7.62, ramp = 0.7, stopFoot = 1 }
+Beat.run = { length = Clips.runLength, steps = Clips.runSteps, last = Clips.runLast, dist = run.dist, hz = run.hz, lead = 7.75 / 8.102 * Clips.runLength, ramp = 0.4, stopFoot = 0 }
+Beat.walk = { length = Clips.walkLength, steps = Clips.walkSteps, last = Clips.walkLast, dist = walk.dist, hz = walk.hz, lead = 7.62 / 8.558 * Clips.walkLength, ramp = 0.6, stopFoot = 1 }
 
 -- where in the loop he is, t seconds after setting off
 function Beat.at(kind: string, t: number): number
 	local b = Beat[kind]
 	return (t + b.lead) % b.length
+end
+
+-- which step has just landed, or is about to
+function Beat.landing(kind: string, t: number): number
+	local b = Beat[kind]
+	local at, best, which = Beat.at(kind, t), math.huge, 1
+	for i, s in b.steps do
+		local off = math.abs((at - s + b.length / 2) % b.length - b.length / 2)
+		if off < best then best, which = off, i end
+	end
+	return which
 end
 
 -- studs covered in one frame of time, t seconds after setting off

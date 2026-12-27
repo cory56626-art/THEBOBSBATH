@@ -6,7 +6,8 @@ local function rng(seed)
 	local function n() s = (s * 1103515245 + 12345) % 2147483648; return s / 2147483648 end
 	return { NextNumber = function(_, a, b) return a + (b - a) * n() end, NextInteger = function(_, a, b) return a + math.floor(n() * (b - a + 1)) end }
 end
-local WALK, RUN = 9, tonumber(require("@lune/process").args[1] or "16.5")
+local Pace = load("shared/Pace")
+local WALK, RUN = Pace.walk, tonumber(require("@lune/process").args[1] or Pace.run)
 local caught, away, first, chases, stare, bumps, long = 0, 0, {}, 0, 0, 0, {}
 local minutes = 0
 local D0, fresh = 0, -1
