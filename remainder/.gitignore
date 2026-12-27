@@ -1,0 +1,6 @@
+__pycache__/
+source/*.wav
+source/web/*.bin
+source/web/*.png
+source/web/*.json
+source/web/*/
