@@ -8,7 +8,7 @@ local CFrame = require("@lune/roblox").CFrame
 cf = function(t) return CFrame.new(table.unpack(t)) end
 local out = {}
 local t0 = os.clock()
-for _, name in { "run", "walk", "rest", "stand", "left", "right", "halt", "grab" } do
+for _, name in { "run", "prowl", "walk", "rest", "stand", "halt", "grab" } do
 	local c = Clip.load(name)
 	local rows = {}
 	for i = 1, c.count, 7 do
