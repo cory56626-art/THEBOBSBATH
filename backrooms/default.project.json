@@ -1,0 +1,35 @@
+{
+  "name": "Backrooms",
+  "tree": {
+    "$className": "DataModel",
+    "Workspace": {
+      "$properties": { "StreamingEnabled": false, "SignalBehavior": "Deferred", "FallenPartsDestroyHeight": -100, "Gravity": 80 }
+    },
+    "Lighting": {
+      "$properties": {
+        "LightingStyle": "Realistic", "PrioritizeLightingQuality": false, "GlobalShadows": true, "Brightness": 0,
+        "Ambient": [0.47, 0.37, 0.18], "OutdoorAmbient": [0.47, 0.37, 0.18], "ClockTime": 0,
+        "EnvironmentDiffuseScale": 0, "EnvironmentSpecularScale": 0, "ExposureCompensation": 0.15
+      },
+      "Bloom": { "$className": "BloomEffect", "$properties": { "Intensity": 0.25, "Size": 18, "Threshold": 1.6 } },
+      "Grade": { "$className": "ColorCorrectionEffect", "$properties": { "Contrast": 0.06, "Saturation": 0.04, "TintColor": [1.0, 0.985, 0.94] } }
+    },
+    "SoundService": { "$properties": { "RespectFilteringEnabled": true, "AmbientReverb": "NoReverb" } },
+    "Players": { "$properties": { "CharacterAutoLoads": false } },
+    "ReplicatedStorage": {
+      "Shared": { "$path": "src/shared" },
+      "Bodies": { "$className": "Folder", "Remainder": { "$path": "assets/Remainder.rbxm" } }
+    },
+    "ServerScriptService": { "Server": { "$path": "src/server" } },
+    "StarterPlayer": {
+      "$properties": {
+        "CameraMode": "LockFirstPerson", "CharacterUseJumpPower": false, "CharacterJumpHeight": 0, "CharacterWalkSpeed": 9,
+        "HealthDisplayDistance": 0, "NameDisplayDistance": 0, "EnableMouseLockOption": false, "AutoJumpEnabled": false, "UserEmotesEnabled": false
+      },
+      "StarterPlayerScripts": {
+        "Client": { "$path": "src/client" },
+        "RbxCharacterSounds": { "$className": "LocalScript" }
+      }
+    }
+  }
+}

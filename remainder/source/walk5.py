@@ -22,8 +22,9 @@ class Walk(Run):
                 arm=q[0] in 'RL' and q[1] in '123ct'; om,ze=(3.3,.20) if arm and q[2:]=='p' else (3.8,.4) if arm else (4.2,.72); x=P[q]; x0=x[k]; v0=(x[k]-x[k-1])/h; wd=om*np.sqrt(1-ze*ze); A=x0-x1; B_=(v0+ze*om*A)/wd; x[k:]=(x1+np.exp(-ze*om*u)*(A*np.cos(wd*u)+B_*np.sin(wd*u)))[k:]
             
             if turn:                                                                                                                 # it noticed you: neck first, then the shoulders come round, then the hips
-                kk=lambda a,b:ss((u-turn[0]-a)/b); P['nr']=P['nr']+(D(-16)-P['nr'])*kk(0.,1.2); P['np']=P['np']+D(15)*kk(0.,1.2); P['syaw']=P['syaw']+D(84)*kk(.45,1.5); P['pyaw']=P['pyaw']+D(20)*kk(.8,1.5); P['ayaw']=D(80)*kk(.45,1.55); P['r2']=P['r2']-D(15)*kk(.45,1.5); P['r1']=P['r1']-D(6)*kk(.45,1.5); P['p2']=P['p2']-D(9)*kk(.45,1.5)
-                sw=D(9)*np.exp(-np.clip(u-turn[0]-1.6,0,None)*.75)*np.sin(PI2*.52*np.clip(u-turn[0]-1.25,0,None))*kk(1.0,.7); P['R1p']=P['R1p']+sw; P['R2p']=P['R2p']+sw*1.5; P['L1p']=P['L1p']-sw; P['L2p']=P['L2p']-sw*1.5          # the arms swing round after it
+                sd=turn[1] if len(turn)>1 else 1; kk=lambda a,b:ss((u-turn[0]-a)/b);                       # sd: 1 you are on its left, -1 on its right
+                P['nr']=P['nr']+(D(-16)*sd-P['nr'])*kk(0.,1.2); P['np']=P['np']+D(15)*kk(0.,1.2); P['syaw']=P['syaw']+sd*D(84)*kk(.45,1.5); P['pyaw']=P['pyaw']+sd*D(20)*kk(.8,1.5); P['ayaw']=sd*D(80)*kk(.45,1.55); P['r2']=P['r2']-D(15 if sd>0 else -5)*kk(.45,1.5); P['r1']=P['r1']-D(6 if sd>0 else -9)*kk(.45,1.5); P['p2']=P['p2']-D(9)*kk(.45,1.5)
+                sw=sd*D(9)*np.exp(-np.clip(u-turn[0]-1.6,0,None)*.75)*np.sin(PI2*.52*np.clip(u-turn[0]-1.25,0,None))*kk(1.0,.7); P['R1p']=P['R1p']+sw; P['R2p']=P['R2p']+sw*1.5; P['L1p']=P['L1p']-sw; P['L2p']=P['L2p']-sw*1.5          # the arms swing round after it
             P['p1']=P['p1']+D(1.1)*br; P['p2']=P['p2']+D(1.6)*br; v0=(P['x'][k]-P['x'][k-1])/h; pl=P['x'][k]+wx(0.)-.02; Dd=pl-P['x'][k]; om=v0/Dd; P['x'][k:]=(pl-Dd*np.exp(-om*u))[k:]; s.xs=pl
         s.P=P; s.ph=ph; s.legs(); s.build()
     def legs(s):

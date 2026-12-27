@@ -1,0 +1,175 @@
+--!strict
+-- Runs the place: puts the rooms up, wakes people in them, moves Remainder, and ends a tape when he touches somebody.
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Place = require(Shared:WaitForChild("Place"))
+local Build = require(script.Parent:WaitForChild("Build"))
+local Brain = require(script.Parent:WaitForChild("Brain"))
+local Tapes = require(script.Parent:WaitForChild("Tapes"))
+
+local net = Instance.new("Folder")
+net.Name = "Net"
+local function remote(class: string, name: string): any
+	local r = Instance.new(class) :: any
+	r.Name = name
+	r.Parent = net
+	return r
+end
+local where = remote("UnreliableRemoteEvent", "Where") -- where he is, 20 times a second
+local mode = remote("RemoteEvent", "Mode") -- what he has just started doing
+local touch = remote("RemoteEvent", "Touch") -- your screen says he has reached you
+local woke = remote("RemoteEvent", "Woke") -- a new tape begins
+local hello = remote("RemoteFunction", "Hello") -- you are ready; what is going on?
+local note = remote("RemoteEvent", "Note") -- how the game runs on your device
+
+local rooms = Instance.new("Folder")
+rooms.Name = "Rooms"
+Build(rooms)
+rooms.Parent = workspace
+net.Parent = ReplicatedStorage
+
+type Life = { tape: number, awake: boolean, since: number, moved: number }
+local lives: { [Player]: Life } = {}
+local random = Random.new()
+local first = Place.spots[random:NextInteger(1, #Place.spots)]
+local him = Brain.new(first[1], first[2], random:NextNumber(-3, 3), workspace:GetServerTimeNow(), random)
+
+local function told()
+	return { mode = him.mode, since = him.since, who = him.who, turn = him.turn, x = him.x, z = him.z, yaw = him.yaw, count = him.count }
+end
+
+-- a place out of his sight and a good way from him and from everybody else
+local function bed(): Vector3
+	local best, at = -math.huge, Place.spots[1]
+	for _ = 1, 40 do
+		local s = Place.spots[random:NextInteger(1, #Place.spots)]
+		local d = math.sqrt((s[1] - him.x) ^ 2 + (s[2] - him.z) ^ 2)
+		local score = -math.abs(d - 58) + (Place.clear(s[1], s[2], him.x, him.z) and -100 or 0) + random:NextNumber(0, 20)
+		if score > best then best, at = score, s end
+	end
+	return Vector3.new(at[1], 3.2, at[2])
+end
+
+local function wake(player: Player)
+	local life = lives[player]
+	if not life then return end
+	life.awake = false
+	local ok = pcall(function() player:LoadCharacterAsync() end) or pcall(function() (player :: any):LoadCharacter() end)
+	if not ok or not lives[player] then return end
+	local body = player.Character
+	local human = body and body:FindFirstChildOfClass("Humanoid")
+	if not body or not human then return end
+	human.WalkSpeed = 9
+	human.JumpHeight = 0
+	human.UseJumpPower = false
+	human.BreakJointsOnDeath = false
+	human.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+	human.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
+	local spot = bed()
+	body:PivotTo(CFrame.new(spot) * CFrame.Angles(0, random:NextNumber(-3, 3), 0))
+	life.tape += 1
+	life.since = workspace:GetServerTimeNow()
+	life.awake = true
+	woke:FireClient(player, life.tape, spot)
+end
+
+local function joined(player: Player)
+	if lives[player] then return end
+	lives[player] = { tape = 0, awake = false, since = 0, moved = 0 }
+	Tapes.open(player)
+	wake(player)
+end
+Players.PlayerAdded:Connect(joined)
+for _, p in Players:GetPlayers() do task.spawn(joined, p) end
+Players.PlayerRemoving:Connect(function(p)
+	lives[p] = nil
+	Tapes.close(p)
+end)
+
+hello.OnServerInvoke = function(player: Player)
+	local life = lives[player]
+	return told(), life and life.tape or 1
+end
+
+local function rootOf(player: Player): BasePart?
+	local c = player.Character
+	return c and c:FindFirstChild("HumanoidRootPart") :: BasePart?
+end
+
+-- the end of a tape: his hand comes over the lens, the camera falls, he holds you up by the neck
+local function taken(player: Player, id: number)
+	local life = lives[player]
+	if not life then return end
+	life.awake = false
+	Tapes.write(player, string.format("caught after %.0f s", workspace:GetServerTimeNow() - life.since))
+	local root = rootOf(player)
+	if root then root.Anchored = true end
+	local face = CFrame.new(him.x, 0, him.z) * CFrame.Angles(0, him.yaw, 0)
+	task.delay(3.9, function()
+		local r, c = rootOf(player), player.Character
+		if r and c and lives[player] and not lives[player].awake then
+			-- his hand stops 1.6 metres up and in front of him; your neck goes in it
+			c:PivotTo(face * CFrame.new(0.1, 3.6, -3.7) * CFrame.Angles(math.rad(-8), math.pi, math.rad(5)))
+		end
+	end)
+	task.delay(Brain.HOLDS, function()
+		if lives[player] then wake(player) end
+	end)
+end
+
+touch.OnServerEvent:Connect(function(player: Player, x: unknown, z: unknown, yaw: unknown)
+	local life, root = lives[player], rootOf(player)
+	if not life or not life.awake or not root or him.mode ~= "run" then return end
+	local p = root.Position
+	-- believe the screen, within reason
+	if (p.X - him.x) ^ 2 + (p.Z - him.z) ^ 2 > 11 * 11 then return end
+	local fx, fz, fyaw = Place.face(p.X, p.Z, him.x, him.z, him.yaw)
+	if type(x) == "number" and type(z) == "number" and type(yaw) == "number" then
+		local d = math.sqrt((x - p.X) ^ 2 + (z - p.Z) ^ 2)
+		if d == d and d < Place.FACE + 3 and yaw == yaw and math.abs(yaw) < 100 and Place.clear(p.X, p.Z, x, z) then fx, fz, fyaw = x, z, yaw end
+	end
+	him:catch(player.UserId, fx, fz, fyaw, workspace:GetServerTimeNow())
+end)
+
+note.OnServerEvent:Connect(function(player: Player, text: unknown)
+	if type(text) == "string" then Tapes.write(player, string.sub(text, 1, 200)) end
+end)
+
+local count, sent = him.count, 0
+local packet = buffer.create(20)
+RunService.Heartbeat:Connect(function()
+	local now = workspace:GetServerTimeNow()
+	local people = {}
+	local by = {}
+	for player, life in lives do
+		local root = rootOf(player)
+		-- a few seconds to look around before he can find you
+		if life.awake and root and now - life.since > 4 then
+			local p, v = root.Position, root.AssemblyLinearVelocity
+			table.insert(people, { id = player.UserId, x = p.X, z = p.Z, speed = math.sqrt(v.X * v.X + v.Z * v.Z) })
+			by[player.UserId] = player
+		end
+	end
+	if next(lives) == nil then
+		him.last = now
+		return
+	end
+	him:update(now, people)
+	if him.count ~= count then
+		count = him.count
+		if him.mode == "catch" and by[him.who] then taken(by[him.who], him.who) end
+		mode:FireAllClients(told())
+		Tapes.all(string.format("he: %s", him.mode))
+	end
+	if now - sent > 0.045 then
+		sent = now
+		buffer.writef64(packet, 0, now)
+		buffer.writef32(packet, 8, him.x)
+		buffer.writef32(packet, 12, him.z)
+		buffer.writef32(packet, 16, him.yaw)
+		where:FireAllClients(packet)
+	end
+end)

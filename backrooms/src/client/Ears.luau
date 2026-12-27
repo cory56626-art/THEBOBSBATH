@@ -1,0 +1,194 @@
+--!strict
+-- What you hear.  He is EXTREMELY loud.  In the same room he is perfectly clear; with a wall between you he is muffled, and nothing else ever muffles him.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local SoundService = game:GetService("SoundService")
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Assets = require(Shared:WaitForChild("Assets"))
+local Beat = require(Shared:WaitForChild("Beat"))
+local Place = require(Shared:WaitForChild("Place"))
+
+local Ears = {}
+local METRE = 3
+local db = function(v: number): number return 10 ^ (v / 20) end
+
+local group, eq, room
+local run, walk, scream, drop, hum
+local steps: { Sound } = {}
+local wall = 0 -- 0 same room, 1 a wall between you
+local cut = 1 -- the scream's own switch
+local tail = 1 -- lets the last footstep ring out, then silence
+local playing = ""
+local lastStep, stride = 0, 0
+
+local function sound(name: string, id: number, parent: Instance, looped: boolean, g: SoundGroup): Sound
+	local s = Instance.new("Sound")
+	s.Name = name
+	s.SoundId = "rbxassetid://" .. id
+	s.Looped = looped
+	s.Volume = 0
+	-- no fading by distance from Roblox: how loud he is comes from the same curve as the test videos
+	s.RollOffMode = Enum.RollOffMode.Linear
+	s.RollOffMinDistance, s.RollOffMaxDistance = 9000, 10000
+	s.SoundGroup = g
+	s.Parent = parent
+	return s
+end
+
+function Ears.load(root: BasePart): { Instance }
+	group = Instance.new("SoundGroup")
+	group.Name = "Him"
+	eq = Instance.new("EqualizerSoundEffect")
+	eq.LowGain, eq.MidGain, eq.HighGain = 0, 0, 0
+	eq.Priority = 1
+	eq.Parent = group
+	-- lets everything be pushed right up without cracking
+	local lid = Instance.new("CompressorSoundEffect")
+	lid.Threshold, lid.Ratio, lid.Attack, lid.Release, lid.GainMakeup = -5, 50, 0.004, 0.09, 4
+	lid.Priority = 2
+	lid.Parent = group
+	group.Parent = SoundService
+	room = Instance.new("SoundGroup")
+	room.Name = "Room"
+	room.Parent = SoundService
+
+	local feet, mouth = Instance.new("Attachment"), Instance.new("Attachment")
+	feet.Position, mouth.Position = Vector3.new(0, 1.2, 0), Vector3.new(0, 7, 0)
+	feet.Parent, mouth.Parent = root, root
+	run = sound("Run", Assets.run, feet, true, group)
+	walk = sound("Walk", Assets.walk, feet, true, group)
+	scream = sound("Scream", Assets.scream, mouth, true, group)
+	drop = sound("Drop", Assets.drop, SoundService, false, room)
+	hum = sound("Hum", Assets.hum, SoundService, true, room)
+	for i = 1, 8 do
+		local s = sound("Step", Assets.steps, SoundService, false, room)
+		s.PlaybackRegionsEnabled = true
+		s.PlaybackRegion = NumberRange.new((i - 1) * 0.5, i * 0.5 - 0.02)
+		steps[i] = s
+	end
+	return { run, walk, scream, drop, hum, steps[1] }
+end
+
+function Ears.start()
+	hum.Volume = 0.05
+	hum:Play()
+end
+
+-- keep a looping sound exactly where his feet are
+local function hold(s: Sound, at: number)
+	local length = s.TimeLength
+	if length <= 0 then return end
+	at %= length
+	if not s.IsPlaying then
+		s:Play()
+		s.TimePosition = at
+		s.PlaybackSpeed = 1
+		return
+	end
+	local off = (s.TimePosition - at + length / 2) % length - length / 2
+	if math.abs(off) > 0.14 then
+		s.TimePosition = at
+		s.PlaybackSpeed = 1
+	else
+		s.PlaybackSpeed = math.abs(off) > 0.025 and (off > 0 and 0.985 or 1.015) or 1
+	end
+end
+
+local around = { { 0, 0 }, { 5, 0 }, { -5, 0 }, { 0, 5 }, { 0, -5 } }
+-- how much wall is between you: straight there, or round the edge of something
+local function between(x: number, z: number, hx: number, hz: number): number
+	if Place.clear(x, z, hx, hz) then return 0 end
+	local open = 0
+	for i = 2, 5 do
+		local px, pz = hx + around[i][1], hz + around[i][2]
+		if Place.clear(hx, hz, px, pz) and Place.clear(x, z, px, pz) then open += 1 end
+	end
+	return open == 0 and 1 or open == 1 and 0.6 or 0.4
+end
+
+-- him: the Him module.  ear: your camera.  mode, age: what he is doing and for how long
+function Ears.step(dt: number, ear: Vector3, hx: number, hz: number, mode: string, age: number, stops: string?)
+	local dx, dz = hx - ear.X, hz - ear.Z
+	local d = math.sqrt(dx * dx + dz * dz) / METRE
+	local want = mode == "catch" and 0 or between(ear.X, ear.Z, hx, hz)
+	wall += (want - wall) * (1 - math.exp(-dt * (want < wall and 14 or 7)))
+	eq.HighGain = -52 * wall
+	eq.MidGain = -20 * wall
+	eq.LowGain = -1 * wall
+	local far = -math.clamp((d - 3) * 0.42, 0, 6.5) - math.clamp((d - 18) * 0.4, 0, 20) - 5 * wall
+
+	if mode == "run" or mode == "walk" then
+		tail, cut = 1, 1
+		local s, other = mode == "run" and run or walk, mode == "run" and walk or run
+		if other.IsPlaying then other:Stop() end
+		hold(s, Beat.at(mode, age))
+		s.Volume = 1.9 * db(far) * math.clamp(age / 0.05, 0, 1)
+		playing = mode
+	elseif playing ~= "" then
+		-- his last step rings out, and before the next one would land there is nothing
+		local s = playing == "run" and run or walk
+		local ring = playing == "run" and 0.30 or 0.72
+		tail = math.clamp((ring + 0.09 - age) / 0.09, 0, 1)
+		s.PlaybackSpeed = 1
+		s.Volume = 1.9 * db(far) * tail ^ 1.5
+		if tail <= 0 then
+			s:Stop()
+			playing = ""
+		end
+	end
+	if mode == "run" then
+		if not scream.IsPlaying then
+			scream:Play()
+			scream.TimePosition = 1.7
+		end
+		scream.Volume = 1.75 * db(-math.clamp((d - 3) * 0.45, 0, 7.5) - math.clamp((d - 18) * 0.4, 0, 20) - 5 * wall) * math.clamp(age / 0.06, 0, 1)
+	elseif scream.IsPlaying then
+		cut = math.max(0, cut - dt / 0.02)
+		scream.Volume *= cut
+		if cut <= 0 then scream:Stop() end
+	end
+end
+
+-- the instant he touches you: one last foot slams down, the voice is gone
+function Ears.taken()
+	scream:Stop()
+	cut = 0
+	wall = 0
+	eq.HighGain, eq.MidGain, eq.LowGain = 0, 0, 0
+	if walk.IsPlaying then walk:Stop() end
+	if not run.IsPlaying then run:Play() end
+	run.PlaybackSpeed = 1
+	run.TimePosition = Beat.run.steps[4] - 0.008
+	run.Volume = 1.9
+	playing = "run"
+end
+
+function Ears.drop()
+	drop.Volume = 1.6
+	drop:Play()
+end
+
+-- your own feet, soft on the carpet
+function Ears.walk(dt: number, speed: number)
+	if speed < 1.5 then
+		stride = 0.6
+		return
+	end
+	stride += speed * dt / (speed > 12 and 5.4 or 4.0)
+	if stride >= 1 then
+		stride -= 1
+		local i = math.random(1, 7)
+		if i >= lastStep then i += 1 end
+		lastStep = i
+		local s = steps[i]
+		s.Volume = speed > 12 and 0.55 or 0.28
+		s.PlaybackSpeed = 0.94 + math.random() * 0.12
+		s:Play()
+	end
+end
+
+function Ears.quiet(on: boolean)
+	hum.Volume = on and 0 or 0.05
+end
+
+Ears.state = function() return { wall = wall, cut = cut, tail = tail, playing = playing, eq = eq, run = run, walk = walk, scream = scream } end
+return Ears

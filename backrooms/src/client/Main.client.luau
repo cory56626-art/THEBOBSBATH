@@ -1,0 +1,258 @@
+--!strict
+-- Your side of the game, one frame at a time.
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ContentProvider = game:GetService("ContentProvider")
+local UserInputService = game:GetService("UserInputService")
+local StarterGui = game:GetService("StarterGui")
+
+local me = Players.LocalPlayer
+local Client = script.Parent
+local Screen = require(Client:WaitForChild("Screen"))
+local touch = UserInputService.TouchEnabled
+Screen.load(touch)
+Screen.play(false)
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Place = require(Shared:WaitForChild("Place"))
+local Him = require(Client:WaitForChild("Him"))
+local Ears = require(Client:WaitForChild("Ears"))
+local Eyes = require(Client:WaitForChild("Eyes"))
+local Lamps = require(Client:WaitForChild("Lamps"))
+local net = ReplicatedStorage:WaitForChild("Net")
+
+for _, k in { Enum.CoreGuiType.PlayerList, Enum.CoreGuiType.Health, Enum.CoreGuiType.Backpack, Enum.CoreGuiType.EmotesMenu } do
+	pcall(function() StarterGui:SetCoreGuiEnabled(k, false) end)
+end
+
+local body = (ReplicatedStorage:WaitForChild("Bodies"):WaitForChild("Remainder") :: Model):Clone()
+Him.load(body)
+local heard = Ears.load(body:FindFirstChild("RootPart", true) :: BasePart)
+local rooms = workspace:WaitForChild("Rooms")
+Lamps.load(rooms:WaitForChild("Lamps"))
+
+local where, mode, touchHim, woke, hello, note = net:WaitForChild("Where") :: any, net:WaitForChild("Mode") :: any, net:WaitForChild("Touch") :: any, net:WaitForChild("Woke") :: any, net:WaitForChild("Hello") :: any, net:WaitForChild("Note") :: any
+local TOUCH = 3.4
+
+-- everything he needs is on your device before you wake up, so he never shows up half loaded
+do
+	local need: { Instance } = { body, rooms:FindFirstChild("Walls"):FindFirstChildWhichIsA("BasePart") :: Instance, rooms:FindFirstChild("Carpet") :: Instance, rooms:FindFirstChild("Ceiling") :: Instance }
+	for _, s in heard do table.insert(need, s) end
+	local ready = false
+	task.spawn(function()
+		pcall(function() ContentProvider:PreloadAsync(need) end)
+		ready = true
+	end)
+	local t = os.clock()
+	while not ready and os.clock() - t < 20 do task.wait(0.05) end
+end
+
+local began = workspace:GetServerTimeNow()
+local speed, running, still = 0, false, 0
+local held: { at: any, from: CFrame, since: number, sure: boolean, fell: boolean, off: boolean }? = nil
+local fresh = 0 -- when this tape began, for the fade in
+
+local function setRunning(on: boolean)
+	running = on
+	Screen.running(on)
+end
+if Screen.button then
+	Screen.button.InputBegan:Connect(function(i)
+		if i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseButton1 then setRunning(not running) end
+	end)
+end
+UserInputService.InputBegan:Connect(function(i, used)
+	if not used and (i.KeyCode == Enum.KeyCode.LeftShift or i.KeyCode == Enum.KeyCode.ButtonL3) then setRunning(true) end
+end)
+UserInputService.InputEnded:Connect(function(i)
+	if i.KeyCode == Enum.KeyCode.LeftShift then setRunning(false) end
+end)
+
+local function parts(): (BasePart?, Humanoid?, Model?)
+	local c = me.Character
+	if not c then return nil, nil, nil end
+	return c:FindFirstChild("HumanoidRootPart") :: BasePart?, c:FindFirstChildOfClass("Humanoid"), c
+end
+
+local function wakeUp(tape: number)
+	held = nil
+	Him.release()
+	Eyes.pickUp()
+	Eyes.forget()
+	setRunning(false)
+	local cam = workspace.CurrentCamera
+	cam.CameraType = Enum.CameraType.Custom
+	local _, human = parts()
+	if human then cam.CameraSubject = human end
+	Screen.blue(false)
+	Screen.play(true)
+	Screen.tape(tape)
+	Ears.quiet(false)
+	began = workspace:GetServerTimeNow()
+	fresh = os.clock()
+end
+
+-- he has reached you
+local function reached(at: any, since: number, sure: boolean)
+	if held then return end
+	local cam = workspace.CurrentCamera
+	held = { at = at, from = cam.CFrame, since = since, sure = sure, fell = false, off = false }
+	Him.take({ since = since, x = at.x, z = at.z, yaw = at.yaw })
+	Ears.taken()
+	Screen.play(false)
+	cam.CameraType = Enum.CameraType.Scriptable
+end
+
+where.OnClientEvent:Connect(Him.where)
+mode.OnClientEvent:Connect(function(info: any)
+	Him.did(info)
+	if info.mode == "catch" and info.who == me.UserId then
+		if held then
+			held.sure = true
+			held.at = info
+		else
+			reached(info, workspace:GetServerTimeNow() - Him.LATE, true)
+		end
+	end
+end)
+local info, tape = hello:InvokeServer()
+Him.now = info
+woke.OnClientEvent:Connect(function(n: number)
+	tape = n
+	task.wait(0.1)
+	wakeUp(n)
+end)
+while not me.Character do task.wait(0.05) end
+Ears.start()
+wakeUp(tape)
+
+RunService:BindToRenderStep("EyesBefore", Enum.RenderPriority.Camera.Value - 1, function() Eyes.before(workspace.CurrentCamera) end)
+
+local frames, slow, clockAt = 0, 0, os.clock()
+local busy, beats, tired, eyeWas = 0, 0, 0, Vector3.zero
+RunService:BindToRenderStep("Tape", Enum.RenderPriority.Camera.Value + 1, function(dt: number)
+	local cam = workspace.CurrentCamera
+	local serverNow = workspace:GetServerTimeNow()
+	local root, human, character = parts()
+
+	-- how fast you go
+	if root and human then
+		local v = root.AssemblyLinearVelocity
+		speed = math.sqrt(v.X * v.X + v.Z * v.Z)
+		if running and human.MoveDirection.Magnitude < 0.1 then
+			still += dt
+			if still > 0.35 and touch then setRunning(false) end
+		else
+			still = 0
+		end
+		local want = running and 17.3 or 9
+		human.WalkSpeed += (want - human.WalkSpeed) * (1 - math.exp(-dt * 7))
+		-- the camera is held 1.5 metres up, whoever you are
+		human.CameraOffset = Vector3.new(0, 4.55 - (human.HipHeight + root.Size.Y + 0.5), 0)
+	end
+
+	-- him
+	local target: Vector3? = nil
+	local n = Him.now
+	if n.who ~= 0 then
+		if n.who == me.UserId then
+			target = cam.CFrame.Position
+		else
+			local p = Players:GetPlayerByUserId(n.who)
+			local h = p and p.Character and p.Character:FindFirstChild("Head") :: BasePart?
+			target = h and h.Position or nil
+		end
+	end
+	Him.step(serverNow, dt, target)
+	n = Him.now
+	local at = Him.root.Position
+	local age = Him.time - n.since
+
+	local h = held
+	if h then
+		local u = Him.time - h.since
+		if not h.sure and u > 1.2 then
+			-- the server says no (somebody else was faster): give you your eyes back
+			held = nil
+			wakeUp(tape)
+			return
+		end
+		if u < 3.62 then
+			Eyes.held(cam, Him.mine, h.from, u, serverNow % 1000)
+			Screen.dim(math.clamp((u - 3.5) / 0.1, 0, 1))
+		elseif u < 4.05 then
+			Screen.dim(1)
+			Him.mine.x, Him.mine.z, Him.mine.yaw = h.at.x, h.at.z, h.at.yaw
+		elseif u < 6.7 then
+			if not h.fell then
+				h.fell = true
+				Ears.drop()
+			end
+			Screen.dim(0)
+			Eyes.fallen(cam, Him.mine, u - 4.05)
+			if character then
+				for _, d in character:GetDescendants() do
+					if d:IsA("BasePart") then d.LocalTransparencyModifier = 0 end
+				end
+			end
+		elseif not h.off then
+			h.off = true
+			Ears.quiet(true)
+			Screen.blue(true)
+		end
+		Ears.step(dt, cam.CFrame.Position, at.X, at.Z, "catch", u)
+	else
+		local eye = cam.CFrame.Position
+		Ears.step(dt, eye, at.X, at.Z, n.mode, age)
+		if human then Ears.walk(dt, speed) end
+		if n.mode == "run" and age > 0.2 and root then
+			local p = root.Position
+			if (p.X - at.X) ^ 2 + (p.Z - at.Z) ^ 2 < TOUCH * TOUCH and Place.clear(p.X, p.Z, at.X, at.Z) then
+				local _, yaw = Him.root:ToOrientation()
+				local x, z, y = Place.face(p.X, p.Z, at.X, at.Z, yaw)
+				touchHim:FireServer(x, z, y)
+				reached({ x = x, z = z, yaw = y }, Him.time, false)
+				return
+			end
+		end
+		Eyes.after(cam, dt, serverNow % 1000, speed, n.mode, age, at.X, at.Z)
+		Screen.dim(1 - math.clamp((os.clock() - fresh - 0.15) / 0.7, 0, 1))
+		Screen.clock(serverNow - began)
+	end
+	local jump = (cam.CFrame.Position - eyeWas).Magnitude > 20
+	eyeWas = cam.CFrame.Position
+	Lamps.step(os.clock(), dt, eyeWas, jump)
+
+	-- too much for this device? then fewer lamps
+	busy += dt
+	beats += 1
+	if busy > 3 then
+		if beats / busy < 48 and Lamps.ease < 4 then
+			tired += 1
+			if tired >= 2 then Lamps.ease, tired = Lamps.ease + 1, 0 end
+		else
+			tired = 0
+		end
+		busy, beats = 0, 0
+	end
+
+	-- how it runs on your device
+	frames += 1
+	if dt > 1 / 40 then slow += 1 end
+	if os.clock() - clockAt > 15 then
+		note:FireServer(string.format("%d frames a second, %d slow, lamps %d (step %d), %s, quality %s, screen %dx%d", math.round(frames / (os.clock() - clockAt)), slow, Lamps.lit, Lamps.ease, touch and "touch" or "keys", tostring(UserSettings():GetService("UserGameSettings").SavedQualityLevel), cam.ViewportSize.X, cam.ViewportSize.Y))
+		frames, slow, clockAt = 0, 0, os.clock()
+	end
+end)
+
+-- there is no jumping here
+task.spawn(function()
+	local g = me:WaitForChild("PlayerGui")
+	while true do
+		local t = g:FindFirstChild("TouchGui")
+		local j = t and t:FindFirstChild("JumpButton", true)
+		if j then (j :: GuiObject).Visible = false; (j :: GuiObject).Size = UDim2.new() end
+		task.wait(2)
+	end
+end)

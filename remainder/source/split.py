@@ -39,17 +39,17 @@ def cut():
         g=f[keep]; u,r=np.unique(g,return_inverse=True); out[name]=dict(v=v[u],n=n[u],f=r.reshape(-1,3),k=s.k[u],w=s.kw[u],id=u,own=int(mine.sum()))
     assert sum(p['own'] for p in out.values())==len(f)
     return out
-def save(parts,path):
+def save(parts,path,scale=1.):                                      # scale: units for one metre (the game uses 3 studs)
     import bpy; from mathutils import Vector
     bpy.ops.wm.read_factory_settings(use_empty=True); bpy.ops.preferences.addon_enable(module='io_scene_fbx'); sc=bpy.context.scene
     arm=bpy.data.armatures.new('Skeleton'); ao=bpy.data.objects.new('Remainder',arm); sc.collection.objects.link(ao); bpy.context.view_layer.objects.active=ao; bpy.ops.object.mode_set(mode='EDIT'); names=bone_names()
-    root=arm.edit_bones.new('Root'); root.head=(0,0,0); root.tail=(0,0,.2); root.use_deform=True; made={}
+    root=arm.edit_bones.new('Root'); root.head=(0,0,0); root.tail=(0,0,.2*scale); root.use_deform=True; made={}
     for c,p,_,_ in CH:
         for i in range(len(p)-1):
-            b=arm.edit_bones.new(names[IDX[c][0]+i]); b.head=Vector(map(float,p[i])); b.tail=Vector(map(float,p[i+1])); q=parent(c,i); b.parent=made[q] if q else root; made[c,i]=b
+            b=arm.edit_bones.new(names[IDX[c][0]+i]); b.head=Vector(map(float,p[i]*scale)); b.tail=Vector(map(float,p[i+1]*scale)); q=parent(c,i); b.parent=made[q] if q else root; made[c,i]=b
     bpy.ops.object.mode_set(mode='OBJECT'); mat=bpy.data.materials.new('Black'); mat.use_nodes=True; mat.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value=(.004,.004,.004,1); mat.diffuse_color=(.004,.004,.004,1)
     for name,p in parts.items():
-        me=bpy.data.meshes.new(name); me.from_pydata(p['v'].tolist(),[],p['f'].tolist()); me.polygons.foreach_set('use_smooth',np.ones(len(p['f']),bool)); me.normals_split_custom_set_from_vertices(p['n'].tolist()); me.materials.append(mat)
+        me=bpy.data.meshes.new(name); me.from_pydata((p['v']*scale).tolist(),[],p['f'].tolist()); me.polygons.foreach_set('use_smooth',np.ones(len(p['f']),bool)); me.normals_split_custom_set_from_vertices(p['n'].tolist()); me.materials.append(mat)
         ob=bpy.data.objects.new(name,me); sc.collection.objects.link(ob); ob.parent=ao; m=ob.modifiers.new('Skeleton','ARMATURE'); m.object=ao
         for b in range(NB):
             hit=(p['k']==b)&(p['w']>0)
@@ -61,4 +61,5 @@ def save(parts,path):
 if __name__=='__main__':
     P=cut(); print(len(P),'parts')
     for k,p in P.items(): print('  %-16s %6d triangles %6d points'%(k,len(p['f']),len(p['v']))); assert len(p['f'])<LIMIT
-    save(P,OUT); print(os.path.getsize(OUT)/1e6,'MB')
+    out,scale=(sys.argv[1],float(sys.argv[2])) if len(sys.argv)>2 else (OUT,1.)
+    save(P,out,scale); print(os.path.getsize(out)/1e6,'MB')
