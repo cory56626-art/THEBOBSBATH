@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Place = require(Shared:WaitForChild("Place"))
 local Pace = require(Shared:WaitForChild("Pace"))
+local Kill = require(Shared:WaitForChild("Kill"))
 local Build = require(script.Parent:WaitForChild("Build"))
 local Brain = require(script.Parent:WaitForChild("Brain"))
 local Tapes = require(script.Parent:WaitForChild("Tapes"))
@@ -39,7 +40,8 @@ local first = Place.spots[random:NextInteger(1, #Place.spots)]
 local him = Brain.new(first[1], first[2], random:NextNumber(-3, 3), workspace:GetServerTimeNow(), random)
 
 local function told()
-	return { mode = him.mode, since = him.since, who = him.who, from = him.from, x = him.x, z = him.z, yaw = him.yaw, count = him.count }
+	local at = him.mode == "catch" and him.at or him
+	return { mode = him.mode, since = him.since, who = him.who, from = him.from, x = at.x, z = at.z, yaw = at.yaw, count = him.count, after = him.why == "done with you" or nil }
 end
 
 -- a place out of his sight and a good way from him and from everybody else
@@ -100,23 +102,24 @@ local function rootOf(player: Player): BasePart?
 	return c and c:FindFirstChild("HumanoidRootPart") :: BasePart?
 end
 
--- the end of a tape: his hand comes over the lens, the camera falls, he holds you up by the neck
-local function taken(player: Player, id: number)
+-- the end of a tape (Kill).  Every screen shows it by itself; the server only keeps the time
+local function taken(player: Player)
 	local life = lives[player]
 	if not life then return end
 	life.awake = false
 	Tapes.write(player, string.format("caught after %.0f s", workspace:GetServerTimeNow() - life.since))
-	local root = rootOf(player)
+	local root, body = rootOf(player), player.Character
 	if root then root.Anchored = true end
-	local face = CFrame.new(him.x, 0, him.z) * CFrame.Angles(0, him.yaw, 0)
-	task.delay(3.9, function()
-		local r, c = rootOf(player), player.Character
-		if r and c and lives[player] and not lives[player].awake then
-			-- his hand stops 1.6 metres up and in front of him; your neck goes in it
-			c:PivotTo(face * CFrame.new(0.1, 3.6, -3.7) * CFrame.Angles(math.rad(-8), math.pi, math.rad(5)))
+	if body then
+		for _, d in body:GetDescendants() do
+			if d:IsA("BasePart") then d.CanCollide = false end
 		end
-	end)
-	task.delay(Brain.HOLDS, function()
+	end
+	local since = him.since
+	task.spawn(function()
+		local plan = Kill.plan(him.at.x, him.at.z, him.at.yaw, function() task.wait() end)
+		if him.mode == "catch" and him.since == since and not him.plan_ then him.plan_ = plan end
+		task.wait(math.max(0, since + plan.done - workspace:GetServerTimeNow()))
 		if lives[player] then wake(player) end
 	end)
 end
@@ -161,7 +164,7 @@ RunService.Heartbeat:Connect(function()
 	him:update(now, people)
 	if him.count ~= count then
 		count = him.count
-		if him.mode == "catch" and by[him.who] then taken(by[him.who], him.who) end
+		if him.mode == "catch" and by[him.who] then taken(by[him.who]) end
 		mode:FireAllClients(told())
 		Tapes.all(string.format("he: %s%s", him.mode, him.why ~= "" and " (" .. him.why .. ")" or ""))
 	end

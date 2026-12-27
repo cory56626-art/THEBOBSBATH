@@ -5,10 +5,11 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Clip = require(Shared:WaitForChild("Clip"))
 local Beat = require(Shared:WaitForChild("Beat"))
+local Kill = require(Shared:WaitForChild("Kill"))
 
 local Him = {}
 local LATE = 0.1 -- everything about him is shown this long after it happens, so there is always a next position to move toward
-local FADE = { walk = 0.55, run = 0.32, prowl = 0.5, rest = 0.16, stand = 0.6, halt = 0.12, catch = 0.13 }
+local FADE = { walk = 0.55, run = 0.32, prowl = 0.5, rest = 0.16, stand = 0.6, halt = 0.12, kill = 0.13, drag = 0.22 }
 local N = #Clip.bones
 local names = Clip.bones
 
@@ -17,6 +18,8 @@ local bones: { Bone } = table.create(N)
 local parent: { number } = table.create(N)
 local rest: { CFrame } = table.create(N)
 local chain: { number } = {} -- hips to head
+local arm: { number } = {} -- hips to the right palm
+local k_ = 0
 local HEAD = 0
 local faceLocal = Vector3.zAxis
 
@@ -24,7 +27,11 @@ Him.now = { mode = "stand", since = 0, who = 0, turn = 0, x = 0, z = 0, yaw = 0,
 Him.time = 0
 Him.root = CFrame.new()
 Him.head = Vector3.new(0, 8, 0)
-Him.mine = nil :: any -- set while he has you: { since, root }
+Him.mine = nil :: any -- set while he has you: { since, x, z, yaw }
+Him.plan = nil :: any -- how this kill goes (Kill), while there is one
+Him.hand = CFrame.new() -- the hand he drags you with
+Him.playing = "stand" -- what his body does, and since when: during a kill that is more than one thing
+Him.age, Him.from = 0, nil :: number?
 
 local waiting: { any } = {}
 local trail: { { number } } = {}
@@ -33,6 +40,7 @@ local frozen = table.create(N, CFrame.new())
 local shown = table.create(N, CFrame.new())
 local a, b = table.create(N, CFrame.new()), table.create(N, CFrame.new())
 local useFrozen = false
+local turned = 0 -- when what he does now began
 local look = CFrame.new()
 
 function Him.load(from: Model)
@@ -49,6 +57,11 @@ function Him.load(from: Model)
 		parent[i] = at[(bone.Parent :: Instance).Name] or 0
 	end
 	HEAD = at.Head
+	k_ = at.RightPalm
+	while k_ ~= 0 do
+		table.insert(arm, 1, k_)
+		k_ = parent[k_]
+	end
 	local k = HEAD
 	while k ~= 0 do
 		table.insert(chain, 1, k)
@@ -59,7 +72,7 @@ function Him.load(from: Model)
 	for _, i in chain do w *= rest[i] end
 	faceLocal = w:VectorToObjectSpace(Vector3.new(0, 0, -1))
 	Him.base = (root:FindFirstChild("Root") :: Bone).CFrame
-	for _, n in { "run", "prowl", "walk", "rest", "stand", "halt", "grab" } do Clip.load(n) end
+	for _, n in { "run", "prowl", "walk", "rest", "stand", "halt", "kill", "drag" } do Clip.load(n) end
 	model.Parent = workspace
 end
 Him.base = CFrame.new()
@@ -103,11 +116,29 @@ local function place(t: number): CFrame
 	return CFrame.new(p[2] + (q[2] - p[2]) * w, 0, p[3] + (q[3] - p[3]) * w) * CFrame.Angles(0, p[4] + wrap(q[4] - p[4]) * w, 0)
 end
 
--- face to face: he slides the last bit out of his run and is standing there
-local function facing(info: any, t: number): CFrame
-	local c = Clip.load("grab")
-	local left = c.dist[#c.dist] - Clip.travelled("grab", t)
-	return CFrame.new(info.x, 0, info.z) * CFrame.Angles(0, info.yaw, 0) * CFrame.new(0, 0, left)
+-- where he is during a kill.  He slides the last bit out of his run
+local function ending(plan: any, u: number): (CFrame, string, number, number?)
+	local x, z, yaw, clip, t, from = Kill.at(plan, u)
+	local left = 0
+	if clip == "kill" then
+		local c = Clip.load("kill")
+		left = c.dist[#c.dist] - Clip.travelled("kill", t)
+	end
+	return CFrame.new(x, 0, z) * CFrame.Angles(0, yaw, 0) * CFrame.new(0, 0, left), clip, t, from
+end
+
+-- works out how this kill goes, a little at a time.  Until it has (a quarter of a second), only its beginning is needed, and that is always the same
+local planned = nil :: any
+local function planFor(at: any): any
+	if not planned or planned.x ~= at.x or planned.z ~= at.z or planned.yaw ~= at.yaw then
+		local p = { x = at.x, z = at.z, yaw = at.yaw, bx = at.x - math.sin(at.yaw) * Kill.BODY, bz = at.z - math.cos(at.yaw) * Kill.BODY } :: any
+		planned = p
+		task.spawn(function()
+			local ready = Kill.plan(at.x, at.z, at.yaw, function() task.wait() end)
+			for k, v in ready do p[k] = v end
+		end)
+	end
+	return planned
 end
 
 local function ease(x: number): number
@@ -125,7 +156,7 @@ function Him.step(serverNow: number, dt: number, target: Vector3?)
 	while waiting[1] and waiting[1].since <= t do
 		local info = table.remove(waiting, 1)
 		if info.count > Him.now.count and (#waiting == 0 or info.mode == "catch" or t - info.since < 1) then
-			if before and t - Him.now.since < (FADE[Him.now.mode] or 0.3) then
+			if before and t - Him.now.since < (FADE[Him.playing] or 0.3) then
 				useFrozen = true
 				for i = 1, N do frozen[i] = shown[i] end
 			else
@@ -140,23 +171,32 @@ function Him.step(serverNow: number, dt: number, target: Vector3?)
 	if Him.mine then mode, since = "catch", Him.mine.since end
 	local age = math.max(0, t - since)
 
-	-- where
+	-- where, and what his body does
 	local cf: CFrame
-	if Him.mine then
-		cf = facing(Him.mine, age)
-	elseif mode == "catch" then
-		cf = facing(now, age)
+	local clip, at, from = mode, age, now.from
+	if mode == "catch" then
+		Him.plan = planFor(Him.mine or now)
+		cf, clip, at, from = ending(Him.plan, Him.plan.stomp and age or math.min(age, Kill.TURN - 0.05))
+		if age < 0.16 then cf = handover:Lerp(cf, ease(age / 0.16)) end
 	else
+		Him.plan = nil
 		cf = place(t)
 	end
-	if mode == "catch" and age < 0.16 then cf = handover:Lerp(cf, ease(age / 0.16)) end
 	lastRoot = cf
 	Him.root = cf
 
 	-- how
-	Clip.mode(mode, age, Beat, a, now.from)
-	local fade = FADE[mode] or 0.3
-	local w = before and ease(age / fade) or 1
+	if clip ~= Him.playing and mode == "catch" and age > 0.2 then
+		-- from one part of the kill to the next
+		for i = 1, N do frozen[i] = shown[i] end
+		useFrozen, turned = true, t - at
+	elseif mode ~= "catch" or age <= 0.2 then
+		turned = since
+	end
+	Him.playing, Him.age, Him.from = clip, at, from
+	Clip.mode(clip, at, Beat, a, from)
+	local fade = FADE[clip] or 0.3
+	local w = before and ease((t - turned) / fade) or 1
 	if w < 1 then
 		if useFrozen or Him.mine then
 			for i = 1, N do a[i] = frozen[i]:Lerp(a[i], w) end
@@ -174,7 +214,14 @@ function Him.step(serverNow: number, dt: number, target: Vector3?)
 	local head = headAt * a[HEAD]
 	Him.head = head.Position
 	local want = CFrame.new()
-	if target and (mode == "run" or mode == "stand" or mode == "rest") then
+	local fast = mode == "run"
+	if mode == "catch" then
+		-- in the middle of it, he finds the camera
+		local p = Him.plan
+		target = p.stomp and age > 2.6 and age < Kill.TURN - 0.05 and Vector3.new(p.lx, Kill.LENS, p.lz) or nil
+		fast = target ~= nil
+	end
+	if target and (mode == "run" or mode == "stand" or mode == "rest" or mode == "catch") then
 		local dir = target - head.Position
 		if dir.Magnitude > 0.5 then
 			local from, to = head:VectorToWorldSpace(faceLocal).Unit, dir.Unit
@@ -183,10 +230,14 @@ function Him.step(serverNow: number, dt: number, target: Vector3?)
 			if axis.Magnitude > 1e-4 then want = CFrame.fromAxisAngle(cf:VectorToObjectSpace(axis.Unit), math.min(angle, math.rad(100))) end
 		end
 	end
-	look = look:Lerp(want, 1 - math.exp(-dt * (mode == "run" and 9 or 4.5)))
+	look = look:Lerp(want, 1 - math.exp(-dt * (fast and 9 or 4.5)))
 	local turned = cf.Rotation * look * cf.Rotation:Inverse()
 	local newHead = CFrame.new(head.Position) * turned * head.Rotation
 	a[HEAD] = headAt:Inverse() * newHead
+
+	local palm = cf * Him.base
+	for _, i in arm do palm = palm * rest[i] * a[i] end
+	Him.hand = palm
 
 	root.CFrame = cf
 	for i = 1, N do bones[i].Transform = a[i] end
@@ -199,6 +250,7 @@ function Him.take(at: any)
 	before = before or { mode = "run", since = 0 }
 	handover = lastRoot
 	Him.mine = at
+	planFor(at)
 end
 function Him.release()
 	Him.mine = nil

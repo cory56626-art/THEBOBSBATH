@@ -11,4 +11,6 @@ return {
 	-- the same steps in the sound files of the test videos, for the last one before he stands still
 	runLast = { 0.026, 0.45, 0.838, 1.274, 1.726, 2.086, 2.478, 2.83, 3.218, 3.626, 4.042, 4.454, 4.81, 5.25, 5.706, 6.09, 6.478, 6.89, 7.322, 7.698 },
 	walkLast = { 0.092, 1.012, 2.182, 3.087, 4.387, 5.207, 6.462, 7.362 },
+	-- the kill, seconds after the touch: he winds up, the floor, he turns, he runs
+	kill = { still = 1.62, slam = 2, turn = 3.22, go = 3.62 },
 }

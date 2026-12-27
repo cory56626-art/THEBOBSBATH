@@ -35,12 +35,15 @@ for game_ = PART > 0 and PART * 3 - 2 or 1, PART > 0 and PART * 3 or 12 do
 	wake()
 	lostAt = nil
 	local mode, born, runAt, dt = b.mode, 0, 0, 1 / 30
+	local dead = nil :: number?
 	for i = 1, 30 * 60 * 5 do
 		local now = i * dt
 		local ox, oz = b.x, b.z
 		me.vx, me.vz = me.dx or 0, me.dz or 0
 		local c0 = os.clock()
-		b:update(now, b.mode == "catch" and {} or { me })
+		if b.mode == "catch" then dead = now + 1.6 end -- the blue picture
+		if dead and now >= dead then dead = nil wake() born = now b.who = 0 lostAt = nil end
+		b:update(now, dead and {} or { me })
 		c0 = os.clock() - c0
 		thinkCost += c0 thinkMost = math.max(thinkMost, c0)
 		spent[b.mode] = (spent[b.mode] or 0) + dt
@@ -66,8 +69,7 @@ for game_ = PART > 0 and PART * 3 - 2 or 1, PART > 0 and PART * 3 or 12 do
 			if mode == "run" then table.insert(long, now - runAt); if b.mode == "halt" then away += 1 lostAt = now end; if os.getenv or LOGIT then print(string.format("%s after %.1f s, started %.0f studs apart, me at speed %.1f", b.mode, now - runAt, D0, me.speed)) end end
 			mode = b.mode
 		end
-		if b.mode == "catch" then
-			if now - b.since > 8.3 and b.who == 1 then wake(); born = now; b.who = 0 lostAt = nil end
+		if dead then
 		else
 			local sees = Place.clear(me.x, me.z, b.x, b.z)
 			local d = math.sqrt((me.x - b.x) ^ 2 + (me.z - b.z) ^ 2)

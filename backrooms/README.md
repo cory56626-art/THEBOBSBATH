@@ -24,7 +24,8 @@ He never knows anything he hasn't seen or heard, and never sees through walls.
 - `tools/ready.py 100` before publishing: a sound Roblox is still reviewing plays as silence
 
 ## Rules
-- Approved, don't change: his run, walk, footsteps, scream, and the hand closing over the camera
+- Approved, don't change: his run, walk, footsteps, scream, the quiet creep and the instant chase
+- The kill (`src/shared/Kill.luau`): off the floor and up to his face, silence, the floor, dragged off by one leg, an empty hall, and then he comes back for the camera. It is worked out from where he touched you, the same on the server and on every screen. `src/client/Limp.luau` moves the body, `tools/ending.py` makes its sounds, `remainder/source/kill6.py` is his movement
 - The chase is loud, the creeping is quiet. Muffled only when there's a wall between you
 - He is all black, no face
 - No entities in places that have none
@@ -32,6 +33,7 @@ He never knows anything he hasn't seen or heard, and never sees through walls.
 ## Checks (Lune 0.10.5 or newer; run from this folder)
 - `tests/play/lives.luau run|stand MINUTES SEED` plays whole lives with both halves of the game in a pretend Roblox (`PLACE=file.rbxl`)
 - `tests/play/two.luau` a second person joins, gets caught, leaves. `tests/play/lamps.luau` how many lamps burn. `tests/play/film.luau SEED OUT.json` what the camera saw
+- `tests/kill.luau` kills people all over the place and checks every one of them. `tests/play/film.luau SEED OUT.json 10 [other]` writes down what the camera sees of one, ten times a second
 - `tests/chase.luau 23 hide|runner|loop` an hour of games against a so-so runner or a good one (`PART=1` to `4`: a quarter each, to run four at once). `tests/circle.luau` nobody beats him by running in circles. `tests/ways.luau`, `place.luau`, `clips.luau` the map in his head, finding the way, his movement against the approved videos
 - `cloud.py run tests/real.luau VERSION` every piece on Roblox's machines. `cloud.py live tests/watch.luau VERSION` a real private server
 - `tools/bake.py` needs `../remainder/source/web/lampsC.json` and `lampsD.json`, which `../remainder/source` makes

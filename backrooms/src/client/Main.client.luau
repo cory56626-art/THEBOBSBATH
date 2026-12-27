@@ -17,10 +17,12 @@ Screen.play(false)
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Place = require(Shared:WaitForChild("Place"))
 local Pace = require(Shared:WaitForChild("Pace"))
+local Kill = require(Shared:WaitForChild("Kill"))
 local Him = require(Client:WaitForChild("Him"))
 local Ears = require(Client:WaitForChild("Ears"))
 local Eyes = require(Client:WaitForChild("Eyes"))
 local Lamps = require(Client:WaitForChild("Lamps"))
+local Limp = require(Client:WaitForChild("Limp"))
 local net = ReplicatedStorage:WaitForChild("Net")
 
 for _, k in { Enum.CoreGuiType.PlayerList, Enum.CoreGuiType.Health, Enum.CoreGuiType.Backpack, Enum.CoreGuiType.EmotesMenu } do
@@ -51,7 +53,8 @@ end
 
 local began = workspace:GetServerTimeNow()
 local speed, running, still = 0, false, 0
-local held: { at: any, from: CFrame, since: number, sure: boolean, fell: boolean, off: boolean }? = nil
+local held: { at: any, from: CFrame, since: number, sure: boolean, off: boolean }? = nil
+local limp: any = nil -- the body he has, yours or somebody else's
 local fresh = 0 -- when this tape began, for the fade in
 
 local function setRunning(on: boolean)
@@ -79,7 +82,10 @@ end
 local function wakeUp(tape: number)
 	held = nil
 	Him.release()
-	Eyes.pickUp()
+	if limp then
+		limp:drop()
+		limp = nil
+	end
 	Eyes.forget()
 	setRunning(false)
 	local cam = workspace.CurrentCamera
@@ -98,7 +104,7 @@ end
 local function reached(at: any, since: number, sure: boolean)
 	if held then return end
 	local cam = workspace.CurrentCamera
-	held = { at = at, from = cam.CFrame, since = since, sure = sure, fell = false, off = false }
+	held = { at = at, from = cam.CFrame, since = since, sure = sure, off = false }
 	Him.take({ since = since, x = at.x, z = at.z, yaw = at.yaw })
 	Ears.taken()
 	Screen.play(false)
@@ -111,6 +117,7 @@ mode.OnClientEvent:Connect(function(info: any)
 	if info.mode == "catch" and info.who == me.UserId then
 		if held then
 			held.sure = true
+			if math.abs(info.x - held.at.x) + math.abs(info.z - held.at.z) > 0.05 then Him.take({ since = held.since, x = info.x, z = info.z, yaw = info.yaw }) end
 			held.at = info
 		else
 			reached(info, workspace:GetServerTimeNow() - Him.LATE, true)
@@ -179,33 +186,46 @@ RunService:BindToRenderStep("Tape", Enum.RenderPriority.Camera.Value + 1, functi
 			wakeUp(tape)
 			return
 		end
-		if u < 3.62 then
-			Eyes.held(cam, Him.mine, h.from, u, serverNow % 1000)
-			Screen.dim(math.clamp((u - 3.5) / 0.1, 0, 1))
-		elseif u < 4.05 then
-			Screen.dim(1)
-			Him.mine.x, Him.mine.z, Him.mine.yaw = h.at.x, h.at.z, h.at.yaw
-		elseif u < 6.7 then
-			if not h.fell then
-				h.fell = true
-				Ears.drop()
-			end
+		local plan = Him.plan
+		local stomp = plan and plan.stomp
+		if u < Kill.SLAM or not stomp then
+			Eyes.held(cam, Him.mine, h.from, math.min(u, Kill.SLAM - 0.01), serverNow % 1000, Him.head)
 			Screen.dim(0)
-			Eyes.fallen(cam, Him.mine, u - 4.05)
-			if character then
-				for _, d in character:GetDescendants() do
-					if d:IsA("BasePart") then d.LocalTransparencyModifier = 0 end
-				end
-			end
+		elseif u < stomp then
+			if not limp and character then limp = Limp.new(character) end
+			local d = (cam.CFrame.Position - at).Magnitude
+			Eyes.lying(cam, plan, u, Him.playing, Him.age, Him.from, d)
+			-- the picture drops out when it hits the floor, and goes dark under his foot
+			local hit = u - Kill.SLAM
+			Screen.blue(hit > 0.05 and hit < 0.09)
+			Screen.dim(hit < 0.05 and 1 or math.clamp((u - stomp + 0.05) / 0.05, 0, 1))
 		elseif not h.off then
 			h.off = true
+			Ears.crushed()
 			Ears.quiet(true)
+			Screen.dim(1)
 			Screen.blue(true)
 		end
-		Ears.step(dt, cam.CFrame.Position, at.X, at.Z, "catch", u)
+		if limp and plan and stomp then limp:step(plan, u, dt, Him.hand, Eyes.lens(plan, u)) end
+		if not h.off then Ears.step(dt, cam.CFrame.Position, at.X, at.Z, Him.playing, Him.age, Him.from, u < Kill.SLAM + 0.7) end
 	else
 		local eye = cam.CFrame.Position
-		Ears.step(dt, eye, at.X, at.Z, n.mode, age, n.from)
+		if n.mode == "catch" then
+			-- somebody else
+			local p = Players:GetPlayerByUserId(n.who)
+			local c = p and p.Character
+			if c and c ~= character and (not limp or limp.of ~= c) then
+				if limp then limp:drop() end
+				limp = Limp.new(c)
+			end
+			local plan = Him.plan
+			if limp and plan and (plan.stomp or age < Kill.TURN - 0.1) then limp:step(plan, age, dt, Him.hand, Eyes.lens(plan, age)) end
+		elseif limp and limp.of.Parent == nil then
+			limp:drop()
+			limp = nil
+		end
+		Ears.ending(n.mode == "catch" or n.mode == "halt" and n.after ~= nil)
+		Ears.step(dt, eye, at.X, at.Z, Him.playing, Him.age, Him.from)
 		if human then Ears.walk(dt, speed) end
 		if n.mode == "run" and age > 0.2 and root then
 			local p = root.Position
@@ -217,7 +237,7 @@ RunService:BindToRenderStep("Tape", Enum.RenderPriority.Camera.Value + 1, functi
 				return
 			end
 		end
-		Eyes.after(cam, dt, serverNow % 1000, speed, n.mode, age, at.X, at.Z, n.from)
+		Eyes.after(cam, dt, serverNow % 1000, speed, Him.playing, Him.age, at.X, at.Z, Him.from)
 		Screen.dim(1 - math.clamp((os.clock() - fresh - 0.15) / 0.7, 0, 1))
 		Screen.clock(serverNow - began)
 	end

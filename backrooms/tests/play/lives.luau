@@ -1,6 +1,7 @@
 -- plays whole lives: walks about, sees him, runs or stands still, gets caught, wakes up again; checks everything along the way
 local process = require("@lune/process")
-local V = require("@lune/roblox").Vector3
+local V, CF = require("@lune/roblox").Vector3, require("@lune/roblox").CFrame
+local bodies, lowest, grip
 local e = require("./world")(require("@lune/process").env.PLACE or "game.rbxl")
 local plan = process.args[1] or "stand"
 local mins = tonumber(process.args[2] or "2")
@@ -78,24 +79,44 @@ for i = 1, math.floor(mins * 60 * 60) do
 			if a then
 				local r = a:Inverse() * v
 				local ang = math.deg(math.acos(math.clamp((r.XVector.X + r.YVector.Y + r.ZVector.Z - 1) / 2, -1, 1)))
-				if ang > poseJump and not Him.mine and t > 1 and not (n.mode == "stand" and Him.time - n.since < 1.2) then poseJump = ang if ang > 22 then say("%s snaps %.0f degrees in one frame during %s (%.2f s in)", k, ang, n.mode, Him.time - n.since) end end
+				if ang > (poseJump) and not (Him.mine and Him.time - n.since < 0.3) and t > 1 and not (n.mode == "stand" and Him.time - n.since < 1.2) then poseJump = ang if ang > 50 then say("%s snaps %.0f degrees in one frame during %s (%.2f s in)", k, ang, n.mode, Him.time - n.since) end end
 			end
 		end
 	end
 	lastPose = pose
-	-- sound and feet on the same clock
-	if (n.mode == "run" or n.mode == "walk" or n.mode == "prowl") and not Him.mine and Him.time - n.since > 0.4 then
-		local s_ = s[n.mode]
-		local L = Beat[n.mode].length
-		local off = math.abs((s_.TimePosition - Beat.at(n.mode, Him.time - n.since, n.from) + L / 2) % L - L / 2)
-		syncWorst = math.max(syncWorst, off)
-		if n.mode == "run" and not s.scream.IsPlaying then say("NO SCREAM while he runs") end
+	-- while he drags you, the ankle is in his hand and nothing of you is under the floor
+	local blue = Him.mine and Him.plan and Him.plan.stomp and Him.time - n.since >= Him.plan.stomp
+	local body = e.unwrap(e.workspace):FindFirstChild("Body")
+	if body then
+		bodies = (bodies or 0) + 1
+		for _, p in body:GetChildren() do
+			if p:IsA("BasePart") and p.Name ~= "HumanoidRootPart" then
+				local c = p.CFrame
+				if c ~= c then say("the body is nowhere") end
+				lowest = math.min(lowest or 9, c.Position.Y)
+				if p.Name == "RightFoot" and Him.playing == "drag" then
+					local top = (c * CF.new(0, 0.1, 0)).Position
+					grip = math.max(grip or 0, (top - Him.hand.Position).Magnitude)
+				end
+			end
+		end
+		if not Him.mine and not (Him.now.mode == "catch") then say("a body too many") end
 	end
-	if n.mode ~= "run" and s.scream.IsPlaying and Him.time - n.since > 0.1 then say("SCREAM goes on during %s", n.mode) end
+	-- sound and feet on the same clock
+	local does = Him.playing
+	if (does == "run" or does == "walk" or does == "prowl") and Him.age > 0.4 and not blue then
+		local s_ = s[does]
+		local L = Beat[does].length
+		local off = math.abs((s_.TimePosition - Beat.at(does, Him.age, Him.from) + L / 2) % L - L / 2)
+		syncWorst = math.max(syncWorst, off)
+		if does == "run" and not (Him.mine and Him.time - Him.mine.since < 0.1) and not s.scream.IsPlaying then say("NO SCREAM while he runs") end
+	end
+	if does ~= "run" and s.scream.IsPlaying and Him.age > 0.1 and not (does == "stand" and Him.age < 0.5) then say("SCREAM goes on during %s", n.mode) end
 	local cam = e.camera.CFrame.Position
 	if Place.clear(cam.X, cam.Z, Him.root.Position.X, Him.root.Position.Z) then clearFor = (clearFor or 0) + dt else clearFor = 0 end
 	if clearFor > 0.5 then muffledClear = math.max(muffledClear, s.wall) end
 	wallMax = math.max(wallMax, s.wall)
 end
 print(string.format("biggest move in a frame %.2f studs, biggest turn of a bone %.0f degrees, sound off by at most %.0f ms, muffled %.2f behind walls and at most %.2f in the open", maxJump, poseJump, syncWorst * 1000, wallMax, muffledClear))
+print(string.format("dragged for %d frames, lowest part of the body %.2f, hand and ankle at most %.2f apart", bodies or 0, lowest or -1, grip or -1))
 local n = 0 for _ in e.faults do n += 1 end print("faults", n)

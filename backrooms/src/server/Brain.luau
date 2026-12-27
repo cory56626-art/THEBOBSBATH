@@ -7,6 +7,7 @@ local Shared = script.Parent.Parent:FindFirstChild("ReplicatedStorage") or game:
 local Place = require(Shared:WaitForChild("Shared"):WaitForChild("Place"))
 local Beat = require(Shared:WaitForChild("Shared"):WaitForChild("Beat"))
 local Pace = require(Shared:WaitForChild("Shared"):WaitForChild("Pace"))
+local Kill = require(Shared:WaitForChild("Shared"):WaitForChild("Kill"))
 local Ways = require(script.Parent:WaitForChild("Ways"))
 local Mind = require(script.Parent:WaitForChild("Mind"))
 
@@ -42,7 +43,7 @@ function Brain.new(x: number, z: number, yaw: number, now: number, random: any)
 	local self = setmetatable({
 		x = x, z = z, yaw = yaw, mode = "stand", since = now, who = 0, count = 1, from = nil :: number?, pace = 0, why = "",
 		wait = now + 4, way = nil :: any, step = 1, look = 0, plan = 0, muse = now, seenAt = -99, lx = 0, lz = 0, lvx = 0, lvz = 0, stopAt = nil :: number?,
-		clue = -99, heard = 0, near = 0, quiet = now, random = random, goal = 0, sure = 0, cut = 0, checks = false, last = nil :: number?, mind = Mind.new(random),
+		clue = -99, heard = 0, near = 0, at = nil :: any, plan_ = nil :: any, quiet = now, random = random, goal = 0, sure = 0, cut = 0, checks = false, last = nil :: number?, mind = Mind.new(random),
 	}, Brain)
 	return self
 end
@@ -50,6 +51,7 @@ end
 -- from: how far round its loop his stride already is; pace: how fast he already goes, 1 being the new gait's own speed
 function Brain:enter(mode: string, at: number, why: string?, from: number?, pace: number?)
 	self.mode, self.since, self.stopAt = mode, at, nil
+	if mode ~= "halt" then self.plan_ = nil end
 	self.from, self.pace, self.why = from, pace or 0, why or ""
 	self.count += 1
 end
@@ -104,11 +106,11 @@ end
 -- he has you, and stands at x, z, yaw, face to face
 function Brain:catch(id: number, x: number, z: number, yaw: number, now: number)
 	self.x, self.z, self.yaw = x, z, wrap(yaw)
+	self.at, self.plan_ = { x = x, z = z, yaw = self.yaw }, nil -- the plan comes from Main, which has time to work it out
 	self.who, self.near = id, 0
 	self.mind:learn(x, z)
 	self:enter("catch", now)
 end
-Brain.HOLDS = 8.4 -- from the touch until the tape is over
 
 -- plays the next few seconds out in his head: he runs to square c first and then at you, while you run the way scared people run.
 -- Gives how long it takes until he has you (more than AHEAD: he doesn't)
@@ -244,11 +246,17 @@ end
 function Brain:step_(now: number, dt: number, people: { Person })
 	local mode, t = self.mode, now - self.since
 	if mode == "catch" then
-		if t > Brain.HOLDS then
+		if not self.plan_ and t > 1.5 then self.plan_ = Kill.plan(self.at.x, self.at.z, self.at.yaw) end
+		local plan = self.plan_
+		if not plan then return end
+		self.x, self.z, self.yaw = Kill.at(plan, math.min(t, plan.stomp))
+		self.yaw = wrap(self.yaw)
+		if t >= plan.stomp then
+			-- the foot he stops on is the one on the camera
 			self.who, self.clue, self.quiet = 0, -99, now
-			self.wait = now + self.random:NextNumber(4, 9)
+			self.wait = now + self.random:NextNumber(5, 10)
 			self.mind:blank()
-			self:enter("stand", now, "done with you")
+			self:enter("halt", self.since + plan.stomp, "done with you")
 		end
 		return
 	end
@@ -401,7 +409,9 @@ function Brain:step_(now: number, dt: number, people: { Person })
 			self:enter("rest", self.stopAt, "listens")
 		end
 	elseif mode == "rest" or mode == "stand" or mode == "halt" then
-		if mode ~= "stand" then
+		if self.plan_ then
+			self.x, self.z = Kill.at(self.plan_, self.plan_.stomp + t)
+		elseif mode ~= "stand" then
 			-- the last bit of the step carries him forward
 			local far = Beat.settles(mode, t, dt)
 			self.x, self.z = Place.push(self.x - math.sin(self.yaw) * far, self.z - math.cos(self.yaw) * far, Place.girth - 0.15)
@@ -409,9 +419,10 @@ function Brain:step_(now: number, dt: number, people: { Person })
 		if now > self.wait then
 			self.goal, self.plan = 0, 0
 			local to = self.mind:best(Ways.at(self.x, self.z))
-			local lope = mode == "halt" or Ways.far(Ways.at(self.x, self.z), to) > 45 and self.random:NextNumber(0, 1) < 0.35
+			local after = mode == "halt" and self.why ~= "done with you" -- he lost somebody, and wants them back
+			local lope = after or Ways.far(Ways.at(self.x, self.z), to) > 45 and self.random:NextNumber(0, 1) < 0.35
 			self.wait = now + self.random:NextNumber(9, 18)
-			self:gait(lope and "prowl" or "walk", now, mode == "halt" and "hunts" or lope and "goes somewhere else" or "wanders")
+			self:gait(lope and "prowl" or "walk", now, after and "hunts" or lope and "goes somewhere else" or "wanders")
 		end
 	end
 end

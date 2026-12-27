@@ -107,8 +107,8 @@ function Clip.mode(mode: string, t: number, Beat: any, out: { CFrame }, from: nu
 			Clip.pose("stand", t, tmp)
 			for k = 1, N do out[k] = w < 1 and out[k]:Lerp(tmp[k], w) or tmp[k] end
 		end
-	elseif mode == "catch" then
-		Clip.pose("grab", t, out)
+	elseif mode == "kill" or mode == "drag" then
+		Clip.pose(mode, t, out)
 	else
 		Clip.pose("stand", t, out)
 	end

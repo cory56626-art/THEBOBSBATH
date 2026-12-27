@@ -5,7 +5,7 @@ return function(place, opt)
 	opt = opt or {}
 	local e = Engine.open(place, { quiet = false, name = "Tester", uis = opt.uis })
 	local game_ = e.game
-	local LEN = { run = 6.379521, walk = 6.846396, prowl = 10.1275, slam = 8.101896, tread = 8.557708, scream = 9.147521, drop = 0.55, hum = 8, steps = 4 }
+	local LEN = { run = 6.379521, walk = 6.846396, prowl = 10.1275, slam = 8.101896, tread = 8.557708, scream = 9.147521, kill = 3.85, drag = 2.4, stomp = 0.5, drop = 0.55, hum = 8, steps = 4 }
 	local function store(i) return e.store(i) end
 	local function x(i) local s = store(i) if not s.snd then s.snd = { on = false, at = 0, t0 = 0, v = 1 } end return s.snd end
 	local byId = {}
@@ -24,8 +24,27 @@ return function(place, opt)
 		local m = roblox.Instance.new("Model") m.Name = "Tester"
 		local function part(n, s, at) local p = roblox.Instance.new("Part") p.Name = n p.Size = s p.CFrame = CF.new(at) p.Parent = m return p end
 		local root = part("HumanoidRootPart", V.new(2, 2, 1), V.new(0, 3, 0)) root.Transparency = 1 root.CanCollide = false
-		part("Head", V.new(1.2, 1.2, 1.2), V.new(0, 4.5, 0)) part("UpperTorso", V.new(2, 1.6, 1), V.new(0, 3.1, 0)) part("LowerTorso", V.new(2, .4, 1), V.new(0, 2.1, 0))
-		for _, s in { -1, 1 } do part("Leg" .. s, V.new(0.9, 2, 0.9), V.new(0.5 * s, 1, 0)) part("Arm" .. s, V.new(0.8, 2.4, 0.8), V.new(1.45 * s, 2.7, 0)) end
+		-- the sizes and joints of a real avatar (R15)
+		local at = { HumanoidRootPart = root }
+		local function on(name, size, parent, joint, x, y, z, below)
+			local j = parent.CFrame.Position + V.new(x, y, z)
+			local p = part(name, size, j + V.new(0, below, 0))
+			at[name] = p
+			for _, q in { parent, p } do local a = roblox.Instance.new("Attachment") a.Name = joint .. "RigAttachment" a.CFrame = CF.new(j - q.CFrame.Position) a.Parent = q end
+			return p
+		end
+		local low = on("LowerTorso", V.new(1.99, .4, 1), root, "Root", 0, -1, 0, .2)
+		local top = on("UpperTorso", V.new(1.94, 1.7, 1), low, "Waist", 0, .2, 0, .8)
+		on("Head", V.new(1.16, 1.18, 1.16), top, "Neck", 0, .8, 0, .55)
+		for _, s in { -1, 1 } do
+			local n = s == 1 and "Right" or "Left"
+			local a = on(n .. "UpperArm", V.new(.8, 1.24, .8), top, n .. "Shoulder", 1 * s, .56, 0, -.4)
+			local b = on(n .. "LowerArm", V.new(.76, 1.12, .76), a, n .. "Elbow", .3 * s, -.33, 0, -.26)
+			on(n .. "Hand", V.new(.7, .32, .7), b, n .. "Wrist", 0, -.5, 0, -.15)
+			local c = on(n .. "UpperLeg", V.new(.92, 1.36, .92), low, n .. "Hip", .5 * s, -.2, 0, -.42)
+			local d = on(n .. "LowerLeg", V.new(.88, 1.3, .88), c, n .. "Knee", 0, -.4, 0, -.38)
+			on(n .. "Foot", V.new(.9, .31, 1), d, n .. "Ankle", 0, -.55, 0, -.1)
+		end
 		m.PrimaryPart = root
 		local h = roblox.Instance.new("Humanoid") h.HipHeight = 2 h.CameraOffset = V.new(0, 0, 0) h.WalkSpeed = 12 h.Parent = m
 		m.Parent = e.workspace

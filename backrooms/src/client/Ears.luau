@@ -13,11 +13,12 @@ local METRE = 3
 local db = function(v: number): number return 10 ^ (v / 20) end
 
 local group, eq, room
-local run, walk, prowl, scream, drop, hum
+local run, walk, prowl, scream, hum
+local kill, drag, stomp -- the end: up to the drag in one piece, the carpet under you, the lens
 local slam, tread -- the last step before he stands still, with room to ring out
 local VOICE = 2.4 -- these go well past the top; the lid below keeps them clean
-local LOUD: { [string]: number } = { run = 2.6, prowl = 0.24, walk = 0.2 } -- the creeping stays far under the lid, so near and far really sound near and far
-local LAST: { [string]: number } = { run = 2.6, prowl = 0.24, walk = 0.36 }
+local LOUD: { [string]: number } = { run = 2.6, prowl = 0.24, walk = 0.2, drag = 0.9 } -- the creeping stays far under the lid, so near and far really sound near and far
+local LAST: { [string]: number } = { run = 2.6, prowl = 0.24, walk = 0.36, drag = 0.5 }
 local steps: { Sound } = {}
 local wall = 0 -- 0 same room, 1 a wall between you
 local cut = 1 -- the scream's own switch
@@ -27,6 +28,8 @@ local ringing: any = nil
 local lastAge = 0
 local lastStep, stride = 0, 0
 local lastFrom: number? = nil
+local was = ""
+local stomping = false
 local ring: (kind: string, age: number) -> ()
 
 local function sound(name: string, id: number, parent: Instance, looped: boolean, g: SoundGroup): Sound
@@ -69,7 +72,9 @@ function Ears.load(root: BasePart): { Instance }
 	slam = sound("Slam", Assets.slam, feet, false, group)
 	tread = sound("Tread", Assets.tread, feet, false, group)
 	scream = sound("Scream", Assets.scream, mouth, true, group)
-	drop = sound("Drop", Assets.drop, SoundService, false, room)
+	kill = sound("Kill", Assets.kill, feet, false, group)
+	drag = sound("Drag", Assets.drag, feet, true, group)
+	stomp = sound("Stomp", Assets.stomp, SoundService, false, group)
 	hum = sound("Hum", Assets.hum, SoundService, true, room)
 	for i = 1, 8 do
 		local s = sound("Step", Assets.steps, SoundService, false, room)
@@ -77,7 +82,7 @@ function Ears.load(root: BasePart): { Instance }
 		s.PlaybackRegion = NumberRange.new((i - 1) * 0.5, i * 0.5 - 0.02)
 		steps[i] = s
 	end
-	return { run, walk, prowl, slam, tread, scream, drop, hum, steps[1] }
+	return { run, walk, prowl, slam, tread, scream, kill, drag, stomp, hum, steps[1] }
 end
 
 function Ears.start()
@@ -124,31 +129,61 @@ function ring(kind: string, age: number)
 	walk:Stop()
 	prowl:Stop()
 	s:Play()
-	s.TimePosition = Beat[kind].last[Beat.landing(kind, lastAge, lastFrom)] + age
+	local gait = kind == "drag" and "run" or kind
+	s.TimePosition = Beat[gait].last[Beat.landing(gait, lastAge, lastFrom)] + age
 	ringing = s
 end
 
 -- him: the Him module.  ear: your camera.  mode, age: what he is doing and for how long
-function Ears.step(dt: number, ear: Vector3, hx: number, hz: number, mode: string, age: number, from: number?)
+-- having: he has you, and only you hear it from the inside
+function Ears.step(dt: number, ear: Vector3, hx: number, hz: number, mode: string, age: number, from: number?, having: boolean?)
 	local dx, dz = hx - ear.X, hz - ear.Z
 	local d = math.sqrt(dx * dx + dz * dz) / METRE
-	local want = mode == "catch" and 0 or between(ear.X, ear.Z, hx, hz)
+	local want = (mode == "kill" and having) and 0 or between(ear.X, ear.Z, hx, hz)
 	wall += (want - wall) * (1 - math.exp(-dt * (want < wall and 14 or 7)))
 	-- creeping behind a wall keeps a little more of itself, or there would be nothing left to hear
-	local creeping = mode ~= "run" and mode ~= "catch" and playing ~= "run"
+	local creeping = mode ~= "run" and mode ~= "kill" and mode ~= "drag" and playing ~= "run"
 	eq.HighGain = (creeping and -30 or -52) * wall
 	eq.MidGain = (creeping and -9 or -20) * wall
 	eq.LowGain = -1 * wall
 	local far = creeping and -math.clamp((d - 2) * 0.8, 0, 36) - 2 * wall or -math.clamp((d - 3) * 0.3, 0, 4.5) - math.clamp((d - 20) * 0.32, 0, 20) - 4 * wall
 
+	-- the end
+	if mode == "kill" then
+		if not kill.IsPlaying and age < 3.4 then kill:Play() kill.TimePosition = age end
+		if kill.IsPlaying and math.abs(kill.TimePosition - age) > 0.12 then kill.TimePosition = age end
+		kill.Volume = 2.4 * db(having and 0 or far)
+		run:Stop()
+		walk:Stop()
+		prowl:Stop()
+		slam:Stop()
+		tread:Stop()
+		playing, ringing = "", nil
+	elseif kill.IsPlaying then
+		kill.Volume = 2.4 * db(far)
+	end
+	if mode == "drag" then
+		if not drag.IsPlaying then drag:Play() end
+		drag.Volume = 1.5 * db(-math.clamp((d - 3) * 0.7, 0, 24) - 5 * wall) * math.clamp(age / 0.08, 0, 1)
+	elseif drag.IsPlaying then
+		drag.Volume *= math.exp(-dt / 0.05)
+		if drag.Volume < 0.01 then drag:Stop() end
+	end
+	if mode == "halt" and was == "run" and stomping and age < 0.4 then
+		-- somebody else's camera, and you are close enough to hear it
+		stomp.Volume = 1.6 * db(far)
+		stomp:Play()
+	end
+	was = mode
+
 	if LOUD[mode] then
 		tail, cut = 1, 1
-		local s = mode == "run" and run or mode == "prowl" and prowl or walk
+		local s = (mode == "run" or mode == "drag") and run or mode == "prowl" and prowl or walk
 		for _, other in { run, walk, prowl } do
 			if other ~= s and other.IsPlaying then other:Stop() end
 		end
-		hold(s, Beat.at(mode, age, from))
-		s.Volume = LOUD[mode] * db(far) * math.clamp(age / 0.05, 0, 1)
+		hold(s, Beat.at(mode == "drag" and "run" or mode, age, from))
+		s.Volume = LOUD[mode] * db(mode == "drag" and far * 2.2 or far) * math.clamp(age / 0.05, 0, 1)
 		playing, lastAge, lastFrom = mode, age, from
 		if ringing then ringing:Stop(); ringing = nil end
 	elseif playing ~= "" then
@@ -175,25 +210,25 @@ function Ears.step(dt: number, ear: Vector3, hx: number, hz: number, mode: strin
 	end
 end
 
--- the instant he touches you: one last foot slams down, the voice is gone
+-- somebody's end is going on, so the last step of it breaks a camera
+function Ears.ending(on: boolean) stomping = on end
+
+-- the instant he touches you the voice is gone
 function Ears.taken()
 	scream:Stop()
 	cut = 0
 	wall = 0
 	eq.HighGain, eq.MidGain, eq.LowGain = 0, 0, 0
-	run:Stop()
-	walk:Stop()
-	prowl:Stop()
-	tread:Stop()
-	slam:Play()
-	slam.TimePosition = Beat.run.last[4] - 0.008
-	slam.Volume = LAST.run
-	playing, ringing = "run", slam
 end
 
-function Ears.drop()
-	drop.Volume = 1.6
-	drop:Play()
+-- his foot, your camera, and then not one sound more
+function Ears.crushed()
+	for _, s in { run, walk, prowl, slam, tread, scream, drag, kill } do s:Stop() end
+	cut, playing, ringing = 0, "", nil
+	wall = 0
+	eq.HighGain, eq.MidGain, eq.LowGain = 0, 0, 0
+	stomp.Volume = 2.4
+	stomp:Play()
 end
 
 -- your own feet, soft on the carpet
@@ -219,5 +254,5 @@ function Ears.quiet(on: boolean)
 	hum.Volume = on and 0 or 0.05
 end
 
-Ears.state = function() return { wall = wall, cut = cut, tail = tail, playing = playing, eq = eq, run = run, walk = walk, prowl = prowl, scream = scream, last = ringing } end
+Ears.state = function() return { wall = wall, cut = cut, tail = tail, playing = playing, eq = eq, run = run, walk = walk, prowl = prowl, scream = scream, last = ringing, kill = kill, drag = drag, stomp = stomp } end
 return Ears

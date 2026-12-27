@@ -14,7 +14,7 @@ local Clip = require(RS.Shared.Clip)
 local Beat = require(RS.Shared.Beat)
 local Place = require(RS.Shared.Place)
 local a = os.clock()
-for _, n in { "run", "prowl", "walk", "rest", "stand", "halt", "grab" } do Clip.load(n) end
+for _, n in { "run", "prowl", "walk", "rest", "stand", "halt", "kill", "drag" } do Clip.load(n) end
 say("clips unpacked in %.0f ms", (os.clock() - a) * 1000)
 a = os.clock()
 local worst = 0
@@ -74,11 +74,51 @@ for _, s in all do say("sound %-7s loaded %s, %.3f s", s.Name, tostring(s.IsLoad
 say("anything that didn't load: %s", #bad == 0 and "nothing" or table.concat(bad, ", "))
 for i = 1, 30 do Ears.step(1 / 60, Vector3.new(20, 4, 20), 60, 60, i < 15 and "run" or "halt", i / 60) end
 for i = 1, 30 do Ears.step(1 / 60, Vector3.new(20, 4, 20), 60, 60, i < 15 and "prowl" or "run", i % 15 / 60, 0.4) end
-Ears.taken() Ears.drop() Ears.walk(1, 17) Ears.start()
+for i = 1, 60 do Ears.step(1 / 60, Vector3.new(20, 4, 20), 60, 60, i < 30 and "kill" or "drag", i / 60, nil, true) end
+Ears.taken() Ears.ending(true) Ears.crushed() Ears.walk(1, 17) Ears.start()
 local Eyes = require(C.Eyes)
 local cam = Instance.new("Camera")
 cam.Parent = workspace
-Eyes.before(cam) Eyes.after(cam, 1 / 60, 5, 17, "run", 1.5, 60, 60) Eyes.after(cam, 1 / 60, 5, 17, "prowl", 1.5, 60, 60, 0.3) Eyes.held(cam, { x = 60, z = 60, yaw = 1 }, cam.CFrame, 1.4, 5) Eyes.fallen(cam, { x = 60, z = 60, yaw = 1 }, 0.4)
+Eyes.before(cam) Eyes.after(cam, 1 / 60, 5, 17, "run", 1.5, 60, 60) Eyes.after(cam, 1 / 60, 5, 17, "prowl", 1.5, 60, 60, 0.3)
+-- the end, from the touch to the blue, with a real avatar in his hands
+local Kill = require(RS.Shared.Kill)
+local Limp = require(C.Limp)
+for _, kind in { "R15" } do -- the game makes everybody R15
+	local ok, body2 = pcall(function() return game:GetService("Players"):CreateHumanoidModelFromDescriptionAsync(Instance.new("HumanoidDescription"), Enum.HumanoidRigType[kind]) end)
+	if not ok then say("no %s to try: %s", kind, tostring(body2)) continue end
+	body2:PivotTo(CFrame.new(60, 3, 60))
+	body2.Parent = workspace
+	local px, pz, yaw = Place.face(60, 60, 60, 54, 0)
+	local steps, long, t1 = 0, 0, os.clock()
+	local plan = Kill.plan(px, pz, yaw, function() steps += 1 long = math.max(long, os.clock() - t1) task.wait() t1 = os.clock() end)
+	Him.take({ since = 200, x = px, z = pz, yaw = yaw })
+	local t2, pieces = os.clock(), 0
+	repeat Him.step(200.2, 1 / 60, nil) task.wait() pieces += 1 until Him.plan.stomp or pieces > 300
+	say("your own screen knows how it goes after %d frames", pieces)
+	local limp = Limp.new(body2)
+	local lowName = ""
+	local grip, lowest, highest, cost2, frames, apart = 0, 99, -99, 0, 0, 0
+	for i = 0, math.floor(plan.stomp * 60) do
+		local u = i / 60
+		Him.step(200 + Him.LATE + u, 1 / 60, nil)
+		if i % 40 == 0 then task.wait() end
+		if Him.plan.stomp then
+			local c = os.clock()
+			limp:step(Him.plan, u, 1 / 60, Him.hand, Eyes.lens(Him.plan, u))
+			cost2 += os.clock() - c frames += 1
+			if u < Kill.SLAM then Eyes.held(cam, Him.plan, cam.CFrame, u, 5, Him.head) else Eyes.lying(cam, Him.plan, u, Him.playing, Him.age, Him.from, 10) end
+			if cam.CFrame.Position ~= cam.CFrame.Position then say("THE CAMERA IS NOWHERE at %.2f", u) break end
+			for _, p in limp.copy:GetChildren() do if p:IsA("BasePart") and p.Name ~= "HumanoidRootPart" then highest = math.max(highest, p.Position.Y) if p.Position.Y < lowest then lowest, lowName = p.Position.Y, string.format("%s at %.2f s", p.Name, u) end end end
+			for _, j in limp.joints do apart = math.max(apart, ((j.on.CFrame * j.a).Position - (j.part.CFrame * j.b:Inverse()).Position).Magnitude) end
+			local foot = limp.copy:FindFirstChild("RightFoot")
+			if foot and Him.playing == "drag" then grip = math.max(grip, ((foot.CFrame * foot.RightAnkleRigAttachment.CFrame).Position - Him.hand.Position).Magnitude) end
+		end
+	end
+	say("the end with an %s: %d joints, %d loose parts, leg %.2f, parts between %.2f (%s) and %.2f studs high, hand to ankle %.2f at most, joints %.2f apart, %.2f ms a frame. plan in %d pieces, longest %.1f ms; stomp at %.2f s", kind, #limp.joints, #limp.extras, limp.leg, lowest, lowName, highest, grip, apart, cost2 / math.max(1, frames) * 1000, steps, long * 1000, plan.stomp)
+	limp:drop()
+	Him.release()
+	body2:Destroy()
+end
 local Lamps = require(C.Lamps)
 Lamps.load(rooms.Lamps)
 local eye = Vector3.new(60, 4, 60)
