@@ -14,7 +14,7 @@ local Clip = require(RS.Shared.Clip)
 local Beat = require(RS.Shared.Beat)
 local Place = require(RS.Shared.Place)
 local a = os.clock()
-for _, n in { "run", "walk", "rest", "stand", "left", "right", "halt", "grab" } do Clip.load(n) end
+for _, n in { "run", "prowl", "walk", "rest", "stand", "halt", "grab" } do Clip.load(n) end
 say("clips unpacked in %.0f ms", (os.clock() - a) * 1000)
 a = os.clock()
 local worst = 0
@@ -25,6 +25,24 @@ for i = 1, 60 do
 	worst = math.max(worst, os.clock() - b)
 end
 say("finding a way: %.1f ms usually, %.1f ms at worst", (os.clock() - a) / 60 * 1000, worst * 1000)
+-- his brain on this machine: what does a second of hunting cost?
+a = os.clock()
+local Brain = require(SSS.Server.Brain)
+say("the map in his head took %.0f ms to open", (os.clock() - a) * 1000)
+local him = Brain.new(60, 60, 0, 100, Random.new(3))
+local cost, most, modes = 0, 0, {}
+for i = 1, 60 * 90 do
+	local now = 100 + i / 60
+	local w = now * 0.12
+	local px, pz = Place.push(84 + math.cos(w) * 60, 72 + math.sin(w) * 50, 1)
+	local c = os.clock()
+	him:update(now, him.mode == "catch" and {} or { { id = 1, x = px, z = pz, speed = 18, vx = 0, vz = 0 } })
+	c = os.clock() - c
+	cost += c most = math.max(most, c) modes[him.mode] = (modes[him.mode] or 0) + 1
+	if i % 600 == 0 then task.wait() end
+end
+local list = {} for k, v in modes do table.insert(list, k .. " " .. v // 60) end
+say("thinking: %.3f ms a frame, %.1f ms at most (90 s: %s)", cost / 5400 * 1000, most * 1000, table.concat(list, ", "))
 -- his body, moved by the very code that runs on your iPad
 local Him = require(C.Him)
 local body = RS.Bodies.Remainder:Clone()
@@ -55,11 +73,12 @@ task.wait(1)
 for _, s in all do say("sound %-7s loaded %s, %.3f s", s.Name, tostring(s.IsLoaded), s.TimeLength) end
 say("anything that didn't load: %s", #bad == 0 and "nothing" or table.concat(bad, ", "))
 for i = 1, 30 do Ears.step(1 / 60, Vector3.new(20, 4, 20), 60, 60, i < 15 and "run" or "halt", i / 60) end
+for i = 1, 30 do Ears.step(1 / 60, Vector3.new(20, 4, 20), 60, 60, i < 15 and "prowl" or "run", i % 15 / 60, 0.4) end
 Ears.taken() Ears.drop() Ears.walk(1, 17) Ears.start()
 local Eyes = require(C.Eyes)
 local cam = Instance.new("Camera")
 cam.Parent = workspace
-Eyes.before(cam) Eyes.after(cam, 1 / 60, 5, 17, "run", 1.5, 60, 60) Eyes.held(cam, { x = 60, z = 60, yaw = 1 }, cam.CFrame, 1.4, 5) Eyes.fallen(cam, { x = 60, z = 60, yaw = 1 }, 0.4)
+Eyes.before(cam) Eyes.after(cam, 1 / 60, 5, 17, "run", 1.5, 60, 60) Eyes.after(cam, 1 / 60, 5, 17, "prowl", 1.5, 60, 60, 0.3) Eyes.held(cam, { x = 60, z = 60, yaw = 1 }, cam.CFrame, 1.4, 5) Eyes.fallen(cam, { x = 60, z = 60, yaw = 1 }, 0.4)
 local Lamps = require(C.Lamps)
 Lamps.load(rooms.Lamps)
 local eye = Vector3.new(60, 4, 60)

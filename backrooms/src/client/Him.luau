@@ -8,7 +8,7 @@ local Beat = require(Shared:WaitForChild("Beat"))
 
 local Him = {}
 local LATE = 0.1 -- everything about him is shown this long after it happens, so there is always a next position to move toward
-local FADE = { walk = 0.55, run = 0.32, rest = 0.16, stand = 0.6, notice = 0.45, halt = 0.12, catch = 0.13 }
+local FADE = { walk = 0.55, run = 0.32, prowl = 0.5, rest = 0.16, stand = 0.6, halt = 0.12, catch = 0.13 }
 local N = #Clip.bones
 local names = Clip.bones
 
@@ -59,7 +59,7 @@ function Him.load(from: Model)
 	for _, i in chain do w *= rest[i] end
 	faceLocal = w:VectorToObjectSpace(Vector3.new(0, 0, -1))
 	Him.base = (root:FindFirstChild("Root") :: Bone).CFrame
-	for _, n in { "run", "walk", "rest", "stand", "left", "right", "halt", "grab" } do Clip.load(n) end
+	for _, n in { "run", "prowl", "walk", "rest", "stand", "halt", "grab" } do Clip.load(n) end
 	model.Parent = workspace
 end
 Him.base = CFrame.new()
@@ -78,7 +78,7 @@ function Him.did(info: any)
 end
 
 local function begin(info: any)
-	before = { mode = Him.now.mode, since = Him.now.since, turn = Him.now.turn, late = Him.time }
+	before = { mode = Him.now.mode, since = Him.now.since, from = Him.now.from }
 	Him.now = info
 end
 
@@ -136,8 +136,8 @@ function Him.step(serverNow: number, dt: number, target: Vector3?)
 		end
 	end
 	local now = Him.now
-	local mode, since, turn = now.mode, now.since, now.turn
-	if Him.mine then mode, since, turn = "catch", Him.mine.since, 0 end
+	local mode, since = now.mode, now.since
+	if Him.mine then mode, since = "catch", Him.mine.since end
 	local age = math.max(0, t - since)
 
 	-- where
@@ -154,14 +154,14 @@ function Him.step(serverNow: number, dt: number, target: Vector3?)
 	Him.root = cf
 
 	-- how
-	Clip.mode(mode, age, turn, Beat, a)
+	Clip.mode(mode, age, Beat, a, now.from)
 	local fade = FADE[mode] or 0.3
 	local w = before and ease(age / fade) or 1
 	if w < 1 then
 		if useFrozen or Him.mine then
 			for i = 1, N do a[i] = frozen[i]:Lerp(a[i], w) end
 		else
-			Clip.mode(before.mode, math.max(0, t - before.since), before.turn, Beat, b)
+			Clip.mode(before.mode, math.max(0, t - before.since), Beat, b, before.from)
 			for i = 1, N do a[i] = b[i]:Lerp(a[i], w) end
 		end
 	end
@@ -174,7 +174,7 @@ function Him.step(serverNow: number, dt: number, target: Vector3?)
 	local head = headAt * a[HEAD]
 	Him.head = head.Position
 	local want = CFrame.new()
-	if target and (mode == "notice" or mode == "run" or mode == "stand" or mode == "rest") then
+	if target and (mode == "run" or mode == "stand" or mode == "rest") then
 		local dir = target - head.Position
 		if dir.Magnitude > 0.5 then
 			local from, to = head:VectorToWorldSpace(faceLocal).Unit, dir.Unit
@@ -196,7 +196,7 @@ end
 function Him.take(at: any)
 	useFrozen = true
 	for i = 1, N do frozen[i] = shown[i] end
-	before = before or { mode = "run", since = 0, turn = 0 }
+	before = before or { mode = "run", since = 0 }
 	handover = lastRoot
 	Him.mine = at
 end

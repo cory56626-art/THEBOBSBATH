@@ -5,7 +5,7 @@ return function(place, opt)
 	opt = opt or {}
 	local e = Engine.open(place, { quiet = false, name = "Tester", uis = opt.uis })
 	local game_ = e.game
-	local LEN = { run = 6.379521, walk = 6.846396, slam = 8.101896, tread = 8.557708, scream = 9.147521, drop = 0.55, hum = 8, steps = 4 }
+	local LEN = { run = 6.379521, walk = 6.846396, prowl = 10.1275, slam = 8.101896, tread = 8.557708, scream = 9.147521, drop = 0.55, hum = 8, steps = 4 }
 	local function store(i) return e.store(i) end
 	local function x(i) local s = store(i) if not s.snd then s.snd = { on = false, at = 0, t0 = 0, v = 1 } end return s.snd end
 	local byId = {}

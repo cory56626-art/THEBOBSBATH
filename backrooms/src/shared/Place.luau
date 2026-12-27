@@ -132,6 +132,8 @@ local function cell(x: number, z: number): number
 	return at
 end
 
+Place.grid = { free = free, nx = NX, nz = NZ, step = STEP, cell = cell } -- for Ways, which measures the whole place
+
 local AROUND = { { 1, 0, 1 }, { -1, 0, 1 }, { 0, 1, 1 }, { 0, -1, 1 }, { 1, 1, 1.4142 }, { 1, -1, 1.4142 }, { -1, 1, 1.4142 }, { -1, -1, 1.4142 } }
 
 -- the way there: a list of corners { x, z }, straightened out, and its length.  nil if there is no way

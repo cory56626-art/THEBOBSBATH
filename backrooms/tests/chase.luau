@@ -1,6 +1,7 @@
--- lune run tests/chase.luau : plays out long games with one runner of so-so skill and says how the chases go
+-- lune run tests/chase.luau [sprint] [plan] [log] : plays out long games with one runner of so-so skill and says how the chases go.
+-- plan: hide = runs till he can't see them, then walks off quietly; runner = keeps running a few seconds longer; loop = the good player: keeps walls between them, and stops running the moment he can't be seen
 local load = require("./load")
-local Place, Brain = load("shared/Place"), load("server/Brain")
+local Place, Brain, Ways = load("shared/Place"), load("server/Brain"), load("server/Ways")
 local function rng(seed)
 	local s = seed
 	local function n() s = (s * 1103515245 + 12345) % 2147483648; return s / 2147483648 end
@@ -8,11 +9,17 @@ local function rng(seed)
 end
 local Pace = load("shared/Pace")
 local WALK, RUN = Pace.walk, tonumber(require("@lune/process").args[1] or Pace.run)
+local plan = require("@lune/process").args[2] or "hide"
+local again, back, calm_, spent = 0, {}, 0, {}
+local touched = false
+local trail, looked, silly = {}, {}, {}
+local lostAt, thinkCost, thinkMost = nil, 0, 0
 local caught, away, first, chases, stare, bumps, long = 0, 0, {}, 0, 0, 0, {}
 local minutes = 0
 local D0, fresh = 0, -1
-local LOGIT = require("@lune/process").args[2] ~= nil
-for game_ = 1, 12 do
+local LOGIT = require("@lune/process").args[3] ~= nil
+local PART = tonumber(require("@lune/process").env.PART or "0") -- 1 to 4: a quarter of the games, to run four at once
+for game_ = PART > 0 and PART * 3 - 2 or 1, PART > 0 and PART * 3 or 12 do
 	local R = rng(game_ * 77 + 3)
 	local s = Place.spots[R:NextInteger(1, #Place.spots)]
 	local b = Brain.new(s[1], s[2], 0, 0, R)
@@ -26,32 +33,69 @@ for game_ = 1, 12 do
 		way = nil
 	end
 	wake()
+	lostAt = nil
 	local mode, born, runAt, dt = b.mode, 0, 0, 1 / 30
 	for i = 1, 30 * 60 * 5 do
 		local now = i * dt
 		local ox, oz = b.x, b.z
+		me.vx, me.vz = me.dx or 0, me.dz or 0
+		local c0 = os.clock()
 		b:update(now, b.mode == "catch" and {} or { me })
+		c0 = os.clock() - c0
+		thinkCost += c0 thinkMost = math.max(thinkMost, c0)
+		spent[b.mode] = (spent[b.mode] or 0) + dt
 		local moved = math.sqrt((b.x - ox) ^ 2 + (b.z - oz) ^ 2)
+		-- walking in little circles looks stupid: much ground covered in 4 seconds, and nowhere further
+		table.insert(trail, { b.x, b.z, moved, b.mode })
+		if #trail > 120 then table.remove(trail, 1) end
+		if i % 30 == 0 and #trail == 120 then
+			local sum, same = 0, true
+			for _, q in trail do sum += q[3] same = same and q[4] == trail[1][4] end
+			if same and b.mode ~= "catch" and sum > 8 then
+				looked[b.mode] = (looked[b.mode] or 0) + 1
+				if math.sqrt((b.x - trail[1][1]) ^ 2 + (b.z - trail[1][2]) ^ 2) < sum * 0.22 then silly[b.mode] = (silly[b.mode] or 0) + 1 end
+			end
+		end
 		assert(b.mode == "catch" or moved < 1.1, "he jumped " .. moved)
 		assert(b.x == b.x and Place.clear(b.x, b.z, b.x, b.z, 0.6) or b.mode == "catch", "inside a wall")
 		if b.mode ~= mode then
-			if b.mode == "run" then chases += 1; runAt = now; D0 = math.sqrt((me.x - b.x) ^ 2 + (me.z - b.z) ^ 2); if born then table.insert(first, now - born); born = nil end end
-			if mode == "run" then table.insert(long, now - runAt); if b.mode == "halt" then away += 1 end; if os.getenv or LOGIT then print(string.format("%s after %.1f s, started %.0f studs apart, me at speed %.1f", b.mode, now - runAt, D0, me.speed)) end end
+			if LOGIT and b.mode ~= "catch" and b.mode ~= "prowl" then print(string.format("   %.0f %s (%s), %.0f studs from me", now, b.mode, b.why, math.sqrt((me.x - b.x) ^ 2 + (me.z - b.z) ^ 2))) end
+			if b.mode == "run" then if lostAt then table.insert(back, now - lostAt) lostAt = nil end chases += 1; runAt = now; D0 = math.sqrt((me.x - b.x) ^ 2 + (me.z - b.z) ^ 2); if born then table.insert(first, now - born); born = nil end end
+			if b.mode == "catch" and mode == "run" and not touched then caught += 1 end
+			touched = false
+			if mode == "run" then table.insert(long, now - runAt); if b.mode == "halt" then away += 1 lostAt = now end; if os.getenv or LOGIT then print(string.format("%s after %.1f s, started %.0f studs apart, me at speed %.1f", b.mode, now - runAt, D0, me.speed)) end end
 			mode = b.mode
 		end
 		if b.mode == "catch" then
-			if now - b.since > 8.3 and b.who == 1 then wake(); born = now; b.who = 0 end
+			if now - b.since > 8.3 and b.who == 1 then wake(); born = now; b.who = 0 lostAt = nil end
 		else
 			local sees = Place.clear(me.x, me.z, b.x, b.z)
 			local d = math.sqrt((me.x - b.x) ^ 2 + (me.z - b.z) ^ 2)
-			local scared = (b.mode == "run" and (sees or d < 60)) or (b.mode == "notice" and sees)
+			local scared = (b.mode == "run" and (sees or d < 60)) or ((b.mode == "prowl" or b.mode == "halt") and (sees or plan == "loop" and lostAt and now - lostAt < 15 or plan == "runner" and now - runAt < 12 and lostAt and now - lostAt < 3))
 			if scared then react = react or now + 0.45 else react = nil end
 			local speed = WALK
 			if scared and now > react then
-				speed = (sees or d < 45 or b.mode == "notice") and RUN or WALK
+				speed = (sees or d < (plan == "loop" and 17 or 45)) and RUN or WALK
 				local ahead = false
 				if way and way[step] then ahead = ((way[step][1] - me.x) * (b.x - me.x) + (way[step][2] - me.z) * (b.z - me.z)) / math.max(1, d) / math.max(1, math.sqrt((way[step][1] - me.x) ^ 2 + (way[step][2] - me.z) ^ 2)) > 0.35 end
-				if not way or fresh ~= chases or (ahead and now > replan) then
+				if plan == "loop" then
+					-- the good player: always to the spot he can keep furthest from him, round and round a wall if that works
+					if now > replan or not way then
+						replan = now + 0.3
+						local hc, mc = Ways.at(b.x, b.z), Ways.at(me.x, me.z)
+						local best, pick = -1e9, mc
+						for m = 1, Ways.count do
+							local e = Ways.far(mc, m)
+							if e > 5 and e < 34 then
+								local lead = Ways.far(hc, m) - e * (Brain.FAST or 25.2) / RUN
+								local dx, dz = Ways.x[m] - me.x, Ways.z[m] - me.z
+								local v = math.min(lead, 60) + (lead < 4 and -50 or 0) + 5 * (dx * (me.vx or 0) + dz * (me.vz or 0)) / math.max(1, math.sqrt(dx * dx + dz * dz) * RUN) + (Ways.sees(hc, m) and 0 or 4) + R:NextNumber(0, 3)
+								if v > best then best, pick = v, m end
+							end
+						end
+						way, step = Place.way(me.x, me.z, Ways.x[pick], Ways.z[pick]), 1
+					end
+				elseif not way or fresh ~= chases or (ahead and now > replan) then
 					fresh = chases
 					replan = now + 0.8
 					local best, pick = -1e9, nil
@@ -82,20 +126,24 @@ for game_ = 1, 12 do
 				local q = Place.spots[R:NextInteger(1, #Place.spots)]
 				way, step = Place.way(me.x, me.z, q[1], q[2]), 1
 			end
-			me.speed = 0
+			me.speed, me.dx, me.dz = 0, 0, 0
 			if way then
 				local p = way[step]
 				local dx, dz = p[1] - me.x, p[2] - me.z
 				local l = math.sqrt(dx * dx + dz * dz)
 				if l < 1 then step += 1; if step > #way then way = nil end
-				else me.x += dx / l * speed * dt; me.z += dz / l * speed * dt; me.speed = speed end
+				else me.x += dx / l * speed * dt; me.z += dz / l * speed * dt; me.speed = speed me.dx, me.dz = dx / l * speed, dz / l * speed end
 			end
 			-- your screen sees him about 0.15 s late, so count the touch from where he was
-			if b.mode == "run" and (me.x - b.x) ^ 2 + (me.z - b.z) ^ 2 < Brain.TOUCH ^ 2 then local fx, fz, fy = Place.face(me.x, me.z, b.x, b.z, b.yaw); b:catch(1, fx, fz, fy, now); caught += 1; assert(Place.clear(me.x, me.z, fx, fz), "he stands behind a wall") end
+			if b.mode == "run" and (me.x - b.x) ^ 2 + (me.z - b.z) ^ 2 < Brain.TOUCH ^ 2 then local fx, fz, fy = Place.face(me.x, me.z, b.x, b.z, b.yaw); b:catch(1, fx, fz, fy, now); caught += 1; touched = true; assert(Place.clear(me.x, me.z, fx, fz), "he stands behind a wall") end
 		end
-		if b.mode == "notice" then stare += dt end
 	end
 	minutes += 5
 end
-table.sort(first); table.sort(long)
-print(string.format("%d minutes played: %d chases, %d caught, %d got away (%.0f%%). chase usually %.0f s, longest %.0f s. first chase of a life after %.0f s usually (%.0f to %.0f). stares %.1f s before running", minutes, chases, caught, away, away / math.max(1, chases) * 100, long[#long // 2 + 1], long[#long], first[#first // 2 + 1], first[1], first[#first], stare / math.max(1, chases)))
+table.sort(first); table.sort(long); table.sort(back)
+local d = "DITHER" for k, v in looked do d ..= string.format(" %s %d/%d", k, silly[k] or 0, v) end print(d)
+if LOGIT then local o = {} for _, v in back do table.insert(o, string.format("%.1f", v)) end print("BACK " .. table.concat(o, " ")) end
+local all = 0 for _, v in spent do all += v end
+local soon = 0 for _, v in back do if v < 30 then soon += 1 end end
+print(string.format("%s, sprint %.0f, %d minutes: %d chases, %d caught, %d got away (%.0f%%). chase usually %.1f s, longest %.0f s. first chase of a life after %.0f s usually (%.0f to %.0f).", plan, RUN, minutes, chases, caught, away, away / math.max(1, chases) * 100, long[#long // 2 + 1], long[#long], first[#first // 2 + 1], first[1], first[#first]))
+print(string.format("   after losing you he found you again within 30 s %d of %d times, usually after %.0f s. he spends: run %.0f%%, prowl %.0f%%, walk %.0f%%, standing %.0f%%. thinking costs %.2f ms, most %.1f ms", soon, away, back[#back // 2 + 1] or 0, (spent.run or 0) / all * 100, (spent.prowl or 0) / all * 100, (spent.walk or 0) / all * 100, ((spent.rest or 0) + (spent.stand or 0)) / all * 100, thinkCost / (minutes * 1800) * 1000, thinkMost * 1000))

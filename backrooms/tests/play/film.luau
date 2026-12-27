@@ -6,7 +6,7 @@ math.randomseed(tonumber(process.args[1]))
 local Him = e:require(e.client.Him, "client")
 local Place = e:require(e.game:GetService("ReplicatedStorage").Shared.Place, "client")
 local way, step, shots, t = nil, 1, {}, 0
-local want = { notice = { 0.3, 1.4, 2.6 }, run = { 0.4, 0.8, 1.2, 1.6, 2.0 }, catch = { 0.05, 0.12, 0.3, 0.9, 1.8, 2.4, 3.0, 3.4, 4.08, 4.2, 4.5, 6.2 }, walk = { 3, 6, 9, 12 } }
+local want = { prowl = { 0.3, 1.4, 2.6 }, run = { 0.4, 0.8, 1.2, 1.6, 2.0 }, catch = { 0.05, 0.12, 0.3, 0.9, 1.8, 2.4, 3.0, 3.4, 4.08, 4.2, 4.5, 6.2 }, walk = { 3, 6, 9, 12 } }
 local taken, done = {}, false
 local function comps(c) return { c:GetComponents() } end
 local function shoot(name)
@@ -33,7 +33,7 @@ for i = 1, 60 * 200 do
 		if g then dir = V.new(g[1] - p.X, 0, g[2] - p.Z) if dir.Magnitude < 1 then step += 1 else dir = dir.Unit end end
 		local h = Him.root.Position
 		local sees = Place.clear(p.X, p.Z, h.X, h.Z)
-		if n.mode == "notice" or n.mode == "run" or (sees and n.mode ~= "stand") then
+		if n.mode == "run" or (sees and n.mode ~= "stand") then
 			dir = V.new(0, 0, 0)
 			e.me.yaw = math.atan2(-(h.X - p.X), -(h.Z - p.Z))
 			e.me.pitch = 0.06

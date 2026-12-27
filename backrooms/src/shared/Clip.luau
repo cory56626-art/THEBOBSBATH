@@ -93,12 +93,11 @@ function Clip.travelled(name: string, t: number): number
 end
 
 local tmp = table.create(N)
-local SIDE = math.rad(84)
 
--- how he stands in each mode, t seconds into it.  turn: how far round you are when he looks at you
-function Clip.mode(mode: string, t: number, turn: number, Beat: any, out: { CFrame })
-	if mode == "walk" or mode == "run" then
-		Clip.pose(mode, Beat.at(mode, t), out)
+-- how he stands in each mode, t seconds into it.  from: how far round its loop his stride already was
+function Clip.mode(mode: string, t: number, Beat: any, out: { CFrame }, from: number?)
+	if mode == "walk" or mode == "run" or mode == "prowl" then
+		Clip.pose(mode, Beat.at(mode, t, from), out)
 	elseif mode == "rest" or mode == "halt" then
 		-- the swing dies out, then he just breathes
 		local w = math.clamp(t - 2, 0, 1)
@@ -107,13 +106,6 @@ function Clip.mode(mode: string, t: number, turn: number, Beat: any, out: { CFra
 		if w > 0 then
 			Clip.pose("stand", t, tmp)
 			for k = 1, N do out[k] = w < 1 and out[k]:Lerp(tmp[k], w) or tmp[k] end
-		end
-	elseif mode == "notice" then
-		local w = math.clamp(math.abs(turn) / SIDE, 0, 1)
-		Clip.pose("stand", t + 1.238, out)
-		if w > 0 then
-			Clip.pose(turn > 0 and "left" or "right", t, tmp)
-			for k = 1, N do out[k] = out[k]:Lerp(tmp[k], w) end
 		end
 	elseif mode == "catch" then
 		Clip.pose("grab", t, out)

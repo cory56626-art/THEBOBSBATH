@@ -205,7 +205,7 @@ RunService:BindToRenderStep("Tape", Enum.RenderPriority.Camera.Value + 1, functi
 		Ears.step(dt, cam.CFrame.Position, at.X, at.Z, "catch", u)
 	else
 		local eye = cam.CFrame.Position
-		Ears.step(dt, eye, at.X, at.Z, n.mode, age)
+		Ears.step(dt, eye, at.X, at.Z, n.mode, age, n.from)
 		if human then Ears.walk(dt, speed) end
 		if n.mode == "run" and age > 0.2 and root then
 			local p = root.Position
@@ -217,7 +217,7 @@ RunService:BindToRenderStep("Tape", Enum.RenderPriority.Camera.Value + 1, functi
 				return
 			end
 		end
-		Eyes.after(cam, dt, serverNow % 1000, speed, n.mode, age, at.X, at.Z)
+		Eyes.after(cam, dt, serverNow % 1000, speed, n.mode, age, at.X, at.Z, n.from)
 		Screen.dim(1 - math.clamp((os.clock() - fresh - 0.15) / 0.7, 0, 1))
 		Screen.clock(serverNow - began)
 	end

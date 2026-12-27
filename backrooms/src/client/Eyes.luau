@@ -27,23 +27,24 @@ end
 function Eyes.forget() clean = nil end
 
 -- the floor jumps with each of his steps
-local function thump(mode: string, age: number, d: number): number
-	if mode ~= "run" and mode ~= "walk" then return 0 end
+local HARD: { [string]: number } = { run = 1, prowl = 0.32, walk = 0.28 }
+local function thump(mode: string, age: number, d: number, from: number?): number
+	if not HARD[mode] then return 0 end
 	local b = Beat[mode]
-	local at = Beat.at(mode, age)
+	local at = Beat.at(mode, age, from)
 	local s = 0
 	for _, c in b.steps do
 		local a = (at - c) % b.length
 		if a < 0.4 then s += math.exp(-a / 0.075) * math.sin(2 * math.pi * 9 * a) end
 	end
-	return s * math.clamp(4 / math.max(1.4, d / M), 0, 1.6) * (mode == "run" and 1 or 0.55) * (d < 90 and 1 or 0)
+	return s * math.clamp(4 / math.max(1.4, d / M), 0, 1.6) * HARD[mode] * (d < 90 and 1 or 0)
 end
 
-function Eyes.after(cam: Camera, dt: number, now: number, speed: number, mode: string, age: number, hx: number, hz: number)
+function Eyes.after(cam: Camera, dt: number, now: number, speed: number, mode: string, age: number, hx: number, hz: number, from: number?)
 	clean = cam.CFrame
 	local p = cam.CFrame.Position
 	local d = math.sqrt((hx - p.X) ^ 2 + (hz - p.Z) ^ 2)
-	local j = thump(mode, age, d)
+	local j = thump(mode, age, d, from)
 	bobAmount += ((speed > 1.5 and (speed > Pace.loud and 1 or 0.42) or 0) - bobAmount) * (1 - math.exp(-dt * 7))
 	bob += dt * (speed > Pace.loud and 10.5 or 7.5)
 	local up, side = math.sin(bob * 2) * 0.075 * bobAmount, math.sin(bob) * 0.06 * bobAmount

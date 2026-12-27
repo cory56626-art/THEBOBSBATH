@@ -39,7 +39,7 @@ local first = Place.spots[random:NextInteger(1, #Place.spots)]
 local him = Brain.new(first[1], first[2], random:NextNumber(-3, 3), workspace:GetServerTimeNow(), random)
 
 local function told()
-	return { mode = him.mode, since = him.since, who = him.who, turn = him.turn, x = him.x, z = him.z, yaw = him.yaw, count = him.count }
+	return { mode = him.mode, since = him.since, who = him.who, from = him.from, x = him.x, z = him.z, yaw = him.yaw, count = him.count }
 end
 
 -- a place out of his sight and a good way from him and from everybody else
@@ -150,7 +150,7 @@ RunService.Heartbeat:Connect(function()
 		-- a few seconds to look around before he can find you
 		if life.awake and root and now - life.since > 4 then
 			local p, v = root.Position, root.AssemblyLinearVelocity
-			table.insert(people, { id = player.UserId, x = p.X, z = p.Z, speed = math.sqrt(v.X * v.X + v.Z * v.Z) })
+			table.insert(people, { id = player.UserId, x = p.X, z = p.Z, speed = math.sqrt(v.X * v.X + v.Z * v.Z), vx = v.X, vz = v.Z })
 			by[player.UserId] = player
 		end
 	end
@@ -163,7 +163,7 @@ RunService.Heartbeat:Connect(function()
 		count = him.count
 		if him.mode == "catch" and by[him.who] then taken(by[him.who], him.who) end
 		mode:FireAllClients(told())
-		Tapes.all(string.format("he: %s", him.mode))
+		Tapes.all(string.format("he: %s%s", him.mode, him.why ~= "" and " (" .. him.why .. ")" or ""))
 	end
 	if now - sent > 0.045 then
 		sent = now

@@ -42,7 +42,7 @@ for i = 1, math.floor(mins * 60 * 60) do
 			if dir.Magnitude < 1 then step += 1 else dir = dir.Unit end
 		end
 		local n = Him.now
-		if plan == "stand" and (n.mode == "notice" or n.mode == "run") then
+		if plan == "stand" and n.mode == "run" then
 			dir = V.new(0, 0, 0)
 			local h = Him.root.Position
 			e.me.yaw = math.atan2(-(h.X - p.X), -(h.Z - p.Z))
@@ -59,7 +59,7 @@ for i = 1, math.floor(mins * 60 * 60) do
 	local n = Him.now
 	if n.mode ~= was then
 		local p = root and root.Parent and root.Position or V.new(0, 0, 0)
-		say("he: %-7s you are %.0f studs away%s", n.mode, flat(Him.root.Position, p), n.mode == "notice" and string.format(", he turns %.0f degrees", math.deg(n.turn)) or "")
+		say("he: %-7s you are %.0f studs away", n.mode, flat(Him.root.Position, p))
 		was = n.mode
 	end
 	-- nothing may jump
@@ -84,10 +84,10 @@ for i = 1, math.floor(mins * 60 * 60) do
 	end
 	lastPose = pose
 	-- sound and feet on the same clock
-	if (n.mode == "run" or n.mode == "walk") and not Him.mine and Him.time - n.since > 0.4 then
-		local s_ = n.mode == "run" and s.run or s.walk
+	if (n.mode == "run" or n.mode == "walk" or n.mode == "prowl") and not Him.mine and Him.time - n.since > 0.4 then
+		local s_ = s[n.mode]
 		local L = Beat[n.mode].length
-		local off = math.abs((s_.TimePosition - Beat.at(n.mode, Him.time - n.since) + L / 2) % L - L / 2)
+		local off = math.abs((s_.TimePosition - Beat.at(n.mode, Him.time - n.since, n.from) + L / 2) % L - L / 2)
 		syncWorst = math.max(syncWorst, off)
 		if n.mode == "run" and not s.scream.IsPlaying then say("NO SCREAM while he runs") end
 	end
