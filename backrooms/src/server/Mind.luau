@@ -1,7 +1,7 @@
 --!strict
 --!native
 -- Where he thinks you are.  He never gets told: he keeps 160 guesses of where you could be by now, and moves each of them the way a scared person would go.
--- What he sees strikes guesses out, what he hears pulls them together, and he remembers which places people went to before.
+-- What he sees strikes guesses out, seeing somebody pulls them all together, and he remembers which places people went to before.
 local Ways = require(script.Parent:WaitForChild("Ways"))
 
 local Mind = {}

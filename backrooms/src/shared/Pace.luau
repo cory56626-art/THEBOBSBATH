@@ -3,5 +3,5 @@
 return {
 	walk = 12,
 	run = 23,
-	loud = 15, -- anybody faster than this is running, and he can hear it
+	loud = 15, -- anybody faster than this is running: their own steps sound heavier
 }

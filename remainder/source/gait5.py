@@ -20,6 +20,8 @@ def lay(x,y,pit,fl=.24):                                                        
 def noise(t,seed,f=.7):
     r=np.random.default_rng(seed); return sum(a*np.sin(PI2*f*w*t+p) for a,w,p in zip((.6,.45,.3),(1.,1.63,2.41),r.uniform(0,PI2,3)))
 class Run:
+    HOLD=.78                                                                                                                          # how still the head is held against the body
+    def shape(s,P,ph,N): pass                                                                                                         # looser movement changes the body here (gait7)
     def __init__(s,T,t0,t1,stop=None,seed=1,v=None,first=1,reach=None,HZ=240,grab=None):
         """T: when each foot lands.  stop: index in T of the landing where it stops dead"""
         s.T=np.array(T,float); s.t=np.arange(t0,t1+1e-6,1/HZ); t=s.t; n=len(t); T_=s.T; med=np.median(np.diff(T_)); e=np.r_[T_[0]-med*np.arange(6,0,-1),T_,T_[-1]+med*np.arange(1,7)]; i0=np.arange(len(e))-6
@@ -44,7 +46,7 @@ class Run:
         P['L1p']=D(-29)-D(70)*w(.04)+D(4)*N(17); P['L1q']=D(31)+D(17)*w(.04)+D(3)*N(18)
         P['L2p']=D(6)-D(60)*w(.115)+D(5)*N(19); P['L2q']=D(12)+D(20)*w(.10)
         P['L3p']=D(10)-D(62)*w(.185)+D(6)*N(20); P['L3q']=D(2)+D(16)*w(.17); P['Lc']=D(26)+D(12)*w(.27); P['Lt']=D(20)+D(10)*w(.2)
-        s.D_=0.
+        s.shape(P,ph,N); s.D_=0.
         if stop is not None:                                                                                                          # it stops dead: every part keeps the speed it had and swings itself out
             u=np.clip(t-ts,0,None); h=1/HZ; br=np.sin(PI2*u*.23)*ss(u/1.5)
             stand=dict(y=0.,z=1.495,pyaw=D(0),proll=D(2),p0=D(2),p1=D(5),p2=D(17),r0=D(1),r1=D(-2),r2=D(5),syaw=D(-3),np=D(24),nr=D(47),R1p=D(5),R1q=D(11),R2p=D(9),R2q=D(3),R3p=D(5),R3q=D(1),Rc=D(13),Rt=D(12),L1p=D(1),L1q=D(10),L2p=D(9),L2q=D(3),L3p=D(6),L3q=D(1),Lc=D(16),Lt=D(12))
@@ -98,7 +100,7 @@ class Run:
         pel=H+d0*.10; wa=pel+d0*L[0]; ch=wa+d1*L[1]; nk=ch+d2*L[2]; sl=lat(P['syaw'],-P['r2']*.9); l=nzv(sl-d2*(sl*d2).sum(-1,keepdims=True)); f=np.cross(l,d2)
         # the head: held still against all of that
         nd=up(P['np'],P['nr']); hx=nk+nd*L[3]; from scipy.ndimage import gaussian_filter1d as gf; sm=hx.copy(); k=int(np.searchsorted(s.t,s.ts)); w=ss((s.ts-.02-s.t)/.25)[:,None]
-        off=hx-H; st=H.copy(); st[:,2]=gf(H[:,2],44,mode='nearest'); st[:,1]=gf(H[:,1],44,mode='nearest'); still=st+gf(off,30,axis=0,mode='nearest'); hx=hx*(1-.78*w)+still*.78*w; nd=nzv(hx-nk); hd=nk+nd*L[3]
+        off=hx-H; st=H.copy(); st[:,2]=gf(H[:,2],44,mode='nearest'); st[:,1]=gf(H[:,1],44,mode='nearest'); still=st+gf(off,30,axis=0,mode='nearest'); hx=hx*(1-s.HOLD*w)+still*s.HOLD*w; nd=nzv(hx-nk); hd=nk+nd*L[3]
         s.J=dict(pel=pel,waist=wa,chest=ch,neck=nk,head=hd,f_pel=np.cross(lp,d0),f_waist=np.cross(nzv(lp*.5+l*.5),d1),f_chest=f,f_neck=np.cross(nzv(l*.6+Vv(0*P['x'],1,0)*.4),nd)); s.nd=nd; s.hip=H; s.lp=lp
         shp={1:nk-d2*.12+l*.30+f*.02,-1:nk-d2*.10+l*-.30+f*.04}; s.arm={}
         for sg,m in((1,'L'),(-1,'R')):

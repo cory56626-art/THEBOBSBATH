@@ -1,5 +1,6 @@
 --!strict
--- What you hear.  When he chases you he is EXTREMELY loud.  Until then he creeps, and you barely hear him.  In the same room he is perfectly clear; with a wall between you he is muffled, and nothing else ever muffles him.
+-- What you hear.  When he chases you he is EXTREMELY loud, and his feet are louder than his voice: he has no mouth, so his scream only comes out through his skin.
+-- His steps are never muffled in the same room.  With a wall between you all of him is.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -13,12 +14,14 @@ local METRE = 3
 local db = function(v: number): number return 10 ^ (v / 20) end
 
 local group, eq, room
+local floor -- everything his feet do goes through here first
 local run, walk, prowl, scream, hum
 local kill, drag, stomp -- the end: up to the drag in one piece, the carpet under you, the lens
 local slam, tread -- the last step before he stands still, with room to ring out
-local VOICE = 2.4 -- these go well past the top; the lid below keeps them clean
-local LOUD: { [string]: number } = { run = 2.6, prowl = 0.24, walk = 0.2, drag = 0.9 } -- the creeping stays far under the lid, so near and far really sound near and far
-local LAST: { [string]: number } = { run = 2.6, prowl = 0.24, walk = 0.36, drag = 0.5 }
+local VOICE = 2 -- the lid below lets only so much through at once: what his voice gives up, his feet get
+local LOUD: { [string]: number } = { run = 2.6, prowl = 0.38, walk = 0.36, drag = 0.8 } -- well past the top when he runs; the lid keeps it clean.  The creeping stays under it, so near and far really sound near and far
+local LAST: { [string]: number } = { run = 2.6, prowl = 0.38, walk = 0.65, drag = 0.45 }
+local WEIGHT = 5 -- dB more of the part of a step that a phone or a tablet can play.  The deepest part of it they can't
 local steps: { Sound } = {}
 local wall = 0 -- 0 same room, 1 a wall between you
 local cut = 1 -- the scream's own switch
@@ -59,6 +62,12 @@ function Ears.load(root: BasePart): { Instance }
 	lid.Priority = 2
 	lid.Parent = group
 	group.Parent = SoundService
+	floor = Instance.new("SoundGroup")
+	floor.Name = "Feet"
+	local press = Instance.new("EqualizerSoundEffect")
+	press.LowGain, press.MidGain, press.HighGain = 0, WEIGHT, 0
+	press.Parent = floor
+	floor.Parent = group
 	room = Instance.new("SoundGroup")
 	room.Name = "Room"
 	room.Parent = SoundService
@@ -66,11 +75,11 @@ function Ears.load(root: BasePart): { Instance }
 	local feet, mouth = Instance.new("Attachment"), Instance.new("Attachment")
 	feet.Position, mouth.Position = Vector3.new(0, 1.2, 0), Vector3.new(0, 7, 0)
 	feet.Parent, mouth.Parent = root, root
-	run = sound("Run", Assets.run, feet, true, group)
-	walk = sound("Walk", Assets.walk, feet, true, group)
-	prowl = sound("Prowl", Assets.prowl, feet, true, group)
-	slam = sound("Slam", Assets.slam, feet, false, group)
-	tread = sound("Tread", Assets.tread, feet, false, group)
+	run = sound("Run", Assets.run, feet, true, floor)
+	walk = sound("Walk", Assets.walk, feet, true, floor)
+	prowl = sound("Prowl", Assets.prowl, feet, true, floor)
+	slam = sound("Slam", Assets.slam, feet, false, floor)
+	tread = sound("Tread", Assets.tread, feet, false, floor)
 	scream = sound("Scream", Assets.scream, mouth, true, group)
 	kill = sound("Kill", Assets.kill, feet, false, group)
 	drag = sound("Drag", Assets.drag, feet, true, group)

@@ -4,7 +4,7 @@ import sys, os, json, base64, struct, numpy as np
 from concurrent.futures import ProcessPoolExecutor
 H = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, H + '/../remainder/source')
 from shots5 import RUN_T, RUN_L; from wshots import WT, WL
-from gait5 import *; from walk5 import Walk; from split import bone_names; from rig5 import P0 as REST, NB
+from gait5 import *; from gait7 import Run7 as Run, Lope7, Walk7 as Walk; from split import bone_names; from rig5 import P0 as REST, NB
 from kill6 import Kill, Drag, lens, turned, STILL, SLAM, TURN, GO; from scipy.spatial.transform import Rotation as Ro
 SC = 3.                                                       # studs in a metre
 from pace import RUN_X, RUN_V, WALK_X, PROWL_X, PROWL_V                         # how much quicker than the test videos he goes in the game
@@ -28,7 +28,7 @@ def mix(a, b, w):                                             # a towards b
     q0, q1 = Ro.from_matrix(a[:, :3, :3]).as_quat(), Ro.from_matrix(b[:, :3, :3]).as_quat(); q1 = q1 * np.sign((q0 * q1).sum(1, keepdims=True)); q = q0 * (1 - w) + q1 * w; o = a.copy(); o[:, :3, :3] = Ro.from_quat(q / np.linalg.norm(q, axis=1, keepdims=True)).as_matrix(); o[:, :3, 3] = a[:, :3, 3] * (1 - w) + b[:, :3, 3] * w; return o
 rep = lambda T, L, n: np.concatenate([T + L * k for k in range(-1, n)])
 def loop(kind):
-    if kind in ('run', 'prowl'): X, v = (RUN_X, RUN_V) if kind == 'run' else (PROWL_X, PROWL_V); L, hz = RUN_L / X, 60 if kind == 'run' else 40; r = Run(rep(RUN_T / X, L, 5), -.2, 3.2 * L, v=v, seed=8, first=1); dist = lambda t: v * t; look = lambda x: V(x + 30, 0, 1.3)
+    if kind in ('run', 'prowl'): X, v = (RUN_X, RUN_V) if kind == 'run' else (PROWL_X, PROWL_V); L, hz = RUN_L / X, 60 if kind == 'run' else 40; r = (Run if kind == 'run' else Lope7)(rep(RUN_T / X, L, 5), -.2, 3.2 * L, v=v, seed=8, first=1); dist = lambda t: v * t; look = lambda x: V(x + 30, 0, 1.3)
     else: L, hz = WL / WALK_X, 30; r = Walk(rep(WT / WALK_X, L, 5), -.2, 3.2 * L, seed=5, first=1); dist = lambda t: r.SL * float(r.phi(t)); look = lambda x: V(x + 30, 0, 1.6)
     n = int(round(L * hz)); o = []; d = []
     for i in range(n):

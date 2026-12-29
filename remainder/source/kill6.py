@@ -1,6 +1,6 @@
 # What he does when he reaches you.  Hits you at full sprint, rips you off the floor up to his face, holds you there without a sound,
 # drives you into the floor, finds the camera with his head, takes your leg, turns round.  Then the drag: his run with one arm behind him.
-from gait5 import *; from shots5 import RUN_T, RUN_L; from scipy.interpolate import PchipInterpolator
+from gait5 import *; from gait7 import Run7; from shots5 import RUN_T, RUN_L; from scipy.interpolate import PchipInterpolator
 UP, STILL, SLAM, TURN, GO = .72, 1.62, 2.00, 3.22, 3.62       # seconds after the touch: at his face / the wind-up / the floor / he turns / he runs
 def keys(u, K):                                               # through these moments, no overshoot
     t = [k[0] for k in K]; return np.stack([PchipInterpolator(t, [np.atleast_1d(k[1])[i] for k in K])(np.clip(u, t[0], t[-1])) for i in range(len(np.atleast_1d(K[0][1])))], -1)
@@ -46,7 +46,7 @@ class Kill(Run):
         hr[:, 2] = np.maximum(hr[:, 2], .20); hl[:, 2] = np.maximum(hl[:, 2], .20); arm(s, -1, on, hr + o, dr, nv(cst(-.30, -.42, -.95) * (1 - out) + cst(-.25, -1., -.30) * out), D(10) + D(16) * near + D(30) * anch, D(60) * (1 - anch))
         arm(s, 1, on * (1 - ss((u - TURN) / .35)), hl + o, dl, nv(cst(-.30, .42, -.95) * (1 - out) + cst(-.25, 1., -.30) * out), D(12) + D(16) * near, D(50) * (1 - la)); s.L = lens
 BACK, HAND = (-.42, -.34, .74), (-.80, -.05, -.60)            # where the hand with your ankle in it is while he runs, and which way it points
-class Drag(Run):
+class Drag(Run7):
     def __init__(s, X, v, secs):
         T = np.concatenate([RUN_T + RUN_L * k for k in range(-1, 4)]) / X; super().__init__(T, -.2, 2.6 * RUN_L / X, v=v, seed=8, first=1); P = s.P; ph = s.ph; P['syaw'] = P['syaw'] * .55 + D(-20); P['r2'] = P['r2'] + D(3); s.build(); n = len(s.t); c = lambda d: np.cos(PI2 * (ph - d)); base = np.stack([P['x'], 0 * ph, 0 * ph], -1)
         w = base + np.array(BACK) + np.stack([.05 * c(.3), .03 * c(.1), .05 * np.cos(2 * PI2 * (ph - .2))], -1); cst = lambda *v: np.tile(np.array(v, float), (n, 1)); arm(s, -1, np.ones(n), w, nv(cst(*HAND)), nv(cst(-.4, -1., .1)), np.full(n, D(40)), np.zeros(n))

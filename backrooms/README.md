@@ -2,21 +2,31 @@
 
 Everything in here is new: nothing comes from any older game. All rights reserved.
 
-You wake up in the yellow rooms holding a camera. Remainder is in there. He creeps around, and you barely hear it. The instant he sees you he runs, screaming. Touch = caught.
+You wake up in the yellow rooms holding a camera. Remainder is in there. He can't hear you and he can't smell you. He can only see, with eyes nobody can see. The instant he sees you he runs, screaming through a face with no mouth. Touch = caught.
 
 - `src/shared` rooms, his movement (baked from the approved run and walk in `../remainder`), the one clock his feet, sound and position share
 - `src/server` puts the rooms up, runs his brain, wakes people up, writes play notes to the DataStore `BackroomsTapes` (no names)
-- `src/client` his body, the sound (muffled only behind a wall), the camera in your hands, the lamps, the screen
+- `src/client` his body (`Him.luau`) and the weight in it (`Loose.luau`), the sound (muffled only behind a wall), the camera in your hands, the lamps, the screen
 - `tools/build.sh OUT.rbxl` builds it. `tools/cloud.py publish OUT.rbxl` puts it live, `--save` keeps it as a version nobody plays
 - `assets/ids.json` everything uploaded to Roblox
 
 ## How he thinks (`src/server`)
-He never knows anything he hasn't seen or heard, and never sees through walls.
-- `Brain.luau` what he does. Sees you: runs that instant. He comes straight, or round the other side when playing it out in his head says that gets you sooner. Loses you: runs to the corner, stops dead, listens, then hunts quietly at a lope (`prowl`). Hears you: comes by a way you can't see
-- `Mind.luau` where he thinks you are: 160 guesses that run the way scared people run. Seeing an empty place strikes guesses out, a sound pulls them together, and places people went before count more
+He has eyes and nothing else. He never knows anything he hasn't seen, never sees through walls, and running or walking near him makes no difference.
+- `Brain.luau` what he does. Sees you: runs that instant. He comes straight, or round the other side when playing it out in his head says that gets you sooner. You go round a corner: he works out which way you must have gone and keeps running there, looks, tries the next likeliest. After 5.6 s of that he stops dead, looks round, then hunts at a lope (`prowl`)
+- `src/shared/Look.luau` which way his head points while he looks for you. The server sees where it says (96 degrees to each side of his face) and every screen turns his head and shoulders the same way, so what you see is what he sees. Behind his back you are safe until you touch him
+- `Mind.luau` where he thinks you are: 160 guesses that run the way scared people run. Seeing an empty place strikes guesses out, seeing you pulls them together, and places people went before count more
 - `Ways.luau` + `WaysData.luau` the map in his head. **Rooms changed? Run `lune run tools/ways.luau`**
-- What beats him: breaking his line of sight, corners (he turns wide at speed), and not running once he can't see you
-- His loudness: chase about -6.5 LUFS at any distance in the room; creeping about -18 next to you, fading to nothing at 40 metres. Keep that gap, it is what makes the chase explode
+- What beats him: breaking his line of sight more than once in a row, staying behind him, and corners (he turns wide at speed)
+
+## How he moves
+- `remainder/source/gait7.py` the approved run and walk, loosened: same legs, same steps, but every part of him is later than the one before it, both arms sweep and no two strides are the same size. The creep is its own movement now, not the run in slow motion
+- `src/client/Loose.luau` adds what no clip can know: arms, hands and fingers trail when he turns and swing on when he stops, he leans into corners, planted feet stay where they are, hands brush the carpet and never go under it. Off while he has somebody in his hands, except the arm that hangs free
+- `tests/play/moves.luau` + `moves.py` measure it: sliding feet, hands in the floor, jerks
+
+## Loudness
+- Chase about -6.6 LUFS at any distance in the room, his feet about 7 dB over his voice. Creeping and walking about -10 next to you, fading to nothing at 40 metres
+- His feet have their own path (`Feet` in `Ears.luau`) with 5 dB more of the part a phone can play
+- The scream is the approved one with a shut face over it (`remainder/source/sealed.py`). That is the only thing ever muffled in the same room
 
 ## Speed and loudness
 - You: `src/shared/Pace.luau` (walk 12, run 23 studs a second). Him: `tools/pace.py` (run 25.2, hunting 14.1, walk 3), then `tools/bake.py` and `tools/sounds.py`
@@ -24,9 +34,10 @@ He never knows anything he hasn't seen or heard, and never sees through walls.
 - `tools/ready.py 100` before publishing: a sound Roblox is still reviewing plays as silence
 
 ## Rules
-- Approved, don't change: his run, walk, footsteps, scream, the quiet creep and the instant chase
+- Approved, don't change: his footsteps and when they land, the voice under the scream, the instant chase
+- He can't hear or smell. He has no mouth, so the scream is muffled. His eyes can't be seen
 - The kill (`src/shared/Kill.luau`): off the floor and up to his face, silence, the floor, dragged off by one leg, an empty hall, and then he comes back for the camera. It is worked out from where he touched you, the same on the server and on every screen. `src/client/Limp.luau` moves the body, `tools/ending.py` makes its sounds, `remainder/source/kill6.py` is his movement
-- The chase is loud, the creeping is quiet. Muffled only when there's a wall between you
+- The chase is loud. His footsteps are muffled only when there's a wall between you
 - He is all black, no face
 - No entities in places that have none
 
@@ -34,6 +45,6 @@ He never knows anything he hasn't seen or heard, and never sees through walls.
 - `tests/play/lives.luau run|stand MINUTES SEED` plays whole lives with both halves of the game in a pretend Roblox (`PLACE=file.rbxl`)
 - `tests/play/two.luau` a second person joins, gets caught, leaves. `tests/play/lamps.luau` how many lamps burn. `tests/play/film.luau SEED OUT.json` what the camera saw
 - `tests/kill.luau` kills people all over the place and checks every one of them. `tests/play/film.luau SEED OUT.json 10 [other]` writes down what the camera sees of one, ten times a second
-- `tests/chase.luau 23 hide|runner|loop` an hour of games against a so-so runner or a good one (`PART=1` to `4`: a quarter each, to run four at once). `tests/circle.luau` nobody beats him by running in circles. `tests/ways.luau`, `place.luau`, `clips.luau` the map in his head, finding the way, his movement against the approved videos
+- `tests/chase.luau 23 hide|runner|loop` an hour of games against a so-so runner or a good one (`PART=1` to `4`: a quarter each, to run four at once). `tests/circle.luau` nobody he sees beats him by running in circles. `tests/find.luau` how long he takes to find somebody. `tests/ways.luau`, `place.luau`, `clips.luau` the map in his head, finding the way, his movement against the approved videos
 - `cloud.py run tests/real.luau VERSION` every piece on Roblox's machines. `cloud.py live tests/watch.luau VERSION` a real private server
 - `tools/bake.py` needs `../remainder/source/web/lampsC.json` and `lampsD.json`, which `../remainder/source` makes

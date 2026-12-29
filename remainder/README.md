@@ -9,25 +9,28 @@ An entity for a Roblox Backrooms game that is still being planned. This folder i
 - `videos/remainder_walk.mp4`: past you, down the hall at you, then he crosses the hall and notices you
 
 ## What he is
-- About 10 feet tall, all black, a normal-size head with no face. Clothes and body are one piece.
+- About 10 feet tall, all black, a normal-size head with no face: no mouth, and eyes nobody can see. Clothes and body are one piece.
 - His right hand has seven long fingers. The neck bends sideways to fit under the ceiling.
 - Lives in the yellow rooms. He is just there. No trick to make him appear.
+- He can't hear and can't smell. He can only see.
 - Runs at you screaming the whole time. One touch kills.
 
 ## Status
 | Part | File | |
 |---|---|---|
-| Run | `source/gait5.py` | approved |
+| Run | `source/gait5.py`, loosened in `source/gait7.py` | legs and steps approved, the rest of him now moves much more |
 | Run footsteps | `sounds/remainder_sprint_v8.mp3` and `_loop.wav` | approved |
 | Walk footsteps | `sounds/remainder_walk_v6.mp3` and `_loop.wav` | approved |
-| Scream | `sounds/remainder_scream_v2_loop.wav` | in the approved run video |
-| Walk, and the twist to face you | `source/walk5.py` | approved |
-| Body in parts for Roblox | `roblox/remainder.fbx` | done, not uploaded yet |
+| Voice | `sounds/remainder_scream_v2_loop.wav` | in the approved run video |
+| Scream | `sounds/remainder_scream_v3.mp3` and `_loop.wav`, made by `source/sealed.py` | the same voice, muffled: he has no mouth |
+| Walk, and the twist to face you | `source/walk5.py`, loosened in `source/gait7.py` | legs and steps approved |
+| Creep (looking for you) | `source/gait7.py`, `Lope7` | low, long, knuckles near the carpet |
+| Body in parts for Roblox | `roblox/remainder.fbx` | in the game |
 
 Don't change an approved part without asking first.
 
 ## Rules for the game
-- Footsteps and scream are EXTREMELY loud, and clear when he is in the same room. Muffled only when there is a wall between you.
+- Footsteps are EXTREMELY loud, and clear when he is in the same room, louder than his voice. Muffled only when there is a wall between you. The scream is always muffled, by his own skin.
 - One voice that never stops for breath. It cuts off the moment he touches you.
 - Every step lands exactly on its footstep sound. The landing times are `RUN_T` in `source/shots5.py` and `WT` in `source/wshots.py`.
 - Both legs are good. No limp.

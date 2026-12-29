@@ -1,13 +1,14 @@
 --!strict
 --!native
--- What Remainder does.  He only knows what he has seen and heard.  See you: he runs, that instant, screaming, and cuts you off instead of following you.
--- Lose you: he goes quiet and searches where you could be by now (Mind).  Hear you run: he comes, by a way you can't see.
+-- What Remainder does.  He can't hear and he can't smell.  He can only see, and only where his head points (Look), so he keeps looking round.
+-- See you: he runs, that instant, screaming, and cuts you off instead of following you.  Lose you: he goes quiet, works out where you could be by now (Mind), and goes and looks there.
 -- No Roblox objects in here, only numbers, so whole chases can be played out in a test.
 local Shared = script.Parent.Parent:FindFirstChild("ReplicatedStorage") or game:GetService("ReplicatedStorage")
 local Place = require(Shared:WaitForChild("Shared"):WaitForChild("Place"))
 local Beat = require(Shared:WaitForChild("Shared"):WaitForChild("Beat"))
 local Pace = require(Shared:WaitForChild("Shared"):WaitForChild("Pace"))
 local Kill = require(Shared:WaitForChild("Shared"):WaitForChild("Kill"))
+local Look = require(Shared:WaitForChild("Shared"):WaitForChild("Look"))
 local Ways = require(script.Parent:WaitForChild("Ways"))
 local Mind = require(script.Parent:WaitForChild("Mind"))
 
@@ -17,18 +18,15 @@ local Brain = {}
 Brain.__index = Brain
 
 local SEES = 120 -- studs, down a long hallway
-local SIDE = math.rad(112) -- how far round he can see without turning
-local HEARS = 62 -- somebody running, even behind walls
-local STEPS = 12 -- somebody walking; more when he stands still and listens
-local KNOWS = 0.55 -- seconds he still knows where you are after you turn a corner
-local TRUSTS = 2.4 -- then he runs on to where you should be by now.  Nobody there, or this long blind: he has lost you
+local TOUCHES = 4 -- this close behind him you are against his back
+local KNOWS = 0.9 -- seconds he still knows where you are after you turn a corner: he saw which way you went
+local TRUSTS = 5.6 -- then he works out which way you must have gone, runs there, looks, and tries the next likeliest.  This long blind: he has lost you
 local SOONER = 0.9 -- he only goes round if it gets him to you this many seconds earlier
 local TURNS = 145 -- degrees a second while he runs: straight ahead he beats you, corners are your chance
-local CLOSE = 10 -- while he chases, he hears you running this close, so a corner alone doesn't lose him
 local TOUCH = 3.4 -- middle of him to middle of you
 local REACH = 6.5 -- this close for a second in all, and his arms get you anyway
-local HOT = 20 -- seconds he keeps searching hard after the last sight or sound of you
-local QUIET = 45 -- this long with nothing, and he gets a feeling which part of the place you are in
+local HOT = 20 -- seconds he keeps searching hard after the last sight of you
+local STROLLS = 7 -- seconds he walks about before he gets restless and goes looking again
 local FAST, LOPE, SLOW = 25.2, 14.1, 3.05 -- his three gaits, studs a second
 
 local function wrap(a: number): number
@@ -43,7 +41,7 @@ function Brain.new(x: number, z: number, yaw: number, now: number, random: any)
 	local self = setmetatable({
 		x = x, z = z, yaw = yaw, mode = "stand", since = now, who = 0, count = 1, from = nil :: number?, pace = 0, why = "",
 		wait = now + 4, way = nil :: any, step = 1, look = 0, plan = 0, muse = now, seenAt = -99, lx = 0, lz = 0, lvx = 0, lvz = 0, stopAt = nil :: number?,
-		clue = -99, heard = 0, near = 0, at = nil :: any, plan_ = nil :: any, quiet = now, random = random, goal = 0, sure = 0, cut = 0, checks = false, last = nil :: number?, mind = Mind.new(random),
+		clue = -99, near = 0, at = nil :: any, plan_ = nil :: any, random = random, goal = 0, sure = 0, cut = 0, checks = false, last = nil :: number?, mind = Mind.new(random),
 	}, Brain)
 	return self
 end
@@ -67,11 +65,16 @@ function Brain:gait(mode: string, now: number, why: string)
 	self:enter(mode, now, why, from, pace)
 end
 
-function Brain:sees(p: Person): boolean
+-- which way his face points
+function Brain:faces(now: number): number
+	return self.yaw + Look.at(self.mode, now - self.since, self.count)
+end
+
+function Brain:sees(p: Person, now: number): boolean
 	local dx, dz = p.x - self.x, p.z - self.z
 	local d = math.sqrt(dx * dx + dz * dz)
 	if d > SEES then return false end
-	if d > 9 and self.mode ~= "run" and math.abs(wrap(toward(dx, dz) - self.yaw)) > SIDE then return false end
+	if d > TOUCHES and self.mode ~= "run" and math.abs(wrap(toward(dx, dz) - self:faces(now))) > Look.SIDE then return false end
 	return Place.clear(self.x, self.z, p.x, p.z)
 end
 
@@ -158,7 +161,7 @@ local function play(me: number, you: number, vx: number, vz: number, c: number, 
 	return AHEAD + far(own, you) / 20
 end
 
--- the way to somebody he can see or hear: straight at them, or round the other side if that gets them sooner
+-- the way to somebody he can see: straight at them, or round the other side if that gets them sooner
 function Brain:hunt(x: number, z: number, vx: number, vz: number)
 	local dx, dz = x - self.x, z - self.z
 	local d = math.sqrt(dx * dx + dz * dz)
@@ -219,28 +222,19 @@ function Brain:sneak(to: number)
 	self.way, self.step = way, 1
 end
 
--- eyes and ears, ten times a second
-function Brain:sense(now: number, people: { Person }): (Person?, Person?)
+-- his eyes, ten times a second
+function Brain:sense(now: number, people: { Person }): Person?
 	local mode = self.mode
 	local seen, best = nil :: Person?, math.huge
 	for _, p in people do
-		if self:sees(p) then
+		if self:sees(p, now) then
 			local d = (p.x - self.x) ^ 2 + (p.z - self.z) ^ 2
 			-- the one he is after counts as closer: he doesn't let go because somebody else walks past
 			if mode == "run" and p.id == self.who then d *= 0.35 end
 			if d < best then best, seen = d, p end
 		end
 	end
-	if seen then return seen, nil end
-	local heard = nil :: Person?
-	best = math.huge
-	local still = mode == "stand" or mode == "rest" or mode == "halt"
-	for _, p in people do
-		local d = math.sqrt((p.x - self.x) ^ 2 + (p.z - self.z) ^ 2)
-		local reach = p.speed > Pace.loud and HEARS or p.speed > 2 and (still and STEPS * 1.6 or STEPS) or 0
-		if d < reach and d / reach < best then best, heard = d / reach, p end
-	end
-	return nil, heard
+	return seen
 end
 
 function Brain:step_(now: number, dt: number, people: { Person })
@@ -253,7 +247,7 @@ function Brain:step_(now: number, dt: number, people: { Person })
 		self.yaw = wrap(self.yaw)
 		if t >= plan.stomp then
 			-- the foot he stops on is the one on the camera
-			self.who, self.clue, self.quiet = 0, -99, now
+			self.who, self.clue = 0, -99
 			self.wait = now + self.random:NextNumber(5, 10)
 			self.mind:blank()
 			self:enter("halt", self.since + plan.stomp, "done with you")
@@ -264,57 +258,35 @@ function Brain:step_(now: number, dt: number, people: { Person })
 	if now >= self.look then
 		local gap = math.min(0.3, now - self.look + 0.1)
 		self.look = now + 0.1
-		local seen, heard = self:sense(now, people)
+		local seen = self:sense(now, people)
 		local here = Ways.at(self.x, self.z)
-		if seen and mode == "halt" and t < 0.45 then seen, heard, self.look = nil, nil, now end -- finish stopping first, or it looks like a hiccup
+		if seen and mode == "halt" and t < 0.45 then seen, self.look = nil, now end -- finish stopping first, or it looks like a hiccup
 		if seen then
 			if self.mode ~= "run" then
 				if now - self.clue < HOT then self.mind:learn(seen.x, seen.z) end
 				self.who, self.near = seen.id, 0
-				self.plan, self.cut = 0, 0
+				self.plan, self.cut, self.checks = 0, 0, false
 				self:gait("run", now, string.format("saw you %.0f studs away", math.sqrt((seen.x - self.x) ^ 2 + (seen.z - self.z) ^ 2)))
 				mode, t = "run", 0
 			elseif seen.id ~= self.who then
 				self.who, self.plan = seen.id, 0
 			end
-			self.seenAt, self.clue, self.quiet = now, now, now
+			self.seenAt, self.clue = now, now
 			self.lx, self.lz, self.lvx, self.lvz = seen.x, seen.z, seen.vx or 0, seen.vz or 0
 		else
-			if heard then
-				local d = math.sqrt((heard.x - self.x) ^ 2 + (heard.z - self.z) ^ 2)
-				if mode == "run" and heard.id == self.who and (d < CLOSE or now - self.seenAt < KNOWS) then
-					-- right behind the wall: as good as seeing you
-					self.seenAt, self.clue = now, now
-					self.lx, self.lz, self.lvx, self.lvz = heard.x, heard.z, heard.vx or 0, heard.vz or 0
-				elseif mode ~= "run" and now > self.heard then
-					self.heard = now + 0.5
-					self.clue, self.quiet = now, now
-					self.mind:fix(heard.x, heard.z, heard.vx or 0, heard.vz or 0, d * 0.16, here)
-					-- he heads for the sound, and stays on that way unless it has moved
-					local there = self.mind.at[1]
-					if mode ~= "prowl" or self.goal == 0 or Ways.far(self.goal, there) > 14 then
-						self.goal = there
-						self:sneak(there)
-					end
-					self.plan = now + 1.5
-					if mode ~= "prowl" and (mode == "walk" or t > 0.5) then
-						self:gait("prowl", now, string.format("heard you %.0f studs away", d))
-						mode, t = "prowl", 0
-					end
-				end
-			end
-			if mode ~= "run" then
+			if mode ~= "run" or self.checks then
 				self.muse += gap
 				if self.muse >= 0.2 then
 					self.mind:think(self.muse, here)
 					self.muse = 0
 				end
-				local x, z, yaw = self.x, self.z, self.yaw
+				local x, z, yaw = self.x, self.z, self:faces(now)
 				self.mind:strike(here, function(m: number): boolean
 					if m == here then return true end
 					if not Ways.sees(here, m) or Ways.far(here, m) > SEES then return false end
+					if mode == "run" then return true end
 					local dx, dz = Ways.x[m] - x, Ways.z[m] - z
-					return dx * dx + dz * dz < 81 or math.abs(wrap(toward(dx, dz) - yaw)) < SIDE
+					return dx * dx + dz * dz < 36 or math.abs(wrap(toward(dx, dz) - yaw)) < Look.SIDE
 				end)
 			end
 		end
@@ -328,21 +300,20 @@ function Brain:step_(now: number, dt: number, people: { Person })
 		local blind = now - self.seenAt
 		if prey and blind < KNOWS then self.lx, self.lz, self.lvx, self.lvz = prey.x, prey.z, prey.vx or 0, prey.vz or 0 end
 		if not prey then
-			self.who = 0
+			self.who, self.checks = 0, false
 			self.mind:blank()
 			self:gait("prowl", now, "you are gone")
 			return
 		end
 		if blind < KNOWS then self.stopAt = nil
-		elseif not self.stopAt and (blind >= TRUSTS or self.checks and self:left() < 4.5) then
+		elseif not self.stopAt and blind >= TRUSTS then
 			self.stopAt = self.since + Beat.nextStop("run", t, self.from)
 		end
 		if self.stopAt and now >= self.stopAt then
-			-- lost you.  The scream cuts off, he stops dead and listens.  Now he has to think
+			-- lost you.  The scream cuts off, he stops dead and looks round.  Now he has to think
 			self.who = 0
-			self.mind:fix(self.lx + self.lvx * 0.6, self.lz + self.lvz * 0.6, self.lvx, self.lvz, 10, Ways.at(self.x, self.z))
 			self.mind:learn(self.lx, self.lz)
-			self.goal, self.plan, self.muse = 0, 0, 0
+			self.goal, self.plan, self.muse, self.checks = 0, 0, 0, false
 			self.wait = now + self.random:NextNumber(1.7, 3)
 			self:enter("halt", self.stopAt, string.format("lost you after %.0f s", t))
 			return
@@ -353,10 +324,17 @@ function Brain:step_(now: number, dt: number, people: { Person })
 				self.checks = false
 				self:hunt(self.lx, self.lz, self.lvx, self.lvz)
 			else
-				self.cut, self.checks = 0, true
-				local gx, gz = Place.push(self.lx + self.lvx * blind * 0.8, self.lz + self.lvz * blind * 0.8, Place.girth)
-				if not Place.clear(self.lx, self.lz, gx, gz, 0.5) then gx, gz = self.lx, self.lz end
-				self:follow(gx, gz)
+				local here = Ways.at(self.x, self.z)
+				if not self.checks then
+					-- just gone.  You were here, you went that way: every guess starts from there
+					self.cut, self.checks, self.goal, self.muse = 0, true, 0, 0
+					self.mind:fix(self.lx, self.lz, self.lvx, self.lvz, 4, here)
+					self.mind:think(blind, here)
+				end
+				self.plan = now + 0.3
+				local old = self.goal
+				self.goal, self.sure = self.mind:best(here, old > 0 and old or nil)
+				if self.goal ~= old or self:left() < 4 then self:follow(Ways.x[self.goal], Ways.z[self.goal]) end
 			end
 		end
 		-- corners cost a body that size something; right next to you he whips round
@@ -381,7 +359,6 @@ function Brain:step_(now: number, dt: number, people: { Person })
 		self:go("prowl", now, dt, math.rad(200), 0.2)
 		if now - self.clue > HOT and now > self.wait then
 			self.wait = now + self.random:NextNumber(9, 18)
-			self.quiet = math.max(self.quiet, now - QUIET * 0.4)
 			self:gait("walk", now, "gave up looking hard")
 		end
 	elseif mode == "walk" then
@@ -392,21 +369,15 @@ function Brain:step_(now: number, dt: number, people: { Person })
 			if self.goal ~= old or self:left() < 3 then self:follow(Ways.x[self.goal], Ways.z[self.goal]) end
 		end
 		self:go("walk", now, dt, math.rad(90), 0.10)
-		if now - self.quiet > QUIET then
-			-- a feeling: roughly which part of the place somebody is in, never where
-			self.quiet = now - QUIET * 0.5
-			local p = #people > 0 and people[self.random:NextInteger(1, #people)] or nil
-			if p then
-				self.mind:fix(p.x, p.z, 0, 0, 34, Ways.at(self.x, self.z))
-				self.goal, self.plan, self.wait = 0, 0, now + 14
-				self:gait("prowl", now, "has a feeling")
-				return
-			end
+		if t > STROLLS and now - self.clue > HOT and not self.stopAt and self.wait - now > 1.5 then
+			self.goal, self.plan, self.wait = 0, 0, now + self.random:NextNumber(12, 20)
+			self:gait("prowl", now, "goes looking")
+			return
 		end
 		if now > self.wait then self.stopAt = self.stopAt or self.since + Beat.nextStop("walk", t, self.from) end
 		if self.stopAt and now >= self.stopAt then
 			self.wait = now + self.random:NextNumber(3.2, 5)
-			self:enter("rest", self.stopAt, "listens")
+			self:enter("rest", self.stopAt, "looks round")
 		end
 	elseif mode == "rest" or mode == "stand" or mode == "halt" then
 		if self.plan_ then

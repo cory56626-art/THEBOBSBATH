@@ -5,7 +5,7 @@ from scipy.signal import butter, sosfiltfilt
 out = sys.argv[1]; SR = 48000; src = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../remainder/sounds/'); r = np.random.default_rng(4)
 bp = lambda x, a, b: sosfiltfilt(butter(2, [a, b], 'band', fs=SR, output='sos'), x)
 def ogg(wav, name): subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', wav, '-c:a', 'libvorbis', '-q:a', '8', f'{out}/{name}.ogg'], check=True)
-for a, b in (('remainder_sprint_v8_loop', 'slam'), ('remainder_walk_v6_loop', 'tread'), ('remainder_scream_v2_loop', 'scream'), ('camera_drop', 'drop')): ogg(src + a + '.wav', b)
+for a, b in (('remainder_sprint_v8_loop', 'slam'), ('remainder_walk_v6_loop', 'tread'), ('remainder_scream_v3_loop', 'scream'), ('camera_drop', 'drop')): ogg(src + a + '.wav', b)
 # in the game he is quicker than in the videos: every step is the approved recording, untouched, only sooner; its tail hands over to the next one
 from pace import RUN_X, WALK_X, PROWL_X; sys.path.insert(0, os.path.join(src, '../source')); from shots5 import RUN_T, RUN_L; from wshots import WT, WL
 def closer(x, T, L, X, pre=.008, over=.045):

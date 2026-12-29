@@ -6,6 +6,8 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Clip = require(Shared:WaitForChild("Clip"))
 local Beat = require(Shared:WaitForChild("Beat"))
 local Kill = require(Shared:WaitForChild("Kill"))
+local Look = require(Shared:WaitForChild("Look"))
+local Loose = require(script.Parent:WaitForChild("Loose"))
 
 local Him = {}
 local LATE = 0.1 -- everything about him is shown this long after it happens, so there is always a next position to move toward
@@ -21,6 +23,7 @@ local chain: { number } = {} -- hips to head
 local arm: { number } = {} -- hips to the right palm
 local k_ = 0
 local HEAD = 0
+local INDEX: { [string]: number } = {}
 local faceLocal = Vector3.zAxis
 
 Him.now = { mode = "stand", since = 0, who = 0, turn = 0, x = 0, z = 0, yaw = 0, count = 0 } :: any
@@ -41,7 +44,13 @@ local shown = table.create(N, CFrame.new())
 local a, b = table.create(N, CFrame.new()), table.create(N, CFrame.new())
 local useFrozen = false
 local turned = 0 -- when what he does now began
-local look = CFrame.new()
+local look = Vector3.zero -- how far his head is turned to you, as an arrow (so from left to right it goes past the front, never past his back)
+local standing = 1
+local gaze = 0 -- how far round he looks while he searches
+-- which parts turn with his head, and how much of the way they have gone by then
+local ALONE = { { "Head", 1 } }
+local MOVING = { { "Chest", 0.2 }, { "Neck", 0.55 }, { "Head", 1 } }
+local STANDING = { { "Waist", 0.24 }, { "Chest", 0.52 }, { "Neck", 0.8 }, { "Head", 1 } } -- he has no face: his shoulders have to show which way he looks
 
 function Him.load(from: Model)
 	model = from
@@ -56,7 +65,7 @@ function Him.load(from: Model)
 		rest[i] = bone.CFrame
 		parent[i] = at[(bone.Parent :: Instance).Name] or 0
 	end
-	HEAD = at.Head
+	HEAD, INDEX = at.Head, at
 	k_ = at.RightPalm
 	while k_ ~= 0 do
 		table.insert(arm, 1, k_)
@@ -72,6 +81,7 @@ function Him.load(from: Model)
 	for _, i in chain do w *= rest[i] end
 	faceLocal = w:VectorToObjectSpace(Vector3.new(0, 0, -1))
 	Him.base = (root:FindFirstChild("Root") :: Bone).CFrame
+	Loose.load(names, rest, parent, Him.base)
 	for _, n in { "run", "prowl", "walk", "rest", "stand", "halt", "kill", "drag" } do Clip.load(n) end
 	model.Parent = workspace
 end
@@ -113,6 +123,20 @@ local function place(t: number): CFrame
 		w = math.min((t - p[1]) / math.max(0.001, q[1] - p[1]), 1 + 0.15 / math.max(0.02, q[1] - p[1]))
 	end
 	w = math.max(0, w)
+	if w <= 1 and i > 1 and i < n then
+		-- a curve through the places he was, not a line from one to the next: he comes round a corner in one sweep
+		local o, r = trail[i - 1], trail[math.min(i + 2, n)]
+		local h = q[1] - p[1]
+		local u, v = h / math.max(h, q[1] - o[1]), h / math.max(h, r[1] - p[1])
+		local w2, w3 = w * w, w * w * w
+		local B, C, D = 3 * w2 - 2 * w3, w3 - 2 * w2 + w, w3 - w2
+		local function curve(k: number, turns: boolean): number
+			local a, b, c = p[k] - o[k], q[k] - p[k], r[k] - q[k]
+			if turns then a, b, c = wrap(a), wrap(b), wrap(c) end
+			return p[k] + b * B + (a + b) * u * C + (b + c) * v * D
+		end
+		return CFrame.new(curve(2, false), 0, curve(3, false)) * CFrame.Angles(0, curve(4, true), 0)
+	end
 	return CFrame.new(p[2] + (q[2] - p[2]) * w, 0, p[3] + (q[3] - p[3]) * w) * CFrame.Angles(0, p[4] + wrap(q[4] - p[4]) * w, 0)
 end
 
@@ -207,13 +231,17 @@ function Him.step(serverNow: number, dt: number, target: Vector3?)
 	end
 	for i = 1, N do shown[i] = a[i] end
 
-	-- his head stays on you
-	local neck = cf * Him.base
-	for k = 1, #chain - 1 do neck = neck * rest[chain[k]] * a[chain[k]] end
-	local headAt = neck * rest[HEAD]
-	local head = headAt * a[HEAD]
-	Him.head = head.Position
-	local want = CFrame.new()
+	-- his head stays on you; and while he has nobody, it goes round looking, and where it points is what he can see
+	local function upTo(last: number): CFrame
+		local at = cf * Him.base
+		for _, i in chain do
+			at = at * rest[i] * a[i]
+			if i == last then break end
+		end
+		return at
+	end
+	local head = upTo(HEAD)
+	local want = Vector3.zero
 	local fast = mode == "run"
 	if mode == "catch" then
 		-- in the middle of it, he finds the camera
@@ -227,13 +255,34 @@ function Him.step(serverNow: number, dt: number, target: Vector3?)
 			local from, to = head:VectorToWorldSpace(faceLocal).Unit, dir.Unit
 			local axis = from:Cross(to)
 			local angle = math.acos(math.clamp(from:Dot(to), -1, 1))
-			if axis.Magnitude > 1e-4 then want = CFrame.fromAxisAngle(cf:VectorToObjectSpace(axis.Unit), math.min(angle, math.rad(100))) end
+			if axis.Magnitude > 1e-4 then want = cf:VectorToObjectSpace(axis.Unit) * math.min(angle, math.rad(100)) end
 		end
 	end
-	look = look:Lerp(want, 1 - math.exp(-dt * (fast and 9 or 4.5)))
-	local turned = cf.Rotation * look * cf.Rotation:Inverse()
-	local newHead = CFrame.new(head.Position) * turned * head.Rotation
-	a[HEAD] = headAt:Inverse() * newHead
+	look += (want - look) * (1 - math.exp(-dt * (fast and 9 or 4.5)))
+	local round = 0
+	if not target and mode ~= "catch" and mode ~= "run" then round = Look.at(mode, age, now.count) end
+	gaze += (round - gaze) * (1 - math.exp(-dt * (round ~= 0 and 16 or 7)))
+	-- the rest of him goes some of the way: it is his whole top that turns, not a head on a stick
+	local function swing(axis: Vector3, angle: number, with: { any })
+		local done = 0
+		for _, s in with do
+			local i = INDEX[s[1]]
+			local r = upTo(i).Rotation
+			a[i] = a[i] * (r:Inverse() * CFrame.fromAxisAngle(axis, angle * (s[2] - done)) * r)
+			done = s[2]
+		end
+	end
+	standing += ((mode == "halt" or mode == "rest" or mode == "stand") and 1 or -1) * dt / 0.4
+	standing = math.clamp(standing, 0, 1)
+	if math.abs(gaze) > 1e-3 then
+		if standing > 0 then swing(Vector3.yAxis, gaze * standing, STANDING) end
+		if standing < 1 then swing(Vector3.yAxis, gaze * (1 - standing), MOVING) end
+	end
+	local angle = look.Magnitude
+	if angle > 1e-3 then swing(cf:VectorToWorldSpace(look / angle), angle, mode == "catch" and ALONE or MOVING) end
+
+	Loose.step(dt, cf, a, mode == "catch", mode == "catch" and clip == "drag")
+	Him.head = upTo(HEAD).Position
 
 	local palm = cf * Him.base
 	for _, i in arm do palm = palm * rest[i] * a[i] end

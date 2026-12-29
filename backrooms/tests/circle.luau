@@ -6,10 +6,14 @@ math.randomseed(8)
 local times, never = {}, 0
 for k = 1, 40 do
 	local s = Place.spots[math.random(#Place.spots)]
-	local b = Brain.new(s[1], s[2], 0, 0, R)
+	local b = Brain.new(s[1], s[2], 0, 0, R) -- he has to have seen you first
 	local me = { id = 1, speed = Pace.run }
 	local rad, a, way = 6 + k % 4 * 2, math.random() * 6.28, k % 2 == 0 and 1 or -1
-	me.x, me.z = Place.push(b.x + math.cos(a) * rad, b.z + math.sin(a) * rad, 1)
+	repeat -- somewhere he can see you: he only comes for what he sees
+		a += 0.7
+		me.x, me.z = Place.push(b.x + math.cos(a) * rad, b.z + math.sin(a) * rad, 1)
+	until Place.clear(me.x, me.z, b.x, b.z)
+	b.yaw = Brain.toward(me.x - b.x, me.z - b.z)
 	local got = nil
 	for i = 1, 30 * 15 do
 		local now = i / 30
