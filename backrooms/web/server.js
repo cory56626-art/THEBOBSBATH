@@ -1,11 +1,12 @@
 // What Main.server.luau does on Roblox, for one person: moves Remainder with the game's own Brain, Roam, Ways and Mind, wakes you up, and ends a tape
 'use strict'
 const Server = post => {
-	const Place = load('shared/Place'), Kill = load('shared/Kill'), Brain = load('server/Brain'), Roam = load('server/Roam'), Ways = load('server/Ways'), Spots = load('server/Spots')
+	const Place = load('shared/Place'), Kill = load('shared/Kill'), Brain = load('server/Brain'), Roam = load('server/Roam'), Ways = load('server/Ways'), Spots = load('server/Spots'), Wet = load('shared/Wet'), Pools = load('shared/Pools')
 	const random = new Random(), num = (a, b) => random.$NextNumber(0, a, b), int = (a, b) => random.$NextInteger(0, a, b), now = () => workspace.$GetServerTimeNow(), ME = 1, SQ = Place.$squares
 	let first; do first = Place.$spot(int(12, SQ - 13), int(12, SQ - 13)); while (Place.$wet(first[1], first[2]))
 	const him = Brain.$new(first[1], first[2], num(-3, 3), now(), random), roam = Roam.$new(random)
 	const life = { tape: 0, awake: false, since: 0 }, me = { x: 0, z: 0, vx: 0, vz: 0 }
+	const prints = [undefined]; let feet = Wet.$new(), beat = now()
 	let away = true, count = him.$count, sent = 0, studied = false, ready = false
 	const dist = (ax, az, bx, bz) => Math.hypot(ax - bx, az - bz)
 	const hide = people => {
@@ -23,7 +24,7 @@ const Server = post => {
 	const bed = () => { const l = Place.$around(him.$x, him.$z, 34, 90); return best(() => l[int(1, R.len(l))], s => -Math.abs(dist(s[1], s[2], him.$x, him.$z) - 58) + seen(s)) }
 	const start = () => { const at = best(() => Place.$spot(int(12, SQ - 13), int(12, SQ - 13)), s => (away ? 0 : Math.min(dist(s[1], s[2], him.$x, him.$z), 190)) + seen(s)); if (away) hide([{ x: at[1], z: at[2] }]); return at }
 	const wake = () => {
-		const s = life.tape === 0 ? start() : bed(); life.tape++; life.since = now(); life.awake = true; me.x = s[1]; me.z = s[2]
+		const s = life.tape === 0 ? start() : bed(); life.tape++; life.since = now(); life.awake = true; feet = Wet.$new(); me.x = s[1]; me.z = s[2]
 		if (life.tape === 1) roam.$spare(roam, ME, life.since + num(30, 50))
 		post({ t: 'woke', n: life.tape, x: s[1], z: s[2], yaw: num(-3, 3) })
 	}
@@ -36,6 +37,9 @@ const Server = post => {
 		if (!ready) return
 		const t = now(), people = [undefined]
 		if (life.awake && t - life.since > 4) people.push(lua({ id: ME, x: me.x, z: me.z, speed: Math.hypot(me.vx, me.vz), vx: me.vx, vz: me.vz, wet: Place.$wet(me.x, me.z) }))
+		while (prints.length > 1 && Wet.$shows(prints[1], t) <= 0) prints.splice(1, 1)
+		if (life.awake) { const p = R.one(Wet.$step(feet, t, t - beat, me.x, me.z, Pools.$floor(me.x, me.z))); if (p) { prints.push(p); post({ t: 'print', p: { x: p.$x, z: p.$z, yaw: p.$yaw, side: p.$side, t: p.$t, wet: p.$wet } }) } }
+		beat = t; him.$prints = prints
 		if (!studied) studied = Ways.$study(0.004)
 		if (away) { him.$last = t; if (people.length > 1 && dist(me.x, me.z, him.$x, him.$z) < 260) hide([me]) } else him.$update(him, t, people)
 		roam.$step(roam, him, t, people, 0.0015)

@@ -88,6 +88,16 @@ void main() { vec3 V = eye - w; float far = length(V); V /= far; vec2 g = hill(w
 		foot = new T.Mesh(quads([[0, 0, 0, 1, 1, 0]]), flat('varying vec2 t; varying vec3 w; void main() { float r = length((t - .5) * 2.); gl_FragColor = vec4(0., 0., 0., .5 * pow(clamp(1. - r, 0., 1.), 1.3)); }', { off: -3 })); foot.renderOrder = 1; foot.frustumCulled = false; scene.add(foot)
 	}
 	let foot
+	// wet footprints on the carpet: one dark shape each, under everything else that lies on the floor
+	const PRINTS = 120, printed = new T.InstancedMesh(quads([[0, 0, 0, .5, .5, 0]]), new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+		vertexShader: 'attribute float seen; varying vec2 t; varying float s; void main() { t = uv; s = seen; gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(position, 1.); }',
+		fragmentShader: 'varying vec2 t; varying float s; float dab(vec2 c, vec2 r) { return smoothstep(1., .72, length((t - c) / r)); } void main() { float a = max(dab(vec2(.5, .33), vec2(.42, .31)), dab(vec2(.5, .82), vec2(.31, .16))); gl_FragColor = vec4(.022, .016, .006, .6 * sqrt(s) * a); }' }), PRINTS)
+	const seen = new T.InstancedBufferAttribute(new Float32Array(PRINTS), 1); printed.geometry.setAttribute('seen', seen); printed.count = 0; printed.frustumCulled = false; printed.renderOrder = 1; scene.add(printed)
+	const prints = (list, shows) => {
+		printed.count = Math.min(PRINTS, list.length); const m = new T.Matrix4()
+		for (let i = 0; i < printed.count; i++) { const p = list[i]; m.makeRotationY(p.yaw - p.side * .12).scale(new T.Vector3(.9, 1, 1.3)).setPosition(p.x, .03, p.z); printed.setMatrixAt(i, m); seen.array[i] = shows(p) }
+		printed.instanceMatrix.needsUpdate = seen.needsUpdate = true
+	}
 	// every block of your own body
 	const box = new T.BoxGeometry(1, 1, 1), bodies = new Map()
 	const BODY = c => new T.ShaderMaterial({ uniforms: uni({ tint: { value: new T.Color(...c) } }), vertexShader: 'varying vec3 n, w, q; void main() { q = position; vec4 p = modelMatrix * vec4(position, 1.); w = p.xyz; n = normalize(mat3(modelMatrix) * (normal / vec3(dot(modelMatrix[0].xyz, modelMatrix[0].xyz), dot(modelMatrix[1].xyz, modelMatrix[1].xyz), dot(modelMatrix[2].xyz, modelMatrix[2].xyz)))); gl_Position = projectionMatrix * viewMatrix * p; }',
@@ -104,7 +114,7 @@ void main() { vec3 V = eye - w; float far = length(V); V /= far; vec2 g = hill(w
 		for (const [p, m] of bodies) if (!p.up || !p.up.up) { scene.remove(m); bodies.delete(p) }
 	}
 	return {
-		gl, scene, cam, U, pieces, add, drop, skin, pics, bones,
+		gl, scene, cam, U, pieces, add, drop, skin, prints, pics, bones,
 		pose(i, c) { const o = i * 16, b = bones; b[o] = c.a; b[o + 1] = c.d; b[o + 2] = c.g; b[o + 3] = 0; b[o + 4] = c.b; b[o + 5] = c.e; b[o + 6] = c.h; b[o + 7] = 0; b[o + 8] = c.c; b[o + 9] = c.f; b[o + 10] = c.i; b[o + 11] = 0; b[o + 12] = c.x; b[o + 13] = c.y; b[o + 14] = c.z; b[o + 15] = 1 },
 		him(on, x, z) { if (!him) return; him.visible = foot.visible = on; foot.matrix.identity(); foot.position.set(x, .03, z); foot.scale.set(2.6, 1, 2.6) },
 		size(w, h, q) { gl.setPixelRatio(q); gl.setSize(w, h, false); cam.aspect = w / h },

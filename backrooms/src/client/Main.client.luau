@@ -29,6 +29,7 @@ local Body = require(Client:WaitForChild("Body"))
 local Legs = require(Client:WaitForChild("Legs"))
 local Mood = require(Client:WaitForChild("Mood"))
 local Menu = require(Client:WaitForChild("Menu"))
+local Prints = require(Client:WaitForChild("Prints"))
 local net = ReplicatedStorage:WaitForChild("Net")
 
 for _, k in { Enum.CoreGuiType.PlayerList, Enum.CoreGuiType.Health, Enum.CoreGuiType.Backpack, Enum.CoreGuiType.EmotesMenu } do
@@ -44,7 +45,7 @@ walls.Name = "Walls"
 walls.Parent = rooms
 Halls.load(walls)
 
-local where, mode, touchHim, woke, hello, note = net:WaitForChild("Where") :: any, net:WaitForChild("Mode") :: any, net:WaitForChild("Touch") :: any, net:WaitForChild("Woke") :: any, net:WaitForChild("Hello") :: any, net:WaitForChild("Note") :: any
+local where, mode, touchHim, woke, hello, note, print_ = net:WaitForChild("Where") :: any, net:WaitForChild("Mode") :: any, net:WaitForChild("Touch") :: any, net:WaitForChild("Woke") :: any, net:WaitForChild("Hello") :: any, net:WaitForChild("Note") :: any, net:WaitForChild("Print") :: any
 local TOUCH = 3.4
 
 -- everything he needs is on your device before you wake up, so he never shows up half loaded
@@ -69,7 +70,7 @@ local held: { at: any, from: CFrame, since: number, sure: boolean, off: boolean 
 local limp: any = nil -- the body he has, yours or somebody else's
 local fresh = 0 -- when this tape began, for the fade in
 
-Legs.load(Screen.button, Screen.running)
+Legs.load(Screen.button, Screen.running, Screen.backwards)
 
 local function parts(): (BasePart?, Humanoid?, Model?)
 	local c = me.Character
@@ -77,7 +78,9 @@ local function parts(): (BasePart?, Humanoid?, Model?)
 	return c:FindFirstChild("HumanoidRootPart") :: BasePart?, c:FindFirstChildOfClass("Humanoid"), c
 end
 
+local fear = Pace.calm() -- the adrenaline when he comes for you
 local function wakeUp(tape: number)
+	fear = Pace.calm()
 	held = nil
 	Him.release()
 	if limp then
@@ -111,6 +114,7 @@ local function reached(at: any, since: number, sure: boolean)
 end
 
 where.OnClientEvent:Connect(Him.where)
+print_.OnClientEvent:Connect(Prints.add)
 mode.OnClientEvent:Connect(function(info: any)
 	Him.did(info)
 	if info.mode == "catch" and info.who == me.UserId then
@@ -123,7 +127,8 @@ mode.OnClientEvent:Connect(function(info: any)
 		end
 	end
 end)
-local info, tape, places = hello:InvokeServer()
+local info, tape, places, best = hello:InvokeServer()
+local longest: number = best or 0
 Him.now = info
 -- the owner's test menu.  Everybody else gets no places, and so no menu
 if places then
@@ -150,7 +155,12 @@ while not me.Character do task.wait(0.05) end
 Ears.start()
 wakeUp(tape)
 
-RunService:BindToRenderStep("EyesBefore", Enum.RenderPriority.Camera.Value - 1, function() Eyes.before(workspace.CurrentCamera) end)
+-- The camera looks straight ahead again before Roblox reads which way you walk (it walks you the way the camera looks): so you can look back and
+-- your legs keep going
+RunService:BindToRenderStep("EyesBefore", Enum.RenderPriority.Input.Value - 1, function(dt: number)
+	Eyes.before(workspace.CurrentCamera)
+	Eyes.look(dt, Legs.back and not held)
+end)
 
 local frames, slow, clockAt = 0, 0, os.clock()
 local busy, beats, tired, eyeWas = 0, 0, 0, Vector3.new(0, -999, 0)
@@ -170,7 +180,8 @@ RunService:BindToRenderStep("Tape", Enum.RenderPriority.Camera.Value + 1, functi
 		local v = root.AssemblyLinearVelocity
 		speed = math.sqrt(v.X * v.X + v.Z * v.Z)
 		Legs.step(dt, human.MoveDirection.Magnitude > 0.1, root.Position.X, root.Position.Z)
-		local want = (Legs.running and Pace.run or Pace.walk) * Ears.drag(root.Position.X, root.Position.Z)
+		local rush = Pace.fear(fear, serverNow, Him.now.mode == "run" and Him.now.who == me.UserId)
+		local want = (Legs.running and Pace.run + rush or Pace.walk) * Ears.drag(root.Position.X, root.Position.Z)
 		human.WalkSpeed += (want - human.WalkSpeed) * (1 - math.exp(-dt * 7))
 		-- the camera is held 1.5 metres up.  Without this it is where the middle of your head is
 		human.CameraOffset = Vector3.new(0, 4.55 - 4.5, 0)
@@ -220,6 +231,9 @@ RunService:BindToRenderStep("Tape", Enum.RenderPriority.Camera.Value + 1, functi
 			Ears.crushed()
 			Ears.quiet(true)
 			Screen.dim(1)
+			local lasted = h.since - began
+			longest = math.max(longest, lasted)
+			Screen.last(tape, lasted, longest)
 			Screen.blue(true)
 		end
 		if limp and plan and stomp then limp:step(plan, u, dt, Him.hand, Eyes.lens(plan, u)) end
@@ -265,6 +279,7 @@ RunService:BindToRenderStep("Tape", Enum.RenderPriority.Camera.Value + 1, functi
 	Lamps.step(os.clock(), dt, eyeWas, jump)
 	Mood.step(os.clock(), dt, eyeWas, jump, h ~= nil and h.off)
 	Ears.away(Mood.wet)
+	Prints.step(serverNow)
 
 	-- too much for this device? then fewer lamps
 	busy += dt

@@ -11,6 +11,7 @@ local M = 3
 local clean: CFrame? = nil
 local bob, bobAmount = 0, 0
 Eyes.fov = 66
+Eyes.back = 0 -- how far you have turned to look behind you: 0 ahead, 1 straight back.  Your legs keep going the way they went
 
 local function ss(x: number): number
 	x = math.clamp(x, 0, 1)
@@ -24,7 +25,11 @@ end
 function Eyes.before(cam: Camera)
 	if clean and cam.CameraType == Enum.CameraType.Custom then cam.CFrame = clean end
 end
-function Eyes.forget() clean = nil end
+function Eyes.forget() clean, Eyes.back = nil, 0 end
+-- once a frame.  on: you want to see what is behind you
+function Eyes.look(dt: number, on: boolean)
+	Eyes.back = math.clamp(Eyes.back + (on and dt or -dt) / 0.2, 0, 1)
+end
 -- look that way, level
 function Eyes.face(cam: Camera, yaw: number)
 	clean = CFrame.new(cam.CFrame.Position) * CFrame.Angles(0, yaw, 0)
@@ -53,6 +58,10 @@ function Eyes.after(cam: Camera, dt: number, now: number, speed: number, mode: s
 	bobAmount += ((speed > 1.5 and (speed > Pace.loud and 1 or 0.42) or 0) - bobAmount) * (1 - math.exp(-dt * 7))
 	bob += dt * (speed > Pace.loud and 10.5 or 7.5)
 	local up, side = math.sin(bob * 2) * 0.075 * bobAmount, math.sin(bob) * 0.06 * bobAmount
+	if Eyes.back > 1e-3 then
+		-- over your right shoulder, and level: up and down stay as they were
+		cam.CFrame = CFrame.new(p) * CFrame.Angles(0, -math.pi * ss(Eyes.back), 0) * cam.CFrame.Rotation
+	end
 	cam.CFrame = cam.CFrame
 		* CFrame.new(side, up - j * 0.05, 0)
 		* CFrame.Angles(

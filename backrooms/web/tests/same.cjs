@@ -2,7 +2,7 @@
 const fs = require('fs'), vm = require('vm'), path = require('path')
 vm.runInThisContext(fs.readFileSync(path.join(__dirname, '../rt.js'), 'utf8') + '\n' + fs.readFileSync(process.argv[2] + '/game.js', 'utf8') + '\nObject.assign(globalThis, { load, R, lua })')
 const [Rooms, Place, Pools, Kill, Beat, Look, Clip] = ['Rooms', 'Place', 'Pools', 'Kill', 'Beat', 'Look', 'Clip'].map(n => load('shared/' + n))
-const say = (n, ...t) => console.log(n + ' ' + t.map(v => typeof v === 'number' ? v.toFixed(4) : v === undefined ? 'nil' : v).join(' '))
+const say = (n, ...t) => { while (t.length && t[t.length - 1] === undefined) t.pop(); console.log(n + ' ' + t.map(v => typeof v === 'number' ? v.toFixed(4) : v === undefined ? 'nil' : v).join(' ')) }
 let w = 0, p = 0, l = 0, sum = 0
 for (let i = 0; i < 10; i++) for (let j = 0; j < 10; j++) { const q = Rooms.$at(i, j); w += R.len(q.$walls); p += R.len(q.$pillars); l += R.len(q.$lamps); for (const b of q.$walls.slice(1)) sum += b[1] * 3 + b[2] * 5 + b[3] * 7 + b[4] * 11; for (const b of q.$lamps.slice(1)) sum += b[1] * b[3] }
 say('rooms', w, p, l, sum)

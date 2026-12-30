@@ -4,7 +4,7 @@
 -- itself.  A finger counts here only if it came down on the button.
 local UserInputService = game:GetService("UserInputService")
 local STILL = 0.35 -- seconds of standing still that end a run started with a press
-local Legs = { running = false }
+local Legs = { running = false, back = false } -- back: you hold the button or the key to look behind you
 local shown: (boolean) -> () = function() end
 local shift, press = false, false -- the two ways to run
 local still = 0
@@ -22,26 +22,40 @@ local function settle()
 end
 function Legs.stop()
 	shift, press, still = false, false, 0
+	Legs.back = false
 	settle()
 end
 
-function Legs.load(button: GuiButton?, show: (boolean) -> ())
+-- a finger that came down on a button, and didn't just slide there
+local function pressed(i: InputObject): boolean
+	if i.UserInputType ~= Enum.UserInputType.Touch then return i.UserInputType == Enum.UserInputType.MouseButton1 end
+	-- (by the time this runs a quick finger may already be marked as moving, so go by when it came down)
+	local since = down[i]
+	if since and os.clock() - since > 0.03 or not since and i.UserInputState ~= Enum.UserInputState.Begin then
+		count.slid += 1
+		return false
+	end
+	return true
+end
+
+function Legs.load(button: GuiButton?, show: (boolean) -> (), behind: GuiButton?)
 	shown = show
 	if button then
 		button.InputBegan:Connect(function(i)
-			if i.UserInputType == Enum.UserInputType.Touch then
-				-- (by the time this runs a quick finger may already be marked as moving, so go by when it came down)
-				local since = down[i]
-				if since and os.clock() - since > 0.03 or not since and i.UserInputState ~= Enum.UserInputState.Begin then
-					count.slid += 1
-					return
-				end
-			elseif i.UserInputType ~= Enum.UserInputType.MouseButton1 then
-				return
-			end
+			if not pressed(i) then return end
 			count.press += 1
 			press, shift, still = not Legs.running, false, 0
 			settle()
+		end)
+	end
+	if behind then
+		local finger: InputObject? = nil
+		behind.InputBegan:Connect(function(i)
+			if pressed(i) then finger, Legs.back = i, true end
+		end)
+		-- let go of anywhere, also when the finger has slid off it
+		UserInputService.InputEnded:Connect(function(i)
+			if i == finger then finger, Legs.back = nil, false end
 		end)
 	end
 	UserInputService.InputBegan:Connect(function(i, used)
@@ -51,6 +65,8 @@ function Legs.load(button: GuiButton?, show: (boolean) -> ())
 			count.shift += 1
 			shift = true
 			settle()
+		elseif not used and (i.KeyCode == Enum.KeyCode.Q or i.KeyCode == Enum.KeyCode.ButtonB) then
+			Legs.back = true
 		elseif not used and i.KeyCode == Enum.KeyCode.ButtonL3 then
 			count.press += 1
 			press, still = true, 0
@@ -60,8 +76,12 @@ function Legs.load(button: GuiButton?, show: (boolean) -> ())
 	UserInputService.InputEnded:Connect(function(i)
 		if i.UserInputType == Enum.UserInputType.Touch then
 			down[i] = nil
+		elseif i.KeyCode == Enum.KeyCode.Q or i.KeyCode == Enum.KeyCode.ButtonB then
+			Legs.back = false
 		elseif i.KeyCode == Enum.KeyCode.LeftShift then
+			local back = Legs.back
 			Legs.stop()
+			Legs.back = back
 		end
 	end)
 	-- a key let go of while you type or while the game isn't in front is never heard of

@@ -25,6 +25,7 @@ local SOONER = 0.9 -- he only goes round if it gets him to you this many seconds
 local TURNS = 215 -- degrees a second while he runs: straight ahead he beats you, corners are your chance
 local TOUCH = 3.4 -- middle of him to middle of you
 local REACH = 6.5 -- this close for a second in all, and his arms get you anyway
+local TRACKS = 46 -- studs from which he sees wet footprints on the carpet (Wet)
 local HOT = 20 -- seconds he keeps searching hard after the last sight of you
 local STROLLS = 7 -- seconds he walks about before he gets restless and goes looking again
 local FAST, LOPE, SLOW = 25.2, 14.1, 3.05 -- his three gaits, studs a second
@@ -41,7 +42,7 @@ function Brain.new(x: number, z: number, yaw: number, now: number, random: any)
 	local self = setmetatable({
 		x = x, z = z, yaw = yaw, mode = "stand", since = now, who = 0, count = 1, from = nil :: number?, pace = 0, why = "",
 		wait = now + 4, way = nil :: any, step = 1, look = 0, plan = 0, muse = now, seenAt = -99, lx = 0, lz = 0, lvx = 0, lvz = 0, stopAt = nil :: number?,
-		clue = -99, near = 0, at = nil :: any, plan_ = nil :: any, random = random, goal = 0, sure = 0, cut = 0, checks = false, door = nil :: { number }?, last = nil :: number?, mind = Mind.new(random, Ways.at(x, z)),
+		clue = -99, near = 0, at = nil :: any, plan_ = nil :: any, random = random, goal = 0, sure = 0, cut = 0, checks = false, door = nil :: { number }?, last = nil :: number?, track = -99, prints = nil :: { any }?, mind = Mind.new(random, Ways.at(x, z)),
 	}, Brain)
 	return self
 end
@@ -238,6 +239,28 @@ function Brain:sneak(to: number)
 	self.way, self.step = way, 1
 end
 
+-- Wet footprints: the freshest one he can see tells him where you were, when, and which way you went.  Then the next one, and the next
+function Brain:tracks(now: number)
+	local prints = self.prints
+	if not prints then return end
+	for i = #prints, 1, -1 do
+		local p = prints[i]
+		if p.t <= self.track then return end
+		local dx, dz = p.x - self.x, p.z - self.z
+		local d = math.sqrt(dx * dx + dz * dz)
+		if d < TRACKS and (d < TOUCHES or math.abs(wrap(toward(dx, dz) - self:faces(now))) < Look.SIDE) and Place.clear(self.x, self.z, p.x, p.z) then
+			local here = Ways.at(self.x, self.z)
+			local new = self.track < now - 60
+			self.track, self.clue = p.t, now
+			self.mind:fix(p.x, p.z, -math.sin(p.yaw) * 9, -math.cos(p.yaw) * 9, 3, here)
+			self.mind:think(math.min(12, now - p.t), here)
+			self.goal, self.plan, self.muse = 0, 0, 0
+			if self.mode ~= "prowl" then self:gait("prowl", now, new and "found wet footprints" or "follows the footprints") end
+			return
+		end
+	end
+end
+
 -- his eyes, ten times a second
 function Brain:sense(now: number, people: { Person }): Person?
 	local mode = self.mode
@@ -290,6 +313,11 @@ function Brain:step_(now: number, dt: number, people: { Person })
 			self.seenAt, self.clue = now, now
 			self.lx, self.lz, self.lvx, self.lvz = seen.x, seen.z, seen.vx or 0, seen.vz or 0
 		else
+			-- (finish the step he is on first, and never from a doorway he is on his way to)
+			if (mode == "walk" or mode == "prowl" or (mode == "rest" or mode == "halt") and t > 0.8) and not self.door and not self.stopAt then
+				self:tracks(now)
+				if self.mode ~= mode then mode, t = self.mode, 0 end
+			end
 			if mode ~= "run" or self.checks then
 				self.muse += gap
 				if self.muse >= 0.2 then

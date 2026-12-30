@@ -17,6 +17,7 @@ He has eyes and nothing else. He never knows anything he hasn't seen, never sees
 - `Mind.luau` where he thinks you are: 160 guesses that run the way scared people run. Seeing an empty place strikes guesses out, seeing you pulls them together, and places people went before count more
 - `Ways.luau` the map in his head: what lies within 100 studs of each square, worked out when he needs it. `warm` gets it ready ahead of him, `study` learns how the whole place hangs together during a server's first minute
 - `Roam.luau` the place is huge and there is only one of him. When nobody is near him and nobody can see him, he turns up somewhere else, out of sight, 60 to 86 studs from whoever has had peace the longest, with a rough feeling for where they are. He still has to see them himself
+- Wet feet (`src/shared/Wet.luau`): come out of the pool rooms and you leave prints on the carpet for a good 40 seconds, and he can see those. He takes the freshest one he sees as the place you were and the way you went, and goes from one to the next (`Brain:tracks`). Stand on the dry tiles for 13 seconds first and there is nothing to see. `tests/prints.luau` plays it out
 - What beats him: breaking his line of sight more than once in a row, staying behind him, and corners (he turns wide at speed)
 
 ## The map
@@ -34,13 +35,23 @@ Four areas inside the big building: white tiles, still water, archways, wells th
 - `src/client/Mood.luau` the pale light, the light off the water, what the water mirrors (it can only mirror a sky, so the sky is a picture of a tiled ceiling with lamps), the water you hear through the doorway from 70 studs. `Ears.walk` your feet on tiles, ankle deep, waist deep. The recordings of water are real ones from the library Roblox gives every game (Pro Sound Effects), played by their numbers
 - Run in there while he is after you and he comes as far as the doorway: stops dead, walks the last bit, stands and looks in after you for 5 to 9 seconds, and goes away again (`prey.wet` and `door` in `Brain.luau`). He doesn't see people who are in there, he never turns up near them, and no camera ever lands in there
 
+## The look
+- Light: Roblox's `Realistic` with `Future` shadows, set in `default.project.json`, because a game's own scripts may not write it. `Mood.luau` does the rest, and the test menu has Darker, Normal and Brighter for the lamps
+- The bumps and the shine of wallpaper, carpet, ceiling and tiles are made by `tools/materials.py` and sit ready-made in `assets/Papers.rbxm` (`tools/papers.py`), because game scripts may not write those either. `src/shared/Paper.luau` hangs copies of them up
+- `tests/rights.py` goes through everything our scripts set and call and says what a game script isn't allowed to: two of those got as far as a real server before
+
 ## Your own body
-Look down and you see yourself: hands, arms, chest, legs, moving the way your avatar does (`src/client/Body.luau`). It is a copy only on your own screen, a little behind the camera, because Roblox hides the real one in first person and showing that puts the camera inside your neck. Head, hats and anything that would get in front of the camera are left off. It makes way for `Limp.luau` when he has you. `tests/play/body.luau` looks at it from every angle
+R6 only, at the user's wish, whatever body somebody has on Roblox: the server builds it from their clothes and colours (`Main.server.luau`). In first person you see your arms and hands while you walk and run, and your chest and legs at an ordinary look down, not only straight down (`src/client/Body.luau`). It is a copy only on your own screen, because Roblox hides the real one in first person. Head, hats and anything that would get in front of the camera are left off. It makes way for `Limp.luau` when he has you. `tests/play/body.luau` checks it
 
 Every copy of a body is in the collision group Ghost, which the server sets up and which goes through everything. `CanCollide = false` is not enough: the Humanoid in the copy makes its chest solid again. It then stood in your back when you looked all the way down and shoved you along, 40 studs a second instead of 23. `python tests/shove.py VERSION` runs the real thing on Roblox and checks that it never pushes.
 
 ## Walking and running
 `src/client/Legs.luau` decides: Shift while it is held, the Run button or a gamepad's left stick until you stand still. Roblox also tells a button about a finger that only slides over it while you look around, so a finger counts only if it came down on the button. Opening the chat or leaving the game lets go of everything. Every 15 seconds the notes get a line with how much you ran, the fastest you really moved and how often a finger slid over the button: anything over about 24 means something is wrong.
+
+Hold "Look back" (Q, or B on a gamepad) and you look over your shoulder while your legs keep going. `Eyes.before` puts the camera straight again just before Roblox reads which way you walk, so none of Roblox's own scripts is needed. `tests/play/back.luau` checks this, the adrenaline, the footprints and the tape's length.
+
+## The tape
+Under NO SIGNAL it says how long this tape was and your longest one. `src/server/Best.luau` keeps the longest in the DataStore `BackroomsBest`.
 
 ## The owner's test menu
 A small "Test" button at the top (or the T key, then a number) that takes the owner straight to a place: `src/server/Spots.luau` has the list, `src/client/Menu.luau` draws it. **Only whoever owns the game on Roblox has it**: nobody else is sent the list, so nobody else has a button, and the server asks who you are at every tap. `tests/play/menu.luau` (`PART=1` to `4`) presses everything, and has somebody else try
@@ -62,7 +73,7 @@ He isn't there when you join. He turns up 30 to 50 seconds after you first wake 
 - The scream is the approved one with a shut face over it (`remainder/source/sealed.py`). That is the only thing ever muffled in the same room
 
 ## Speed and loudness
-- You: `src/shared/Pace.luau` (walk 12, run 23 studs a second). Him: `tools/pace.py` (run 25.2, hunting 14.1, walk 3), then `tools/bake.py` and `tools/sounds.py`
+- You: `src/shared/Pace.luau` (walk 12, run 23 studs a second). The moment he comes for you, adrenaline: 28 for 3.5 seconds, gone after 6.5, and not again for 25. Before that a so-so runner got away 10 times out of 73, and a chase usually lasted 6 seconds (`RUSH=0` with `tests/chase.luau 23 hide` shows it); now 23 out of 80 and about 11 seconds. He himself is as fast and as smart as he was. Him: `tools/pace.py` (run 25.2, hunting 14.1, walk 3), then `tools/bake.py` and `tools/sounds.py`
 - He is quicker than in the test videos because his strides are longer and come sooner, not because a recording is sped up. Every footstep is the approved recording at its own pitch
 - `tools/ready.py 100` before publishing: a sound Roblox is still reviewing plays as silence
 
@@ -72,6 +83,7 @@ He isn't there when you join. He turns up 30 to 50 seconds after you first wake 
 - The kill (`src/shared/Kill.luau`): off the floor and up to his face, silence, the floor, dragged off by one leg, an empty hall, and then he comes back for the camera. It is worked out from where he touched you, the same on the server and on every screen. `src/client/Limp.luau` moves the body, `tools/ending.py` makes its sounds, `remainder/source/kill6.py` is his movement
 - The chase is loud. His footsteps are muffled only when there's a wall between you
 - He is all black, no face
+- The closer he gets while he runs, the more his long right hand comes for your face (`Him.luau`, from 26 studs). The user missed it when it was gone: keep it
 - No entities in places that have none
 - Nothing from outside (Roblox's marketplace or anywhere else) goes in before the user has said yes to it; then it is written down in `assets/outside.json`. `tools/safe.py` checks every file before `cloud.py publish` lets it go to Roblox: every script is ours word for word and where it belongs, nothing in there is of a kind we don't use, our own code doesn't fetch, sell or send anything, and everything it uses is approved by Roblox and either ours or said yes to. What it can't check counts as wrong. `python tools/safe.py live` checks what is live right now. After changing it: `python tests/safe.py` (80 ways to sneak something in, all have to be caught)
 - When the game gets scarier, bloodier or anything else the content ratings ask about, tell the user to answer them again (Creator Dashboard, Content ratings). Only they can
@@ -85,4 +97,5 @@ He isn't there when you join. He turns up 30 to 50 seconds after you first wake 
 - `tests/chase.luau 23 hide|runner|loop` an hour of games against a so-so runner or a good one (`PART=1` to `4`: a quarter each, to run four at once). `tests/circle.luau` nobody he sees beats him by running in circles. `tests/find.luau` how long he takes to find somebody. `tests/ways.luau`, `place.luau`, `clips.luau` the map in his head, finding the way, his movement against the approved videos
 - `tests/pools.luau` (`PART=1` to `4`) chases to the pool rooms: he never sets foot in one. `tests/play/pools.luau` (`PART=1` to `4`) somebody walks through each of them: floors, walls, sounds, light. `cloud.py run tests/water.luau VERSION` the same on Roblox, `cloud.py live tests/wade.luau VERSION` a real avatar in real water
 - `cloud.py run tests/real.luau VERSION` every piece on Roblox's machines. `cloud.py live tests/watch.luau VERSION` a real private server
+- `web/` the game as a page in a browser, for trying it without Roblox: `python3 web/build.py OUTDIR` translates our own Luau files to JavaScript (`tojs.py`), `rt.js` stands in for the bits of Roblox they use, and `draw.js`, `baker.js` and `snd.js` draw, light and play it. Pictures, sounds, `three.min.js` and `body.bin` (`web/body.py`) go next to it and are not in here. `web/tests/same.luau` and `same.cjs` ask both the same questions: same map, same kills, same poses, to four digits. The light, the water and the plain grey body are stand-ins; what it looks like on Roblox has to be looked at on Roblox
 - `tools/bake.py` needs `../remainder/source/web/lampsC.json` and `lampsD.json`, which `../remainder/source` makes

@@ -8,7 +8,7 @@ local function uses(id, where) ids[id] = ids[id] or where end
 -- what may be in the game at all, and where scripts may be.  A new kind of thing has to be written down here first
 local KINDS = {}
 for k in ([[Workspace Lighting Players ReplicatedStorage ServerScriptService SoundService StarterPlayer StarterPlayerScripts Folder Model
-	Script LocalScript ModuleScript Part MeshPart Bone Motor6D SurfaceAppearance BloomEffect ColorCorrectionEffect]]):gmatch("%S+") do KINDS[k] = true end
+	Script LocalScript ModuleScript Part MeshPart Bone Motor6D SurfaceAppearance Texture BloomEffect ColorCorrectionEffect]]):gmatch("%S+") do KINDS[k] = true end
 local PLACES = { ["ReplicatedStorage.Shared"] = "src/shared", ["ServerScriptService.Server"] = "src/server", ["StarterPlayer.StarterPlayerScripts.Client"] = "src/client" }
 local OFF = "StarterPlayer.StarterPlayerScripts.RbxCharacterSounds" -- empty on purpose: switches Roblox's own footsteps off
 

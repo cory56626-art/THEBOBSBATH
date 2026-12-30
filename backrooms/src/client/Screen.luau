@@ -2,8 +2,9 @@
 -- Everything flat on your screen: the little tape clock, the run button, black, and NO SIGNAL.
 local Players = game:GetService("Players")
 local Screen = {}
-local gui: ScreenGui, black: Frame, blue: Frame, clock: TextLabel, tape: TextLabel, wait_: TextLabel, dot: Frame
+local gui: ScreenGui, black: Frame, blue: Frame, clock: TextLabel, tape: TextLabel, wait_: TextLabel, dot: Frame, lasted: TextLabel
 Screen.button = nil :: TextButton?
+Screen.backwards = nil :: TextButton? -- held to look behind you
 
 local function text(parent: Instance, size: number, at: UDim2, words: string): TextLabel
 	local t = Instance.new("TextLabel")
@@ -30,6 +31,33 @@ local function cover(name: string, color: Color3, layer: number): Frame
 	return f
 end
 
+local function round_(name: string, words: string, size: number, at: UDim2, letters: number): TextButton
+	local b = Instance.new("TextButton")
+	b.Name = name
+	b.AnchorPoint = Vector2.new(1, 1)
+	b.Position = at
+	b.Size = UDim2.fromOffset(size, size)
+	b.BackgroundColor3 = Color3.new(0, 0, 0)
+	b.BackgroundTransparency = 0.62
+	b.Font = Enum.Font.GothamMedium
+	b.TextSize = letters
+	b.TextColor3 = Color3.new(1, 1, 1)
+	b.TextTransparency = 0.1
+	b.Text = words
+	b.AutoButtonColor = false
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(1, 0)
+	c.Parent = b
+	local s = Instance.new("UIStroke")
+	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	s.Color = Color3.new(1, 1, 1)
+	s.Transparency = 0.55
+	s.Thickness = 2
+	s.Parent = b
+	b.Parent = gui
+	return b
+end
+
 function Screen.load(touch: boolean)
 	gui = Instance.new("ScreenGui")
 	gui.Name = "Tape"
@@ -51,30 +79,8 @@ function Screen.load(touch: boolean)
 	tape = text(gui, 15, UDim2.new(1, -134, 0, 35), "Tape 1")
 	tape.TextTransparency = 0.45
 	if touch then
-		local b = Instance.new("TextButton")
-		b.Name = "Run"
-		b.AnchorPoint = Vector2.new(1, 1)
-		b.Position = UDim2.new(1, -34, 1, -34)
-		b.Size = UDim2.fromOffset(92, 92)
-		b.BackgroundColor3 = Color3.new(0, 0, 0)
-		b.BackgroundTransparency = 0.62
-		b.Font = Enum.Font.GothamMedium
-		b.TextSize = 19
-		b.TextColor3 = Color3.new(1, 1, 1)
-		b.TextTransparency = 0.1
-		b.Text = "Run"
-		b.AutoButtonColor = false
-		local c = Instance.new("UICorner")
-		c.CornerRadius = UDim.new(1, 0)
-		c.Parent = b
-		local s = Instance.new("UIStroke")
-		s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-		s.Color = Color3.new(1, 1, 1)
-		s.Transparency = 0.55
-		s.Thickness = 2
-		s.Parent = b
-		b.Parent = gui
-		Screen.button = b
+		Screen.button = round_("Run", "Run", 92, UDim2.new(1, -34, 1, -34), 19)
+		Screen.backwards = round_("Back", "Look\nback", 72, UDim2.new(1, -44, 1, -146), 15)
 	end
 	black = cover("Black", Color3.new(0, 0, 0), 20)
 	blue = cover("Blue", Color3.fromRGB(12, 22, 190), 30)
@@ -83,6 +89,12 @@ function Screen.load(touch: boolean)
 	n.Size = UDim2.fromOffset(500, 60)
 	n.TextXAlignment = Enum.TextXAlignment.Center
 	n.ZIndex = 31
+	lasted = text(blue, 19, UDim2.new(0.5, 0, 0.5, 62), "")
+	lasted.AnchorPoint = Vector2.new(0.5, 0.5)
+	lasted.Size = UDim2.fromOffset(500, 60)
+	lasted.TextXAlignment = Enum.TextXAlignment.Center
+	lasted.TextTransparency = 0.25
+	lasted.ZIndex = 31
 	wait_ = text(black, 17, UDim2.new(0.5, 0, 0.5, 0), "Loading")
 	wait_.AnchorPoint = Vector2.new(0.5, 0.5)
 	wait_.TextXAlignment = Enum.TextXAlignment.Center
@@ -102,10 +114,14 @@ function Screen.dim(a: number) -- 0 clear, 1 black
 	black.Visible = a > 0.002
 	black.BackgroundTransparency = 1 - a
 end
-function Screen.blue(on: boolean) blue.Visible = on end
+function Screen.blue(on: boolean)
+	blue.Visible = on
+	if not on then lasted.Text = "" end
+end
 function Screen.play(on: boolean)
 	dot.Visible, clock.Visible, tape.Visible = on, on, on
 	if Screen.button then Screen.button.Visible = on end
+	if Screen.backwards then Screen.backwards.Visible = on end
 end
 function Screen.tape(n: number) tape.Text = "Tape " .. n end
 function Screen.running(on: boolean)
@@ -116,12 +132,20 @@ function Screen.running(on: boolean)
 		b.BackgroundTransparency = on and 0.35 or 0.62
 	end
 end
+local function long(seconds: number): string
+	local s = math.floor(seconds)
+	return string.format("%d:%02d:%02d", s // 3600, s // 60 % 60, s % 60)
+end
+-- under NO SIGNAL: how long this one was, and your longest
+function Screen.last(n: number, seconds: number, best: number)
+	lasted.Text = "Tape " .. n .. ": " .. long(seconds) .. (if math.floor(seconds) >= math.floor(best) then "\nYour longest yet" else "\nYour longest: " .. long(best))
+end
 local shown = -1
 function Screen.clock(seconds: number)
 	local s = math.floor(seconds)
 	if s ~= shown then
 		shown = s
-		clock.Text = string.format("%d:%02d:%02d", s // 3600, s // 60 % 60, s % 60)
+		clock.Text = long(s)
 		dot.BackgroundTransparency = s % 2 == 0 and 0 or 0.75
 	end
 end

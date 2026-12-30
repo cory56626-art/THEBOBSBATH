@@ -15,6 +15,9 @@ local Tapes = require(script.Parent:WaitForChild("Tapes"))
 local Roam = require(script.Parent:WaitForChild("Roam"))
 local Ways = require(script.Parent:WaitForChild("Ways"))
 local Spots = require(script.Parent:WaitForChild("Spots"))
+local Best = require(script.Parent:WaitForChild("Best"))
+local Pools = require(Shared:WaitForChild("Pools"))
+local Wet = require(Shared:WaitForChild("Wet"))
 
 -- what the copies of people's bodies (client Limp) are made of: it goes through everything
 PhysicsService:RegisterCollisionGroup("Ghost")
@@ -35,6 +38,7 @@ local touch = remote("RemoteEvent", "Touch") -- your screen says he has reached 
 local woke = remote("RemoteEvent", "Woke") -- a new tape begins
 local hello = remote("RemoteFunction", "Hello") -- you are ready; what is going on?
 local note = remote("RemoteEvent", "Note") -- how the game runs on your device
+local print_ = remote("RemoteEvent", "Print") -- somebody left a wet footprint
 local go = remote("RemoteEvent", "Go") -- the owner's test menu: to this place.  Nobody else is listened to
 
 local rooms = Instance.new("Folder")
@@ -43,7 +47,8 @@ Build(rooms)
 rooms.Parent = workspace
 net.Parent = ReplicatedStorage
 
-type Life = { tape: number, awake: boolean, since: number, far: number }
+type Life = { tape: number, awake: boolean, since: number, far: number, feet: Wet.Feet }
+local prints: { Wet.Print } = {} -- the ones that haven't dried, oldest first
 local lives: { [Player]: Life } = {}
 local random = Random.new()
 local first
@@ -166,13 +171,15 @@ local function wake(player: Player)
 		roam:spare(player.UserId, life.since + quiet)
 		Tapes.write(player, string.format("woke up, %s; nothing comes for %.0f s", away and "he isn't here" or string.format("he is %.0f studs away", math.sqrt((spot.X - him.x) ^ 2 + (spot.Z - him.z) ^ 2)), quiet))
 	end
+	life.feet = Wet.new()
 	woke:FireClient(player, life.tape, spot)
 end
 
 local function joined(player: Player)
 	if lives[player] then return end
-	lives[player] = { tape = 0, awake = false, since = 0, far = 0 }
+	lives[player] = { tape = 0, awake = false, since = 0, far = 0, feet = Wet.new() }
 	Tapes.open(player)
+	Best.open(player)
 	wake(player)
 end
 Players.PlayerAdded:Connect(joined)
@@ -182,12 +189,13 @@ Players.PlayerRemoving:Connect(function(p)
 	if life then Tapes.write(p, away and "left before he was here" or string.format("left, he was %.0f studs away (%s)", life.far, him.mode)) end
 	lives[p] = nil
 	looks[p] = nil
+	Best.close(p)
 	Tapes.close(p)
 end)
 
 hello.OnServerInvoke = function(player: Player)
 	local life = lives[player]
-	return told(), life and life.tape or 1, Spots.names(player)
+	return told(), life and life.tape or 1, Spots.names(player), Best.of(player)
 end
 
 local function rootOf(player: Player): BasePart?
@@ -201,6 +209,7 @@ local function taken(player: Player)
 	if not life then return end
 	life.awake = false
 	Tapes.write(player, string.format("caught after %.0f s", workspace:GetServerTimeNow() - life.since))
+	Best.ended(player, workspace:GetServerTimeNow() - life.since)
 	local root, body = rootOf(player), player.Character
 	if root then root.Anchored = true end
 	if body then
@@ -247,13 +256,24 @@ note.OnServerEvent:Connect(function(player: Player, text: unknown)
 end)
 
 local count, sent, studied = him.count, 0, false
+local beat = workspace:GetServerTimeNow()
 local packet = buffer.create(20)
 RunService.Heartbeat:Connect(function()
 	local now = workspace:GetServerTimeNow()
 	local people = {}
 	local by = {}
+	local dt = now - beat
+	beat = now
+	while prints[1] and Wet.shows(prints[1], now) <= 0 do table.remove(prints, 1) end
 	for player, life in lives do
 		local root = rootOf(player)
+		if life.awake and root then
+			local p = Wet.step(life.feet, now, dt, root.Position.X, root.Position.Z, Pools.floor(root.Position.X, root.Position.Z))
+			if p then
+				table.insert(prints, p)
+				print_:FireAllClients(p)
+			end
+		end
 		-- a few seconds to look around before he can find you
 		if life.awake and root and now - life.since > 4 then
 			local p, v = root.Position, root.AssemblyLinearVelocity
@@ -279,6 +299,7 @@ RunService.Heartbeat:Connect(function()
 			if (p.x - him.x) ^ 2 + (p.z - him.z) ^ 2 < 260 * 260 then hide(people) break end
 		end
 	else
+		him.prints = prints
 		him:update(now, people)
 	end
 	roam:step(him, now, people, 0.0015)

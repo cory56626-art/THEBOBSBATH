@@ -24,7 +24,7 @@ const start = async () => {
 	Kill.$plan = (x, z, yaw) => { const key = [x, z, yaw].join(); if (plans.has(key)) return plans.get(key); throw new Later(key, { t: 'plan', key, x, z, yaw }) }
 	G.$task.$spawn = f => { try { f() } catch (e) { if (!(e instanceof Later)) throw e; waiting.push([e.key, f]); server.post(e.m) } }
 	const cam = { $CFrame: CFrame.$new(), $FieldOfView: 66, $CameraType: G.$Enum.$CameraType.$Custom }; workspace.$CurrentCamera = cam
-	const Him = load('client/Him'), Eyes = load('client/Eyes'), Ears = load('client/Ears'), Body = load('client/Body'), Limp = load('client/Limp')
+	const Him = load('client/Him'), Eyes = load('client/Eyes'), Ears = load('client/Ears'), Body = load('client/Body'), Limp = load('client/Limp'), Wet = load('shared/Wet')
 	const cf = a => new CF(...a), model = new Inst('Model'), rootPart = new Inst('Part'); rootPart.$Name = 'RootPart'; rootPart.$CFrame = ONE; rootPart.$Parent = model
 	{ const made = {}; const make = n => { if (n === 'RootPart') return rootPart; if (made[n]) return made[n]; const b = new Inst('Bone'); b.$Name = n; b.$CFrame = cf(bones[n].cf); b.$Transform = ONE; b.$Parent = make(bones[n].parent); return made[n] = b }; for (const n in bones) make(n) }
 	Him.$load(model); draw.skin(skin); Ears.$load(rootPart)
@@ -77,12 +77,17 @@ const start = async () => {
 	let tape = 1, began = now(), fresh = clock(), held = null, limp = null, told = -1
 	const legs = on => $('#run').classList.toggle('on', on)
 	const face = yaw => { me.yaw = yaw; me.pitch = 0 }
-	const wakeUp = () => { held = null; Him.$release(); if (limp) { limp.$drop(limp); limp = null } Eyes.$forget(); me.press = me.shift = false; legs(false); blue.style.display = 'none'; playing(true); $('#tape').textContent = 'Tape ' + tape; Ears.$quiet(false); began = now(); fresh = clock() }
+	const long = v => { const s = Math.floor(v); return `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, 0)}:${String(s % 60).padStart(2, 0)}` }
+	let longest = 0; try { longest = +localStorage.getItem('longest') || 0 } catch (e) { }
+	const ended = v => { longest = Math.max(longest, v); try { localStorage.setItem('longest', Math.floor(longest)) } catch (e) { } $('#lasted').textContent = `Tape ${tape}: ${long(v)}\n${Math.floor(v) >= Math.floor(longest) ? 'Your longest yet' : 'Your longest: ' + long(longest)}` }
+	const behind = on => { me.back = on; $('#back').classList.toggle('on', on) }
+	let fear = R.one(Pace.$calm())
+	const wakeUp = () => { fear = R.one(Pace.$calm()); held = null; Him.$release(); if (limp) { limp.$drop(limp); limp = null } Eyes.$forget(); me.press = me.shift = false; legs(false); behind(false); $('#lasted').textContent = ''; blue.style.display = 'none'; playing(true); $('#tape').textContent = 'Tape ' + tape; Ears.$quiet(false); began = now(); fresh = clock() }
 	const reached = (at, since, sure) => { if (held) return; held = { at, from: cam.$CFrame, since, sure, off: false }; Body.$drop(); Him.$take(lua({ since, x: at.x, z: at.z, yaw: at.yaw })); Ears.$taken(); playing(false) }
 	const put = (x, z, yaw) => { me.x = x; me.z = z; me.y = ground(x, z); me.vx = me.vz = 0; if (yaw !== undefined) face(yaw); around(x, z); jumped = true; tell() }
 	let jumped = true, alive = false, packet = new Uint8Array(20)
 	const tell = () => server.post({ t: 'me', x: me.x, z: me.z, vx: me.vx, vz: me.vz })
-	const why = []
+	const why = [], marks = []
 	server.on(m => {
 		if (m.t === 'where') { const b = new Uint8Array(20), d = new DataView(b.buffer); d.setFloat64(0, m.p[0], true); d.setFloat32(8, m.p[1], true); d.setFloat32(12, m.p[2], true); d.setFloat32(16, m.p[3], true); Him.$where(b) }
 		else if (m.t === 'mode') {
@@ -91,6 +96,7 @@ const start = async () => {
 		} else if (m.t === 'plan') { plans.set(m.key, m.plan); if (plans.size > 6) plans.delete(plans.keys().next().value); for (let i = waiting.length - 1; i >= 0; i--) if (waiting[i][0] === m.key) waiting.splice(i, 1)[0][1]() }
 		else if (m.t === 'hello') { Him.$now = lua(m.info); m.places.forEach((n, i) => { const b = document.createElement('button'); b.textContent = n; b.onclick = () => { server.post({ t: 'go', i: i + 1 }); $('#menu').classList.remove('open') }; $('#places').append(b) }) }
 		else if (m.t === 'woke') { tape = m.n; put(m.x, m.z, m.yaw); wakeUp(); alive = true }
+		else if (m.t === 'print') marks.push(m.p)
 		else if (m.t === 'go') { put(m.x, m.z, m.yaw); fresh = clock() }
 	})
 
@@ -112,9 +118,12 @@ const start = async () => {
 	const lift = e => { if (e.pointerId === stick.id) { stick.id = null; stick.dx = stick.dy = 0; ring.style.opacity = 0; knob.style.transform = '' } if (e.pointerId === look.id) look.id = null }
 	addEventListener('pointerup', lift); addEventListener('pointercancel', lift)
 	$('#run').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); me.press = !(me.press || me.shift); me.shift = false; me.still = 0; legs(me.press) })
-	addEventListener('keydown', e => { if (e.metaKey || e.ctrlKey) return; keys.add(e.code); if (e.code === 'ShiftLeft') { me.shift = true; legs(true) } if (/^(Arrow|Space)/.test(e.code)) e.preventDefault() })
-	addEventListener('keyup', e => { keys.delete(e.code); if (e.code === 'ShiftLeft') { me.shift = false; legs(me.press) } })
-	addEventListener('blur', () => { keys.clear(); me.shift = me.press = false; legs(false) })
+	let thumb = null
+	$('#back').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); thumb = e.pointerId; behind(true) })
+	for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, e => { if (e.pointerId === thumb) { thumb = null; behind(false) } })
+	addEventListener('keydown', e => { if (e.metaKey || e.ctrlKey) return; keys.add(e.code); if (e.code === 'ShiftLeft') { me.shift = true; legs(true) } if (e.code === 'KeyQ') behind(true); if (/^(Arrow|Space)/.test(e.code)) e.preventDefault() })
+	addEventListener('keyup', e => { keys.delete(e.code); if (e.code === 'ShiftLeft') { me.shift = false; legs(me.press) } if (e.code === 'KeyQ') behind(false) })
+	addEventListener('blur', () => { keys.clear(); me.shift = me.press = false; legs(false); behind(false) })
 	document.addEventListener('visibilitychange', () => { if (document.hidden) Sounds.ctx.suspend(); else Sounds.ctx.resume() })
 	for (const ev of ['touchstart', 'touchmove', 'gesturestart', 'contextmenu']) document.addEventListener(ev, e => { if (!e.target.closest('button, #front, #menu')) e.preventDefault() }, { passive: false })
 	$('#more').onclick = () => $('#menu').classList.toggle('open')
@@ -126,11 +135,11 @@ const start = async () => {
 	const move = dt => {
 		let x = stick.dx + (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0), z = stick.dy + (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) - (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0)
 		const pad = navigator.getGamepads && [...navigator.getGamepads()].find(Boolean)
-		if (pad) { const d = v => Math.abs(v) < .16 ? 0 : v; x += d(pad.axes[0] || 0); z += d(pad.axes[1] || 0); turn(d(pad.axes[2] || 0) * dt * 1000, d(pad.axes[3] || 0) * dt * 700, .003); if (pad.buttons[10] && pad.buttons[10].pressed && !me.press) { me.press = true; legs(true) } }
+		if (pad) { const d = v => Math.abs(v) < .16 ? 0 : v; x += d(pad.axes[0] || 0); z += d(pad.axes[1] || 0); turn(d(pad.axes[2] || 0) * dt * 1000, d(pad.axes[3] || 0) * dt * 700, .003); if (pad.buttons[10] && pad.buttons[10].pressed && !me.press) { me.press = true; legs(true) } const b = !!(pad.buttons[1] && pad.buttons[1].pressed); if (b !== !!me.pad) { me.pad = b; behind(b) } }
 		if (me.bot) [x, z] = me.bot(dt)
 		const m = Math.hypot(x, z); if (m > 1) { x /= m; z /= m }
 		const going = m > .1; me.still = going ? 0 : me.still + dt; if (me.press && me.still > .35) { me.press = false; legs(me.shift) }
-		const want = (me.press || me.shift ? Pace.$run : Pace.$walk) * Ears.$drag(me.x, me.z); me.speed += (want - me.speed) * (1 - Math.exp(-dt * 7))
+		const rush = R.one(Pace.$fear(fear, now(), Him.$now.$mode === 'run' && Him.$now.$who === 1)), want = (me.press || me.shift ? Pace.$run + rush : Pace.$walk) * Ears.$drag(me.x, me.z); me.speed += (want - me.speed) * (1 - Math.exp(-dt * 7))
 		const c = Math.cos(me.yaw), s = Math.sin(me.yaw), gx = (x * c + z * s) * me.speed, gz = (-x * s + z * c) * me.speed, k = 1 - Math.exp(-dt * 14)
 		me.vx += (gx - me.vx) * k; me.vz += (gz - me.vz) * k
 		const ox = me.x, oz = me.z, [nx, nz] = push(me.x + me.vx * dt, me.z + me.vz * dt), y = ground(nx, nz)
@@ -163,7 +172,7 @@ const start = async () => {
 				if (!limp) limp = Limp.$new(person)
 				Eyes.$lying(cam, plan, u, Him.$playing, Him.$age, Him.$from, R.sub(cam.$CFrame.$Position, p).$Magnitude)
 				const hit = u - Kill.$SLAM; blue.style.display = hit > .05 && hit < .09 ? 'flex' : 'none'; dim(hit < .05 ? 1 : Math.min(1, Math.max(0, (u - stomp + .05) / .05)))
-			} else if (!h.off) { h.off = true; Ears.$crushed(); Ears.$quiet(true); dim(1); blue.style.display = 'flex' }
+			} else if (!h.off) { h.off = true; Ears.$crushed(); Ears.$quiet(true); dim(1); ended(h.since - began); blue.style.display = 'flex' }
 			if (limp && plan && stomp) limp.$step(limp, plan, u, dt, Him.$hand, Eyes.$lens(plan, u))
 			if (!h.off) Ears.$step(dt, cam.$CFrame.$Position, p.$X, p.$Z, Him.$playing, Him.$age, Him.$from, u < Kill.$SLAM + .7)
 		} else {
@@ -174,14 +183,17 @@ const start = async () => {
 				const yaw = Him.$root.$ToOrientation(Him.$root).v[1], [x, z, y] = all(Place.$face(me.x, me.z, p.$X, p.$Z, yaw))
 				tell(); server.post({ t: 'touch', x, z, yaw: y }); reached({ x, z, yaw: y }, Him.$time, false); return
 			}
+			Eyes.$look(dt, !!me.back)
 			Body.$step(t, dt, cam, person, last)
 			Eyes.$after(cam, dt, serverNow % 1000, last, Him.$playing, Him.$age, p.$X, p.$Z, Him.$from)
 			dim(1 - Math.min(1, Math.max(0, (t - fresh - .15) / .7)) * (closeBy() ? 1 : 0)); if (!closeBy()) fresh = Math.max(fresh, t - .15)
-			const s = Math.floor(serverNow - began); if (s !== told) { told = s; $('#clock').textContent = `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, 0)}:${String(s % 60).padStart(2, 0)}`; $('#dot').style.opacity = s % 2 ? .25 : 1 }
+			const s = Math.floor(serverNow - began); if (s !== told) { told = s; $('#clock').textContent = long(s); $('#dot').style.opacity = s % 2 ? .25 : 1 }
 		}
 		const e = cam.$CFrame.$Position, inside = Place.$wet(e.$X, e.$Z); wet = jumped ? +inside : Math.min(1, Math.max(0, wet + (inside ? dt : -dt) / 1.3)); jumped = false
 		const w = wet * wet * (3 - 2 * wet), U = draw.U; Ears.$away(wet); if (!(h && h.off)) Sounds.pools(w, inside ? 1 : near() ** 1.6 * .8)
 		U.amb.value.setRGB(...mixc([.63, .6, .51], [.51, .57, .57], w, 1.22)); U.fog.value.setRGB(...mixc([.37, .335, .235], [.3, .37, .37], w)); U.gone.value = 330 + 190 * w; U.over.value = 2 ** (.1 - .1 * w); U.time.value = t % 10000; U.lamps.value = lamps
+		while (marks.length && (marks.length > 120 || Wet.$shows(lua(marks[0]), serverNow) <= 0)) marks.shift()
+		draw.prints(marks, p => Wet.$shows(lua(p), serverNow))
 		poseHim(); draw.him(Math.hypot(p.$X - e.$X, p.$Z - e.$Z) < 340, p.$X, p.$Z)
 		draw.frame(cam.$CFrame, cam.$FieldOfView)
 		if (debug.after) debug.after()

@@ -3,7 +3,7 @@ import os, shutil, sys
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE); sys.path.insert(0, HERE)
 import tojs
-FILES = 'shared/Rooms shared/Pools shared/PoolMaps shared/Place shared/Beat shared/Kill shared/Clip shared/Look shared/Pace shared/Glow shared/Assets shared/Clips/init shared/Clips/run shared/Clips/walk shared/Clips/prowl shared/Clips/halt shared/Clips/rest shared/Clips/stand shared/Clips/kill shared/Clips/drag server/Ways server/Mind server/Brain server/Roam server/Spots client/Him client/Loose client/Ears client/Eyes client/Body client/Limp'.split()
+FILES = 'shared/Rooms shared/Pools shared/PoolMaps shared/Place shared/Beat shared/Kill shared/Clip shared/Look shared/Pace shared/Glow shared/Wet shared/Assets shared/Clips/init shared/Clips/run shared/Clips/walk shared/Clips/prowl shared/Clips/halt shared/Clips/rest shared/Clips/stand shared/Clips/kill shared/Clips/drag server/Ways server/Mind server/Brain server/Roam server/Spots client/Him client/Loose client/Ears client/Eyes client/Body client/Limp'.split()
 def game(): return tojs.convert({f.replace('/init', ''): open(f'{ROOT}/src/{f}.luau').read() for f in FILES})[0]
 if __name__ == '__main__':
     out = sys.argv[1]; os.makedirs(out, exist_ok=True); js = '// The game itself, made by web/build.py out of src/.  Not written by hand\nconst M = {};\n' + game(); open(out + '/game.js', 'w').write(js)

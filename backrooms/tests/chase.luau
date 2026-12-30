@@ -10,6 +10,9 @@ end
 local Pace = load("shared/Pace")
 local WALK, RUN = Pace.walk, tonumber(require("@lune/process").args[1] or Pace.run)
 local plan = require("@lune/process").args[2] or "hide"
+local OLD = require("@lune/process").env.RUSH == "0" -- without the adrenaline
+do local r = tonumber(require("@lune/process").env.R or "") if r then Pace.RUSH = r end end
+local rushed = -99
 local again, back, calm_, spent = 0, {}, 0, {}
 local touched = false
 local trail, looked, silly = {}, {}, {}
@@ -39,6 +42,7 @@ for game_ = PART > 0 and PART * 3 - 2 or 1, PART > 0 and PART * 3 or 12 do
 	lostAt = nil
 	local mode, born, runAt, dt = b.mode, 0, 0, 1 / 30
 	local dead = nil :: number?
+	rushed = -99
 	for i = 1, 30 * 60 * 5 do
 		local now = i * dt
 		local ox, oz = b.x, b.z
@@ -70,6 +74,7 @@ for game_ = PART > 0 and PART * 3 - 2 or 1, PART > 0 and PART * 3 or 12 do
 		assert(b.x == b.x and Place.clear(b.x, b.z, b.x, b.z, 0.6) or b.mode == "catch", "inside a wall")
 		if b.mode ~= mode then
 			if LOGIT and b.mode ~= "catch" and b.mode ~= "prowl" then print(string.format("   %.0f %s (%s), %.0f studs from me", now, b.mode, b.why, math.sqrt((me.x - b.x) ^ 2 + (me.z - b.z) ^ 2))) end
+			if b.mode == "run" and now - rushed > Pace.AGAIN then rushed = now end
 			if b.mode == "run" then if lostAt then table.insert(back, now - lostAt) lostAt = nil end chases += 1; runAt = now; D0 = math.sqrt((me.x - b.x) ^ 2 + (me.z - b.z) ^ 2); if born then table.insert(first, now - born); born = nil end end
 			if b.mode == "catch" and mode == "run" and not touched then caught += 1 end
 			touched = false
@@ -84,7 +89,7 @@ for game_ = PART > 0 and PART * 3 - 2 or 1, PART > 0 and PART * 3 or 12 do
 			if scared then react = react or now + 0.45 else react = nil end
 			local speed = WALK
 			if scared and now > react then
-				speed = (sees or d < (plan == "loop" and 17 or 45)) and RUN or WALK
+				speed = (sees or d < (plan == "loop" and 17 or 45)) and RUN + (OLD and 0 or Pace.rush(now - rushed)) or WALK
 				local ahead = false
 				if way and way[step] then ahead = ((way[step][1] - me.x) * (b.x - me.x) + (way[step][2] - me.z) * (b.z - me.z)) / math.max(1, d) / math.max(1, math.sqrt((way[step][1] - me.x) ^ 2 + (way[step][2] - me.z) ^ 2)) > 0.35 end
 				if plan == "loop" then
