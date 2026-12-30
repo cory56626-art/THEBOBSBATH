@@ -10,9 +10,7 @@ class Run7(Run):
         P['p0']=D(26+3*N(2)+5*j(.13)-2*j(.38)); P['p1']=D(41+4*N(3)+10*j(.19)-5*j(.43)); P['p2']=D(54+4*N(4)+13*j(.25)-7*j(.49))
         P['r0']=D(5.5)*c(.20); P['r1']=D(12.5)*A(34)*c(.265)+D(3)*N(5); P['r2']=D(18)*A(34)*c(.33)+D(3.5)*N(6); P['syaw']=D(33)*A(35)*c(.095)+D(-6)
         P['np']=D(61+4*N(8)+8*c2(.33)); P['nr']=D(25+5*N(9,.4))+D(15)*A(36,.25)*c(.44)
-        # right: reaches out as far as it goes, then claws all of it back past his hip
-        a=A(37,.12); P['R1p']=D(28)+D(43)*a*w(.03)+D(3)*N(10); P['R1q']=D(22)-D(15)*c(.05)+D(4)*N(11); P['R2p']=D(54)+D(36)*a*w(.115)-D(6)*j(.29); P['R2q']=D(-6)-D(15)*c(.13)+D(4)*N(13)
-        P['R3p']=D(50)+D(44)*a*w(.205)-D(9)*j(.34); P['R3q']=D(-6)-D(15)*c(.23); P['Rc']=D(25)-D(18)*c(.25)+D(6)*N(15,1.1); P['Rt']=D(58)+D(22)*c(.12)+D(8)*N(16)
+        # right: nothing here.  The long hand is always out in front of it, reaching for you (gait5).  It swung like the left one from the 29th to the 30th of December, and was missed
         # left: thrown up behind him and whipped through
         a=A(38,.2); P['L1p']=D(-25)-D(68)*a*w(.04)+D(4)*N(17); P['L1q']=D(31)+D(24)*w(.05)+D(4)*N(18); P['L2p']=D(6)-D(64)*a*w(.13)+D(5)*N(19); P['L2q']=D(14)+D(26)*w(.12)
         P['L3p']=D(8)-D(70)*a*w(.22)+D(6)*N(20); P['L3q']=D(2)+D(22)*w(.21); P['Lc']=D(26)+D(17)*w(.29); P['Lt']=D(20)+D(16)*w(.2)

@@ -47,6 +47,9 @@ local turned = 0 -- when what he does now began
 local look = Vector3.zero -- how far his head is turned to you, as an arrow (so from left to right it goes past the front, never past his back)
 local standing = 1
 local gaze = 0 -- how far round he looks while he searches
+local grabbing = 0 -- how far the long hand is out for you: 0 the way he always runs, 1 at your face
+local FAR, CLOSE = 26, 9 -- studs from you where that begins, and where it is all the way
+local GRAB = { { "RightUpperArm", 34 }, { "RightForearm", 14 }, { "RightPalm", -2 } } -- degrees further up, each of them in all
 -- which parts turn with his head, and how much of the way they have gone by then
 local ALONE = { { "Head", 1 } }
 local MOVING = { { "Chest", 0.2 }, { "Neck", 0.55 }, { "Head", 1 } }
@@ -282,6 +285,12 @@ function Him.step(serverNow: number, dt: number, target: Vector3?)
 	end
 	local angle = look.Magnitude
 	if angle > 1e-3 then swing(cf:VectorToWorldSpace(look / angle), angle, mode == "catch" and ALONE or MOVING) end
+
+	-- the closer he gets, the further he reaches
+	local out = 0
+	if target and mode == "run" then out = ease((FAR - (Vector3.new(target.X, 0, target.Z) - Vector3.new(cf.X, 0, cf.Z)).Magnitude) / (FAR - CLOSE)) end
+	grabbing += (out - grabbing) * (1 - math.exp(-dt * 6))
+	if grabbing > 1e-3 and mode ~= "catch" then swing(cf.RightVector, math.rad(1) * grabbing, GRAB) end
 
 	Loose.step(dt, cf, a, mode == "catch", mode == "catch" and clip == "drag")
 	Him.head = upTo(HEAD).Position
