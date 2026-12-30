@@ -6,7 +6,7 @@ out = sys.argv[1]; SR = 48000; src = os.path.join(os.path.dirname(os.path.abspat
 bp = lambda x, a, b: sosfiltfilt(butter(2, [a, b], 'band', fs=SR, output='sos'), x)
 def ogg(wav, name): subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', wav, '-c:a', 'libvorbis', '-q:a', '8', f'{out}/{name}.ogg'], check=True)
 for a, b in (('remainder_scream_v3_loop', 'scream'), ('camera_drop', 'drop')): ogg(src + a + '.wav', b)
-BASS = True                                                      # a test the user asked for.  False gives the steps back as they were; the volumes in Ears.luau (LOUD, LAST) go with it
+BASS = True                                                      # approved by the user.  False gives the steps back as they were; the volumes in Ears.luau (LOUD, LAST) go with it
 def bass(x, T, L, much, drive, warm, mid, cut, top, hold, fall): # every step gets its boom, then the boom lets go before the next one lands: BOOM, BOOM, not one long rumble
     f = lambda y, k, c, o=2: sosfiltfilt(butter(o, c, k, fs=SR, output='sos'), y); n = len(x); y = np.r_[x, x, x]; low = f(y, 'low', cut, 3); rest = y - low; low = low / np.abs(low).max(); e = np.zeros(3 * n)
     for a in np.sort(np.r_[[np.asarray(T) + k * L for k in range(-1, 4)]].ravel()):

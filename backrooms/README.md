@@ -25,7 +25,7 @@ He has eyes and nothing else. He never knows anything he hasn't seen, never sees
 
 ## Loudness
 - Chase about -6.6 LUFS at any distance in the room, his feet about 7 dB over his voice. Creeping and walking about -10 next to you, fading to nothing at 40 metres
-- A TEST since 2026-12-30: the footsteps are bass boosted (`BASS` in `tools/sounds.py`). To take it back: `BASS = False`, the old volumes noted next to `LOUD` and `LAST` in `Ears.luau`, and the old sounds in `ids.json`: run 106213395332188, walk 83126532935188, prowl 95600249489411, slam 103324827800510, tread 130698909257275
+- The footsteps are bass boosted (`BASS` in `tools/sounds.py`). The user tried it and approved it on 2026-12-30, so keep it. Only if they ask to go back: `BASS = False`, the old volumes noted next to `LOUD` and `LAST` in `Ears.luau`, and the old sounds in `ids.json`: run 106213395332188, walk 83126532935188, prowl 95600249489411, slam 103324827800510, tread 130698909257275
 - The user likes the scream as it is now, don't change it
 - His feet have their own path (`Feet` in `Ears.luau`) with 5 dB more of the part a phone can play
 - The scream is the approved one with a shut face over it (`remainder/source/sealed.py`). That is the only thing ever muffled in the same room
