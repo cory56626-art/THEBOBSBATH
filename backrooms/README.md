@@ -37,6 +37,8 @@ Four areas inside the big building: white tiles, still water, archways, wells th
 ## Your own body
 Look down and you see yourself: hands, arms, chest, legs, moving the way your avatar does (`src/client/Body.luau`). It is a copy only on your own screen, a little behind the camera, because Roblox hides the real one in first person and showing that puts the camera inside your neck. Head, hats and anything that would get in front of the camera are left off. It makes way for `Limp.luau` when he has you. `tests/play/body.luau` looks at it from every angle
 
+Every copy of a body is in the collision group Ghost, which the server sets up and which goes through everything. `CanCollide = false` is not enough: the Humanoid in the copy makes its chest solid again. It then stood in your back when you looked all the way down and shoved you along, 40 studs a second instead of 23. `python tests/shove.py VERSION` runs the real thing on Roblox and checks that it never pushes.
+
 ## Walking and running
 `src/client/Legs.luau` decides: Shift while it is held, the Run button or a gamepad's left stick until you stand still. Roblox also tells a button about a finger that only slides over it while you look around, so a finger counts only if it came down on the button. Opening the chat or leaving the game lets go of everything. Every 15 seconds the notes get a line with how much you ran, the fastest you really moved and how often a finger slid over the button: anything over about 24 means something is wrong.
 

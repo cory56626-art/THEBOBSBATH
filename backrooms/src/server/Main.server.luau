@@ -3,6 +3,7 @@
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local PhysicsService = game:GetService("PhysicsService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Place = require(Shared:WaitForChild("Place"))
@@ -14,6 +15,11 @@ local Tapes = require(script.Parent:WaitForChild("Tapes"))
 local Roam = require(script.Parent:WaitForChild("Roam"))
 local Ways = require(script.Parent:WaitForChild("Ways"))
 local Spots = require(script.Parent:WaitForChild("Spots"))
+
+-- what the copies of people's bodies (client Limp) are made of: it goes through everything
+PhysicsService:RegisterCollisionGroup("Ghost")
+PhysicsService:CollisionGroupSetCollidable("Ghost", "Default", false)
+PhysicsService:CollisionGroupSetCollidable("Ghost", "Ghost", false)
 
 local net = Instance.new("Folder")
 net.Name = "Net"

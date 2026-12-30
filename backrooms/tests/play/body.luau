@@ -109,6 +109,8 @@ local a = roblox.Instance.new("Accessory") a.Name = "Late"
 local h = roblox.Instance.new("Part") h.Name = "Handle" h.Size = V.new(1, 1, 0.5) h.CFrame = c.UpperTorso.CFrame * CF.new(0, 0, 0.8) h.Parent = a a.Parent = e.unwrap(c)
 run(2.2)
 check(copies() == 1 and #Body.you.bits == 17, "a backpack that loads late is on you too: %d pieces", #Body.you.bits)
+local solid = 0 for _, p in Body.you.parts do if e.store(e.unwrap(p)).group ~= "Ghost" then solid += 1 end end
+check(solid == 0 and #Body.you.parts > 0, "all of it goes through everything: %d pieces could push you", solid)
 local n = 0 for _ in e.faults do n += 1 end
 print("wrong", bad, "faults", n)
 if process.args[1] then require("@lune/fs").writeFile(process.args[1], require("@lune/serde").encode("json", shots)) end

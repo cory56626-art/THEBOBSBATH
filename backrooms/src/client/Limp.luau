@@ -43,6 +43,9 @@ function Limp.copy(character: Model): Model?
 	for _, d in copy:GetDescendants() do
 		if d:IsA("BasePart") then
 			d.Anchored, d.CanCollide, d.CanTouch, d.CanQuery = true, false, false, false
+			-- a Humanoid makes the chest solid again behind our backs.  Your own copy then stood in your back when you looked all the way down, and
+			-- shoved you along: 40 studs a second instead of 23
+			d.CollisionGroup = "Ghost"
 			d.LocalTransparencyModifier = 0
 		end
 	end

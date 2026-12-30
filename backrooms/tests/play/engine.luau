@@ -397,7 +397,7 @@ function Engine.open(placeFile: string, options: any)
 	}
 	SET.BasePart = {
 		Position = function(i, v) i.CFrame = CF.new(v) * i.CFrame.Rotation place(i) e.dirty[i] = true end, Orientation = function(i, v) i.CFrame = CF.new(i.CFrame.Position) * CF.fromOrientation(math.rad(v.X), math.rad(v.Y), math.rad(v.Z)) place(i) e.dirty[i] = true end,
-		AssemblyLinearVelocity = function(i, v) store(i).vel = v end, AssemblyAngularVelocity = function(i, v) store(i).ang = v end, CollisionGroup = function() end, LocalTransparencyModifier = function(i, v) store(i).ltm = v end,
+		AssemblyLinearVelocity = function(i, v) store(i).vel = v end, AssemblyAngularVelocity = function(i, v) store(i).ang = v end, CollisionGroup = function(i, v) store(i).group = v end, LocalTransparencyModifier = function(i, v) store(i).ltm = v end,
 	}
 	METHODS.BasePart = {
 		SetNetworkOwner = function() end, ApplyImpulse = function() end, ApplyAngularImpulse = function() end, ApplyImpulseAtPosition = function() end, GetMass = function() return 1 end, CanSetNetworkOwnership = function() return true end,
@@ -677,6 +677,7 @@ function Engine.open(placeFile: string, options: any)
 			return { SetAsync = function(_, k, v) slow() d[k] = serde.encode("json", v) slow() end, GetAsync = function(_, k) slow() local v = d[k] and serde.decode("json", d[k]) or nil slow() return v end, UpdateAsync = function(_, k, f) slow() local v = f(d[k] and serde.decode("json", d[k]) or nil) if v ~= nil then d[k] = serde.encode("json", v) end slow() return v end, RemoveAsync = function(_, k) slow() d[k] = nil end }
 		end,
 	}
+	METHODS.PhysicsService = { RegisterCollisionGroup = function() end, CollisionGroupSetCollidable = function() end }
 	METHODS.TweenService = { Create = function(_, i, _, g) return { Play = function() for k, v in g do i[k] = v end end, Cancel = function() end, Completed = signal(i, "tween") } end }
 
 	-- time and threads ----------------------------------------------------------------------------------------
