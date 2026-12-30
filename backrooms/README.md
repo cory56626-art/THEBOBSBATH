@@ -34,6 +34,9 @@ Four areas inside the big building: white tiles, still water, archways, wells th
 - `src/client/Mood.luau` the pale light, the light off the water, the water you hear through the doorway from 70 studs. `Ears.walk` your feet on tiles, ankle deep, waist deep. The recordings of water are real ones from the library Roblox gives every game (Pro Sound Effects), played by their numbers
 - Run in there while he is after you and he comes as far as the doorway: stops dead, walks the last bit, stands and looks in after you for 5 to 9 seconds, and goes away again (`prey.wet` and `door` in `Brain.luau`). He doesn't see people who are in there, he never turns up near them, and no camera ever lands in there
 
+## Your own body
+Look down and you see yourself: hands, arms, chest, legs, moving the way your avatar does (`src/client/Body.luau`). It is a copy only on your own screen, a little behind the camera, because Roblox hides the real one in first person and showing that puts the camera inside your neck. Head, hats and anything that would get in front of the camera are left off. It makes way for `Limp.luau` when he has you. `tests/play/body.luau` looks at it from every angle
+
 ## The owner's test menu
 A small "Test" button at the top (or the T key, then a number) that takes the owner straight to a place: `src/server/Spots.luau` has the list, `src/client/Menu.luau` draws it. **Only whoever owns the game on Roblox has it**: nobody else is sent the list, so nobody else has a button, and the server asks who you are at every tap. `tests/play/menu.luau` (`PART=1` to `4`) presses everything, and has somebody else try
 

@@ -24,6 +24,7 @@ local Eyes = require(Client:WaitForChild("Eyes"))
 local Lamps = require(Client:WaitForChild("Lamps"))
 local Halls = require(Client:WaitForChild("Halls"))
 local Limp = require(Client:WaitForChild("Limp"))
+local Body = require(Client:WaitForChild("Body"))
 local Mood = require(Client:WaitForChild("Mood"))
 local Menu = require(Client:WaitForChild("Menu"))
 local net = ReplicatedStorage:WaitForChild("Net")
@@ -119,6 +120,7 @@ local function reached(at: any, since: number, sure: boolean)
 	if held then return end
 	local cam = workspace.CurrentCamera
 	held = { at = at, from = cam.CFrame, since = since, sure = sure, off = false }
+	Body.drop() -- from here on it is Limp's
 	Him.take({ since = since, x = at.x, z = at.z, yaw = at.yaw })
 	Ears.taken()
 	Screen.play(false)
@@ -265,6 +267,7 @@ RunService:BindToRenderStep("Tape", Enum.RenderPriority.Camera.Value + 1, functi
 				return
 			end
 		end
+		Body.step(os.clock(), dt, cam, character)
 		Eyes.after(cam, dt, serverNow % 1000, speed, Him.playing, Him.age, at.X, at.Z, Him.from)
 		Screen.dim(1 - math.clamp((os.clock() - fresh - 0.15) / 0.7, 0, 1))
 		Screen.clock(serverNow - began)

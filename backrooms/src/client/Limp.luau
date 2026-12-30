@@ -20,14 +20,11 @@ local function ss(x: number): number
 	return x * x * (3 - 2 * x)
 end
 
--- character: whoever he has.  Theirs is hidden, this one takes its place
-function Limp.new(character: Model): any
-	local root = character:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if not root then return nil end
+-- somebody's body once more, with nothing left in it that moves by itself (Body uses this too)
+function Limp.copy(character: Model): Model?
 	character.Archivable = true
 	local copy = character:Clone()
 	if not copy then return nil end
-	local self = setmetatable({ copy = copy, of = character, parts = {}, joints = {}, extras = {}, hid = {}, limbs = {} }, Limp) :: any
 	for _, d in copy:GetDescendants() do
 		if d:IsA("LuaSourceContainer") or d:IsA("Animator") or d:IsA("Sound") then d:Destroy() end
 	end
@@ -43,13 +40,25 @@ function Limp.new(character: Model): any
 		human.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
 		human.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
 	end
-	local at = {} :: { [string]: BasePart }
 	for _, d in copy:GetDescendants() do
 		if d:IsA("BasePart") then
 			d.Anchored, d.CanCollide, d.CanTouch, d.CanQuery = true, false, false, false
 			d.LocalTransparencyModifier = 0
-			if d.Parent == copy then at[d.Name] = d end
 		end
+	end
+	return copy
+end
+
+-- character: whoever he has.  Theirs is hidden, this one takes its place
+function Limp.new(character: Model): any
+	local root = character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not root then return nil end
+	local copy = Limp.copy(character)
+	if not copy then return nil end
+	local self = setmetatable({ copy = copy, of = character, parts = {}, joints = {}, extras = {}, hid = {}, limbs = {} }, Limp) :: any
+	local at = {} :: { [string]: BasePart }
+	for _, d in copy:GetChildren() do
+		if d:IsA("BasePart") then at[d.Name] = d end
 	end
 	self.root = at.HumanoidRootPart
 	for _, j in TREE do
