@@ -17,12 +17,12 @@ export type Person = { id: number, x: number, z: number, speed: number, vx: numb
 local Brain = {}
 Brain.__index = Brain
 
-local SEES = 120 -- studs, down a long hallway
+local SEES = 200 -- studs, down a long hallway
 local TOUCHES = 4 -- this close behind him you are against his back
-local KNOWS = 0.9 -- seconds he still knows where you are after you turn a corner: he saw which way you went
+local KNOWS = 2 -- seconds he still knows where you are after you turn a corner: he saw which way you went.  About as long as it takes him to get to that corner
 local TRUSTS = 5.6 -- then he works out which way you must have gone, runs there, looks, and tries the next likeliest.  This long blind: he has lost you
 local SOONER = 0.9 -- he only goes round if it gets him to you this many seconds earlier
-local TURNS = 145 -- degrees a second while he runs: straight ahead he beats you, corners are your chance
+local TURNS = 215 -- degrees a second while he runs: straight ahead he beats you, corners are your chance
 local TOUCH = 3.4 -- middle of him to middle of you
 local REACH = 6.5 -- this close for a second in all, and his arms get you anyway
 local HOT = 20 -- seconds he keeps searching hard after the last sight of you
@@ -41,7 +41,7 @@ function Brain.new(x: number, z: number, yaw: number, now: number, random: any)
 	local self = setmetatable({
 		x = x, z = z, yaw = yaw, mode = "stand", since = now, who = 0, count = 1, from = nil :: number?, pace = 0, why = "",
 		wait = now + 4, way = nil :: any, step = 1, look = 0, plan = 0, muse = now, seenAt = -99, lx = 0, lz = 0, lvx = 0, lvz = 0, stopAt = nil :: number?,
-		clue = -99, near = 0, at = nil :: any, plan_ = nil :: any, random = random, goal = 0, sure = 0, cut = 0, checks = false, last = nil :: number?, mind = Mind.new(random),
+		clue = -99, near = 0, at = nil :: any, plan_ = nil :: any, random = random, goal = 0, sure = 0, cut = 0, checks = false, last = nil :: number?, mind = Mind.new(random, Ways.at(x, z)),
 	}, Brain)
 	return self
 end
@@ -100,6 +100,16 @@ function Brain:go(kind: string, now: number, dt: number, rate: number, low: numb
 	self.x, self.z = Place.push(self.x - math.sin(self.yaw) * far, self.z - math.cos(self.yaw) * far, Place.girth - 0.15)
 end
 
+-- nobody is anywhere near and nobody can see him: he is somewhere else now, walking about.  tx, tz: the part of the building where he has a feeling somebody could be
+function Brain:elsewhere(x: number, z: number, now: number, tx: number, tz: number)
+	self.x, self.z, self.yaw = x, z, self.random:NextNumber(-3, 3)
+	self.way, self.goal, self.plan, self.stopAt = nil, 0, 0, nil
+	self.who, self.clue, self.look = 0, -99, now + 0.1
+	self.wait = now + self.random:NextNumber(1, 4)
+	self.mind:blank(Ways.at(tx, tz), 5)
+	self:enter("walk", now, "is somewhere else")
+end
+
 function Brain:left(): number
 	local way = self.way
 	local p = way and way[#way]
@@ -147,7 +157,7 @@ local function play(me: number, you: number, vx: number, vz: number, c: number, 
 			if far(own, you) <= 7 then return at + far(own, you) / 60 end
 			local best, pick, long = math.huge, own, 6
 			for _, n in near[own] do
-				local v = far(n, to)
+				local v = far(to, n)
 				if v < best then
 					local dx, dz = X[n] - X[own], Z[n] - Z[own]
 					best, pick, long = v, n, math.sqrt(dx * dx + dz * dz)
@@ -176,6 +186,12 @@ function Brain:hunt(x: number, z: number, vx: number, vz: number)
 		return
 	end
 	local you, me = Ways.at(x, z), Ways.at(self.x, self.z)
+	if not Ways.known(you) and d > 30 then
+		-- he has never been over there: straight at you, until he has worked it out (Roam, a little every frame)
+		self.cut = 0
+		self:follow(ax, az)
+		return
+	end
 	local function worth(c: number): number
 		local turn = math.abs(wrap(toward(Ways.x[c] - self.x, Ways.z[c] - self.z) - self.yaw))
 		local bend = math.max(0, turn - 0.6) * 3
@@ -187,8 +203,8 @@ function Brain:hunt(x: number, z: number, vx: number, vz: number)
 		local v = worth(self.cut) - SOONER - 0.4
 		if v < best then best, pick = v, self.cut end
 	end
-	for _ = 1, 14 do
-		local c = self.random:NextInteger(1, Ways.count)
+	for _ = 1, 6 do
+		local c = Ways.some(self.random, you, 8)
 		if Ways.far(you, c) < 60 and Ways.far(me, c) < 70 and c ~= me then
 			local v = worth(c)
 			if v < best then best, pick = v, c end
@@ -249,7 +265,7 @@ function Brain:step_(now: number, dt: number, people: { Person })
 			-- the foot he stops on is the one on the camera
 			self.who, self.clue = 0, -99
 			self.wait = now + self.random:NextNumber(5, 10)
-			self.mind:blank()
+			self.mind:blank(Ways.at(self.x, self.z))
 			self:enter("halt", self.since + plan.stomp, "done with you")
 		end
 		return
@@ -301,7 +317,7 @@ function Brain:step_(now: number, dt: number, people: { Person })
 		if prey and blind < KNOWS then self.lx, self.lz, self.lvx, self.lvz = prey.x, prey.z, prey.vx or 0, prey.vz or 0 end
 		if not prey then
 			self.who, self.checks = 0, false
-			self.mind:blank()
+			self.mind:blank(Ways.at(self.x, self.z))
 			self:gait("prowl", now, "you are gone")
 			return
 		end

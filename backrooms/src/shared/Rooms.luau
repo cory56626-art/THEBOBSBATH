@@ -1,10 +1,319 @@
--- made by tools/rooms.py, in studs.  walls and pillars: x0, z0, x1, z1.  lamps: x, z, 0 dead / 1 lit / 2 flickers
-return {
-	width = 168,
-	depth = 144,
-	height = 9.15,
-	cell = 12,
-	walls = { { 11.7, 11.736, 12.3, 16.704 }, { 11.7, 21.335, 12.3, 28.771 }, { 11.7, 34.651, 12.3, 36.264 }, { 11.7, 59.736, 12.3, 64.361 }, { 11.7, 69.837, 12.3, 72.264 }, { 11.7, 95.736, 12.3, 99.339 }, { 11.7, 105.028, 12.3, 110.007 }, { 11.7, 115.977, 12.3, 120.264 }, { 11.7, 131.736, 12.3, 134.794 }, { 11.7, 139.388, 12.3, 144.264 }, { 23.7, -0.264, 24.3, 5.389 }, { 23.7, 10.469, 24.3, 12.264 }, { 23.7, 35.736, 24.3, 39.821 }, { 23.7, 45.825, 24.3, 74.552 }, { 23.7, 80.696, 24.3, 100.066 }, { 23.7, 106.406, 24.3, 108.264 }, { 23.7, 119.736, 24.3, 123.094 }, { 23.7, 127.754, 24.3, 144.264 }, { 35.7, 11.736, 36.3, 14.174 }, { 35.7, 19.092, 36.3, 24.264 }, { 35.7, 35.736, 36.3, 38.537 }, { 35.7, 44.778, 36.3, 51.268 }, { 35.7, 57.365, 36.3, 60.264 }, { 35.7, 71.736, 36.3, 84.264 }, { 35.7, 107.736, 36.3, 111.471 }, { 35.7, 115.868, 36.3, 132.264 }, { 47.7, -0.264, 48.3, 2.418 }, { 47.7, 8.328, 48.3, 12.264 }, { 47.7, 23.736, 48.3, 25.734 }, { 47.7, 30.62, 48.3, 36.264 }, { 47.7, 83.736, 48.3, 101.182 }, { 47.7, 106.45, 48.3, 120.264 }, { 59.7, 11.736, 60.3, 17.802 }, { 59.7, 22.113, 60.3, 48.264 }, { 59.7, 71.736, 60.3, 74.391 }, { 59.7, 79.922, 60.3, 88.295 }, { 59.7, 94.453, 60.3, 96.264 }, { 71.7, 11.736, 72.3, 38.728 }, { 71.7, 45.044, 72.3, 100.125 }, { 71.7, 105.267, 72.3, 132.264 }, { 83.7, 11.736, 84.3, 26.446 }, { 83.7, 32.584, 84.3, 75.113 }, { 83.7, 80.082, 84.3, 113.561 }, { 83.7, 117.877, 84.3, 132.264 }, { 95.7, -0.264, 96.3, 12.264 }, { 95.7, 23.736, 96.3, 27.246 }, { 95.7, 32.479, 96.3, 36.264 }, { 95.7, 59.736, 96.3, 72.264 }, { 95.7, 83.736, 96.3, 88.365 }, { 95.7, 93.965, 96.3, 98.521 }, { 95.7, 104.274, 96.3, 144.264 }, { 107.7, -0.264, 108.3, 2.807 }, { 107.7, 7.698, 108.3, 16.543 }, { 107.7, 21.932, 108.3, 24.264 }, { 107.7, 35.736, 108.3, 48.264 }, { 107.7, 71.736, 108.3, 76.391 }, { 107.7, 80.68, 108.3, 87.182 }, { 107.7, 93.227, 108.3, 99.352 }, { 107.7, 104.425, 108.3, 108.264 }, { 119.7, -0.264, 120.3, 3.834 }, { 119.7, 9.187, 120.3, 12.264 }, { 119.7, 71.736, 120.3, 84.264 }, { 119.7, 95.736, 120.3, 108.264 }, { 119.7, 119.736, 120.3, 125.23 }, { 119.7, 129.66, 120.3, 132.264 }, { 131.7, 23.736, 132.3, 48.264 }, { 131.7, 119.736, 132.3, 122.406 }, { 131.7, 127.837, 132.3, 132.264 }, { 143.7, 11.736, 144.3, 26.58 }, { 143.7, 32.775, 144.3, 38.347 }, { 143.7, 44.246, 144.3, 60.264 }, { 143.7, 71.736, 144.3, 74.064 }, { 143.7, 79.487, 144.3, 96.264 }, { 143.7, 107.736, 144.3, 110.804 }, { 143.7, 115.65, 144.3, 120.264 }, { 143.7, 131.736, 144.3, 136.963 }, { 143.7, 141.537, 144.3, 144.264 }, { 155.7, -0.264, 156.3, 2.756 }, { 155.7, 7.974, 156.3, 14.204 }, { 155.7, 19.705, 156.3, 27.687 }, { 155.7, 32.879, 156.3, 36.264 }, { 155.7, 47.736, 156.3, 50.922 }, { 155.7, 56.488, 156.3, 60.264 }, { 155.7, 95.736, 156.3, 108.264 }, { 155.7, 119.736, 156.3, 124.382 }, { 155.7, 130.215, 156.3, 135.038 }, { 155.7, 141.333, 156.3, 144.264 }, { 11.736, 11.7, 16.198, 12.3 }, { 22.497, 11.7, 24.264, 12.3 }, { 35.736, 11.7, 48.264, 12.3 }, { 83.736, 11.7, 85.815, 12.3 }, { 91.463, 11.7, 99.308, 12.3 }, { 104.926, 11.7, 108.264, 12.3 }, { 119.736, 11.7, 122.296, 12.3 }, { 128.043, 11.7, 134.358, 12.3 }, { 140.715, 11.7, 144.264, 12.3 }, { -0.264, 23.7, 12.264, 24.3 }, { 23.736, 23.7, 48.264, 24.3 }, { 59.736, 23.7, 62.143, 24.3 }, { 68.515, 23.7, 72.264, 24.3 }, { 83.736, 23.7, 88.106, 24.3 }, { 93.381, 23.7, 96.264, 24.3 }, { 119.736, 23.7, 132.264, 24.3 }, { 47.736, 35.7, 51.166, 36.3 }, { 55.983, 35.7, 64.107, 36.3 }, { 69.768, 35.7, 72.264, 36.3 }, { 107.736, 35.7, 123.066, 36.3 }, { 129.263, 35.7, 158.182, 36.3 }, { 164.476, 35.7, 168.264, 36.3 }, { -0.264, 47.7, 4.208, 48.3 }, { 9.759, 47.7, 29.19, 48.3 }, { 33.637, 47.7, 60.264, 48.3 }, { 95.736, 47.7, 108.264, 48.3 }, { 143.736, 47.7, 156.264, 48.3 }, { 35.736, 59.7, 39.216, 60.3 }, { 45.208, 59.7, 60.264, 60.3 }, { 95.736, 59.7, 111.524, 60.3 }, { 117.736, 59.7, 148.807, 60.3 }, { 153.849, 59.7, 156.264, 60.3 }, { -0.264, 71.7, 4.054, 72.3 }, { 9.415, 71.7, 12.264, 72.3 }, { 35.736, 71.7, 51.42, 72.3 }, { 57.768, 71.7, 60.264, 72.3 }, { 83.736, 71.7, 88.144, 72.3 }, { 94.049, 71.7, 97.49, 72.3 }, { 102.183, 71.7, 123.61, 72.3 }, { 128.041, 71.7, 168.264, 72.3 }, { -0.264, 83.7, 2.684, 84.3 }, { 8.984, 83.7, 14.24, 84.3 }, { 20.452, 83.7, 27.266, 84.3 }, { 31.836, 83.7, 40.533, 84.3 }, { 46.578, 83.7, 48.264, 84.3 }, { 59.736, 83.7, 72.264, 84.3 }, { 107.736, 83.7, 110.823, 84.3 }, { 116.226, 83.7, 132.264, 84.3 }, { 143.736, 83.7, 146.779, 84.3 }, { 152.705, 83.7, 160.691, 84.3 }, { 165.597, 83.7, 168.264, 84.3 }, { -0.264, 95.7, 5.14, 96.3 }, { 9.586, 95.7, 13.633, 96.3 }, { 19.908, 95.7, 61.395, 96.3 }, { 67.309, 95.7, 72.264, 96.3 }, { 95.736, 95.7, 98.73, 96.3 }, { 103.264, 95.7, 120.264, 96.3 }, { 143.736, 95.7, 145.473, 96.3 }, { 151.844, 95.7, 159.146, 96.3 }, { 164.377, 95.7, 168.264, 96.3 }, { -0.264, 107.7, 29.938, 108.3 }, { 34.581, 107.7, 41.464, 108.3 }, { 46.232, 107.7, 52.137, 108.3 }, { 57.55, 107.7, 60.264, 108.3 }, { 95.736, 107.7, 99.702, 108.3 }, { 105.535, 107.7, 108.264, 108.3 }, { 119.736, 107.7, 156.264, 108.3 }, { -0.264, 119.7, 4.311, 120.3 }, { 10.282, 119.7, 13.742, 120.3 }, { 18.312, 119.7, 36.264, 120.3 }, { 47.736, 119.7, 61.76, 120.3 }, { 66.985, 119.7, 72.264, 120.3 }, { 95.736, 119.7, 112.948, 120.3 }, { 118.461, 119.7, 132.264, 120.3 }, { 143.736, 119.7, 168.264, 120.3 }, { 11.736, 131.7, 13.99, 132.3 }, { 19.343, 131.7, 27.896, 132.3 }, { 32.414, 131.7, 40.168, 132.3 }, { 46, 131.7, 74.946, 132.3 }, { 80.806, 131.7, 87.078, 132.3 }, { 93.188, 131.7, 97.323, 132.3 }, { 103.03, 131.7, 109.667, 132.3 }, { 114.969, 131.7, 132.264, 132.3 }, { -0.6, -0.6, 168.6, 0 }, { -0.6, 144, 168.6, 144.6 }, { -0.6, 0, 0, 144 }, { 168, 0, 168.6, 144 } },
-	pillars = { { 119.1, 47.1, 120.9, 48.9 }, { 131.1, 95.1, 132.9, 96.9 } },
-	lamps = { { 5.4, 6.3, 0 }, { 5.4, 18.9, 1 }, { 5.4, 29.7, 1 }, { 5.4, 42.3, 2 }, { 5.4, 54.9, 1 }, { 5.4, 65.7, 1 }, { 5.4, 78.3, 1 }, { 5.4, 90.9, 0 }, { 5.4, 101.7, 1 }, { 5.4, 114.3, 1 }, { 5.4, 126.9, 1 }, { 5.4, 137.7, 1 }, { 19.8, 6.3, 0 }, { 19.8, 18.9, 2 }, { 19.8, 29.7, 1 }, { 19.8, 42.3, 0 }, { 19.8, 54.9, 1 }, { 19.8, 65.7, 1 }, { 19.8, 78.3, 1 }, { 19.8, 90.9, 2 }, { 19.8, 101.7, 1 }, { 19.8, 114.3, 1 }, { 19.8, 126.9, 0 }, { 19.8, 137.7, 1 }, { 30.6, 6.3, 0 }, { 30.6, 18.9, 1 }, { 30.6, 29.7, 1 }, { 30.6, 42.3, 1 }, { 30.6, 54.9, 1 }, { 30.6, 65.7, 1 }, { 30.6, 78.3, 1 }, { 30.6, 90.9, 1 }, { 30.6, 101.7, 1 }, { 30.6, 114.3, 0 }, { 30.6, 126.9, 0 }, { 30.6, 137.7, 1 }, { 41.4, 6.3, 1 }, { 41.4, 18.9, 1 }, { 41.4, 29.7, 1 }, { 41.4, 42.3, 1 }, { 41.4, 54.9, 1 }, { 41.4, 65.7, 1 }, { 41.4, 78.3, 1 }, { 41.4, 90.9, 1 }, { 41.4, 101.7, 1 }, { 41.4, 114.3, 1 }, { 41.4, 126.9, 1 }, { 41.4, 137.7, 0 }, { 55.8, 6.3, 0 }, { 55.8, 18.9, 1 }, { 55.8, 29.7, 1 }, { 55.8, 42.3, 2 }, { 55.8, 54.9, 1 }, { 55.8, 65.7, 0 }, { 55.8, 78.3, 1 }, { 55.8, 90.9, 1 }, { 55.8, 101.7, 1 }, { 55.8, 114.3, 1 }, { 55.8, 126.9, 1 }, { 55.8, 137.7, 1 }, { 66.6, 6.3, 1 }, { 66.6, 18.9, 1 }, { 66.6, 29.7, 1 }, { 66.6, 42.3, 1 }, { 66.6, 54.9, 1 }, { 66.6, 65.7, 1 }, { 66.6, 78.3, 1 }, { 66.6, 90.9, 1 }, { 66.6, 101.7, 1 }, { 66.6, 114.3, 1 }, { 66.6, 126.9, 1 }, { 66.6, 137.7, 1 }, { 77.4, 6.3, 1 }, { 77.4, 18.9, 0 }, { 77.4, 29.7, 1 }, { 77.4, 42.3, 1 }, { 77.4, 54.9, 0 }, { 77.4, 65.7, 1 }, { 77.4, 78.3, 0 }, { 77.4, 90.9, 1 }, { 77.4, 101.7, 1 }, { 77.4, 114.3, 1 }, { 77.4, 126.9, 0 }, { 77.4, 137.7, 2 }, { 91.8, 6.3, 1 }, { 91.8, 18.9, 0 }, { 91.8, 29.7, 1 }, { 91.8, 42.3, 2 }, { 91.8, 54.9, 0 }, { 91.8, 65.7, 0 }, { 91.8, 78.3, 1 }, { 91.8, 90.9, 0 }, { 91.8, 101.7, 1 }, { 91.8, 114.3, 2 }, { 91.8, 126.9, 1 }, { 91.8, 137.7, 0 }, { 102.6, 6.3, 2 }, { 102.6, 18.9, 1 }, { 102.6, 29.7, 1 }, { 102.6, 42.3, 0 }, { 102.6, 54.9, 1 }, { 102.6, 65.7, 1 }, { 102.6, 78.3, 1 }, { 102.6, 90.9, 1 }, { 102.6, 101.7, 1 }, { 102.6, 114.3, 1 }, { 102.6, 126.9, 1 }, { 102.6, 137.7, 1 }, { 113.4, 6.3, 1 }, { 113.4, 18.9, 1 }, { 113.4, 29.7, 1 }, { 113.4, 42.3, 1 }, { 113.4, 54.9, 1 }, { 113.4, 65.7, 1 }, { 113.4, 78.3, 1 }, { 113.4, 90.9, 2 }, { 113.4, 101.7, 1 }, { 113.4, 114.3, 1 }, { 113.4, 126.9, 1 }, { 113.4, 137.7, 0 }, { 127.8, 6.3, 1 }, { 127.8, 18.9, 1 }, { 127.8, 29.7, 1 }, { 127.8, 42.3, 0 }, { 127.8, 54.9, 1 }, { 127.8, 65.7, 1 }, { 127.8, 78.3, 1 }, { 127.8, 90.9, 1 }, { 127.8, 101.7, 0 }, { 127.8, 114.3, 1 }, { 127.8, 126.9, 1 }, { 127.8, 137.7, 1 }, { 138.6, 6.3, 1 }, { 138.6, 18.9, 2 }, { 138.6, 29.7, 1 }, { 138.6, 42.3, 0 }, { 138.6, 54.9, 2 }, { 138.6, 65.7, 0 }, { 138.6, 78.3, 1 }, { 138.6, 90.9, 1 }, { 138.6, 101.7, 1 }, { 138.6, 114.3, 1 }, { 138.6, 126.9, 1 }, { 138.6, 137.7, 1 }, { 149.4, 6.3, 1 }, { 149.4, 18.9, 1 }, { 149.4, 29.7, 2 }, { 149.4, 42.3, 1 }, { 149.4, 54.9, 0 }, { 149.4, 65.7, 1 }, { 149.4, 78.3, 2 }, { 149.4, 90.9, 1 }, { 149.4, 101.7, 2 }, { 149.4, 114.3, 0 }, { 149.4, 126.9, 1 }, { 149.4, 137.7, 1 }, { 163.8, 6.3, 1 }, { 163.8, 18.9, 0 }, { 163.8, 29.7, 1 }, { 163.8, 42.3, 0 }, { 163.8, 54.9, 1 }, { 163.8, 65.7, 0 }, { 163.8, 78.3, 1 }, { 163.8, 90.9, 1 }, { 163.8, 101.7, 1 }, { 163.8, 114.3, 0 }, { 163.8, 126.9, 1 }, { 163.8, 137.7, 1 } },
-}
+--!strict
+--!native
+-- Lays out the yellow rooms: one big place, 120 by 120 squares of 4 metres, the same every time.  In studs.
+-- It is worked out in pieces of 12 by 12 squares, each only when somebody needs it, so nobody waits for the whole place.
+-- Every place can be left two ways, so a chase never ends in a dead end.  tools/map.luau draws it and checks that.
+local Rooms = { cell = 12, height = 9.15, side = 12, piece = 144, pieces = 10, width = 1440, depth = 1440 }
+local N, C, P = Rooms.side, Rooms.cell, Rooms.pieces
+local HALF, CAP = 0.3, 0.288 -- half a wall; ends stop just short of the face they meet, so two walls never fight over the same surface
+local OPEN, WALL, GAP = 0, 1, 2 -- what can be between two squares
+local SEED = 7
+
+export type Box = { number } -- x0, z0, x1, z1
+export type Piece = { walls: { Box }, pillars: { Box }, lamps: { { number } }, V: { number }, H: { number }, style: string }
+
+-- whole numbers only, so every device gets exactly the same rooms
+local function mul(a: number, b: number): number
+	return ((a % 65536) * b + ((a // 65536) * b % 65536) * 65536) % 4294967296
+end
+local function mix(h: number): number
+	h = mul(bit32.bxor(h, bit32.rshift(h, 16)), 0x85ebca6b)
+	h = mul(bit32.bxor(h, bit32.rshift(h, 13)), 0xc2b2ae35)
+	return bit32.bxor(h, bit32.rshift(h, 16))
+end
+local function dice(a: number, b: number, c: number): () -> number
+	local s = mix(mix(mix(SEED * 7919 + c) + a * 104729 + 1) + b * 15485863 + 1)
+	if s == 0 then s = 1 end
+	return function(): number
+		s = bit32.bxor(s, bit32.lshift(s, 13))
+		s = bit32.bxor(s, bit32.rshift(s, 17))
+		s = bit32.bxor(s, bit32.lshift(s, 5))
+		return s / 4294967296
+	end
+end
+
+-- long straight hallways that run on from one piece into the next.  They live in bands of three pieces: which row or column, from where to where
+local BAND = 3 * N
+local function hall(line: number, band: number, kind: number): (number?, number, number)
+	local r = dice(line, band, kind)
+	if r() > 0.6 then return nil, 0, 0 end
+	local long = 9 + math.floor(r() * 20)
+	local from = math.floor(r() * (BAND - long))
+	return 2 + math.floor(r() * 8), band * BAND + from, band * BAND + from + long - 1
+end
+
+-- what is between a piece and the next one: 12 squares' worth.  Both pieces get the same answer, and there are always two ways or more
+local function border(px: number, pz: number, kind: number): { number }
+	local out = table.create(N, WALL)
+	if kind == 1 and (px < 0 or px >= P - 1) or kind == 2 and (pz < 0 or pz >= P - 1) then return out end -- the outside
+	local r = dice(px, pz, 10 + kind)
+	for i = 1, N do
+		local q = r()
+		out[i] = q < 0.40 and OPEN or q < 0.74 and WALL or GAP
+	end
+	-- a hallway goes straight through
+	local line, along = kind == 1 and pz or px, kind == 1 and px or pz
+	local at, from, to = hall(line, along // 3, 20 + kind)
+	local edge = (along + 1) * N -- the first square on the far side
+	if at and from < edge and to >= edge then out[at + 1] = OPEN end
+	if along // 3 ~= (along + 1) // 3 and at and to == edge - 1 then out[at + 1] = GAP end
+	local ways = 0
+	for i = 1, N do if out[i] ~= WALL then ways += 1 end end
+	while ways < 3 do
+		local i = 1 + math.floor(r() * N)
+		if out[i] == WALL then out[i] = GAP ways += 1 end
+	end
+	return out
+end
+
+local STYLES = { { "rooms", 4 }, { "big", 3.2 }, { "open", 2.2 }, { "tight", 1.4 }, { "halls", 1.2 }, { "across", 1.2 } }
+
+local function make(px: number, pz: number): Piece
+	local r = dice(px, pz, 1)
+	-- V[i * N + j + 1]: between square i, j and i + 1, j.  H: between i, j and i, j + 1
+	local V, H = table.create(N * N, WALL), table.create(N * N, WALL)
+	local style = "rooms"
+	do
+		local sum = 0
+		for _, s in STYLES do sum += s[2] :: number end
+		local q = r() * sum
+		for _, s in STYLES do
+			q -= s[2] :: number
+			if q <= 0 then style = s[1] :: string break end
+		end
+	end
+	local function draw(open: number, wall: number): number
+		local q = r()
+		return q < open and OPEN or q < open + wall and WALL or GAP
+	end
+	local function fill(vo: number, vw: number, ho: number, hw: number)
+		for i = 0, N - 1 do
+			for j = 0, N - 1 do
+				local k = i * N + j + 1
+				V[k], H[k] = draw(vo, vw), draw(ho, hw)
+			end
+		end
+	end
+	if style == "tight" then fill(0.16, 0.47, 0.16, 0.47)
+	elseif style == "halls" then fill(0.08, 0.66, 0.72, 0.10)
+	elseif style == "across" then fill(0.72, 0.10, 0.08, 0.66)
+	else fill(0.40, 0.33, 0.40, 0.33) end
+	if style == "open" then
+		-- one or two wide floors with nothing but pillars
+		for _ = 1, r() < 0.5 and 2 or 1 do
+			local w, d = 4 + math.floor(r() * 4), 4 + math.floor(r() * 3)
+			local x, z = math.floor(r() * (N - w + 1)), math.floor(r() * (N - d + 1))
+			for i = x, x + w - 1 do
+				for j = z, z + d - 1 do
+					if i < x + w - 1 then V[i * N + j + 1] = r() < 0.95 and OPEN or GAP end
+					if j < z + d - 1 then H[i * N + j + 1] = r() < 0.95 and OPEN or GAP end
+				end
+			end
+		end
+	elseif style == "big" then
+		-- real rooms: the piece cut in two again and again, with a doorway or two in every cut
+		for k = 1, N * N do V[k], H[k] = OPEN, OPEN end
+		local function cut(x0: number, z0: number, x1: number, z1: number)
+			local w, d = x1 - x0, z1 - z0
+			if w <= 2 and d <= 2 or (w * d <= 12 and r() < 0.55) or w * d <= 5 then return end
+			local ways = 0
+			if w > d or w == d and r() < 0.5 then
+				local at = x0 + 1 + math.floor(r() * (w - 1))
+				for j = z0, z1 - 1 do V[(at - 1) * N + j + 1] = r() < 0.7 and WALL or GAP if V[(at - 1) * N + j + 1] == GAP then ways += 1 end end
+				if ways == 0 then V[(at - 1) * N + z0 + math.floor(r() * d) + 1] = GAP end
+				cut(x0, z0, at, z1) cut(at, z0, x1, z1)
+			else
+				local at = z0 + 1 + math.floor(r() * (d - 1))
+				for i = x0, x1 - 1 do H[i * N + at] = r() < 0.7 and WALL or GAP if H[i * N + at] == GAP then ways += 1 end end
+				if ways == 0 then H[(x0 + math.floor(r() * w)) * N + at] = GAP end
+				cut(x0, z0, x1, at) cut(x0, at, x1, z1)
+			end
+		end
+		cut(0, 0, N, N)
+	end
+
+	-- the hallways: walls down both sides first, then the way through, so two of them can cross
+	local corridor = {}
+	local va, v0, v1 = hall(px, pz // 3, 22)
+	local ha, h0, h1 = hall(pz, px // 3, 21)
+	v0, v1, h0, h1 = math.max(v0 - pz * N, 0), math.min(v1 - pz * N, N - 1), math.max(h0 - px * N, 0), math.min(h1 - px * N, N - 1)
+	if va then
+		for j = v0, v1 do
+			V[(va - 1) * N + j + 1], V[va * N + j + 1] = r() < 0.8 and WALL or GAP, r() < 0.8 and WALL or GAP
+			corridor[va * N + j + 1] = true
+		end
+	end
+	if ha then
+		for i = h0, h1 do
+			H[i * N + ha], H[i * N + ha + 1] = r() < 0.8 and WALL or GAP, r() < 0.8 and WALL or GAP
+			corridor[i * N + ha + 1] = true
+		end
+	end
+	if va then for j = v0, v1 - 1 do H[va * N + j + 1] = OPEN end end
+	if ha then for i = h0, h1 - 1 do V[i * N + ha + 1] = OPEN end end
+
+	local east, south = border(px, pz, 1), border(px, pz, 2)
+	for j = 0, N - 1 do V[(N - 1) * N + j + 1] = east[j + 1] end
+	for i = 0, N - 1 do H[i * N + N] = south[i + 1] end
+
+	-- two ways out of everywhere.  First everything joined up, then a second way round wherever there is only one
+	do
+		local shut = {} -- walls inside the piece, in a shuffled order: from, to, V or H, which
+		for i = 0, N - 1 do
+			for j = 0, N - 1 do
+				local k = i * N + j + 1
+				if i < N - 1 and V[k] == WALL then table.insert(shut, { k, k + N, 1 }) end
+				if j < N - 1 and H[k] == WALL then table.insert(shut, { k, k + 1, 2 }) end
+			end
+		end
+		for i = #shut, 2, -1 do
+			local q = 1 + math.floor(r() * i)
+			shut[i], shut[q] = shut[q], shut[i]
+		end
+		local top = table.create(N * N, 0)
+		for k = 1, N * N do top[k] = k end
+		local function find(a: number): number
+			while top[a] ~= a do
+				top[a] = top[top[a]]
+				a = top[a]
+			end
+			return a
+		end
+		for k = 1, N * N do
+			if k <= N * (N - 1) and V[k] ~= WALL then top[find(k)] = find(k + N) end
+			if k % N ~= 0 and H[k] ~= WALL then top[find(k)] = find(k + 1) end
+		end
+		local function open(s: { number }) (s[3] == 1 and V or H)[s[1]] = GAP end
+		for _, s in shut do
+			local a, b = find(s[1]), find(s[2])
+			if a ~= b then top[a] = b open(s) end
+		end
+		-- a tree through all of it; every other way there is closes a ring, and what lies on a ring counts as one
+		local up, deep, list = table.create(N * N, 0), table.create(N * N, -1), { 1 }
+		deep[1] = 0
+		local used = {}
+		local at = 1
+		local extra = {}
+		while at <= #list do
+			local a = list[at]
+			at += 1
+			local function look(b: number, key: number)
+				if deep[b] < 0 then
+					deep[b], up[b] = deep[a] + 1, a
+					used[key] = true
+					table.insert(list, b)
+				elseif not used[key] then
+					used[key] = true
+					table.insert(extra, { a, b })
+				end
+			end
+			if a <= N * (N - 1) and V[a] ~= WALL then look(a + N, a * 2) end
+			if a > N and V[a - N] ~= WALL then look(a - N, (a - N) * 2) end
+			if a % N ~= 0 and H[a] ~= WALL then look(a + 1, a * 2 + 1) end
+			if a % N ~= 1 and H[a - 1] ~= WALL then look(a - 1, (a - 1) * 2 + 1) end
+		end
+		for k = 1, N * N do top[k] = k end
+		local function ring(a: number, b: number): boolean
+			a, b = find(a), find(b)
+			local new = a ~= b
+			while a ~= b do
+				if deep[a] < deep[b] then a, b = b, a end
+				top[a] = find(up[a])
+				a = find(a)
+			end
+			return new
+		end
+		for _, e in extra do ring(e[1], e[2]) end
+		for _, s in shut do
+			local still = (s[3] == 1 and V or H)[s[1]] == WALL
+			if still and ring(s[1], s[2]) then open(s) end
+		end
+	end
+
+	-- walls as boxes, long ones joined up
+	local x0, z0 = px * Rooms.piece, pz * Rooms.piece
+	local walls: { Box }, pillars: { Box }, lamps: { { number } } = {}, {}, {}
+	local function line(state: (number) -> number, put: (number, number) -> ())
+		local a: number? = nil
+		local b = 0
+		local function done()
+			if a then put(a <= 0 and 0 or a - CAP, b >= N * C and N * C or b + CAP) end
+			a = nil
+		end
+		for k = 0, N - 1 do
+			local q = state(k)
+			if q == OPEN then done()
+			elseif q == WALL then
+				a = a or k * C
+				b = (k + 1) * C
+			else
+				-- the gap is 1.6 to 2.3 metres wide.  Next to another piece its far edge sits so that the wallpaper runs on without a break
+				local w = 4.8 + r() * 2.1
+				local o = 1.05 + r() * (C - 2.1 - w)
+				if k == N - 1 then o = (r() < 0.5 and 6.288 or 9.288) - w elseif k == 0 then o = r() < 0.5 and 5.712 or 2.712 end
+				if o > 0.3 then
+					a = a or k * C
+					b = k * C + o
+				end
+				done()
+				if o + w < C - 0.3 then a, b = k * C + o + w, (k + 1) * C end
+			end
+		end
+		done()
+	end
+	for i = 0, N - 1 do
+		if not (i == N - 1 and px == P - 1) then
+			local x = x0 + (i + 1) * C
+			line(function(j) return V[i * N + j + 1] end, function(a, b) table.insert(walls, { x - HALF, z0 + a, x + HALF, z0 + b }) end)
+		end
+	end
+	for j = 0, N - 1 do
+		if not (j == N - 1 and pz == P - 1) then
+			local z = z0 + (j + 1) * C
+			line(function(i) return H[i * N + j + 1] end, function(a, b) table.insert(walls, { x0 + a, z - HALF, x0 + b, z + HALF }) end)
+		end
+	end
+	-- the outside
+	local S = Rooms.piece
+	if px == 0 then table.insert(walls, { -0.6, z0, 0, z0 + S }) end
+	if pz == 0 then table.insert(walls, { x0, -0.6, x0 + S, 0 }) end
+	if px == P - 1 then table.insert(walls, { x0 + S, z0, x0 + S + 0.6, z0 + S }) end
+	if pz == P - 1 then table.insert(walls, { x0, z0 + S, x0 + S, z0 + S + 0.6 }) end
+
+	-- pillars where four open squares meet, and one where four pieces do
+	for i = 0, N - 2 do
+		for j = 0, N - 2 do
+			local k = i * N + j + 1
+			if V[k] == OPEN and V[k + 1] == OPEN and H[k] == OPEN and H[k + N] == OPEN and r() < 0.75 then
+				local s = r() < 0.67 and 0.9 or 1.35
+				local x, z = x0 + (i + 1) * C, z0 + (j + 1) * C
+				table.insert(pillars, { x - s, z - s, x + s, z + s })
+			end
+		end
+	end
+	if px < P - 1 and pz < P - 1 then table.insert(pillars, { x0 + S - 0.9, z0 + S - 0.9, x0 + S + 0.9, z0 + S + 0.9 }) end
+
+	-- a lamp in every square, lined up with the ceiling panels.  0 dead, 1 lit, 2 flickers
+	for i = 0, N - 1 do
+		for j = 0, N - 1 do
+			local q = r()
+			local k = corridor[i * N + j + 1]
+			local x, z = x0 + (i + 0.5) * C, z0 + (j + 0.5) * C
+			table.insert(lamps, { (math.floor(x / 3.6) + 0.5) * 3.6, (math.floor(z / 1.8) + 0.5) * 1.8, q < (k and 0.30 or 0.17) and 0 or q < (k and 0.36 or 0.23) and 2 or 1 })
+		end
+	end
+	return { walls = walls, pillars = pillars, lamps = lamps, V = V, H = H, style = style }
+end
+
+local made: { [number]: Piece } = {}
+function Rooms.at(px: number, pz: number): Piece?
+	if px < 0 or pz < 0 or px >= P or pz >= P then return nil end
+	local k = px * P + pz + 1
+	local m = made[k]
+	if not m then
+		m = make(px, pz)
+		made[k] = m
+	end
+	return m
+end
+return Rooms

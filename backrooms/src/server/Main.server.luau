@@ -11,6 +11,8 @@ local Kill = require(Shared:WaitForChild("Kill"))
 local Build = require(script.Parent:WaitForChild("Build"))
 local Brain = require(script.Parent:WaitForChild("Brain"))
 local Tapes = require(script.Parent:WaitForChild("Tapes"))
+local Roam = require(script.Parent:WaitForChild("Roam"))
+local Ways = require(script.Parent:WaitForChild("Ways"))
 
 local net = Instance.new("Folder")
 net.Name = "Net"
@@ -36,8 +38,10 @@ net.Parent = ReplicatedStorage
 type Life = { tape: number, awake: boolean, since: number, moved: number }
 local lives: { [Player]: Life } = {}
 local random = Random.new()
-local first = Place.spots[random:NextInteger(1, #Place.spots)]
+local first = Place.spot(random:NextInteger(12, Place.squares - 13), random:NextInteger(12, Place.squares - 13))
 local him = Brain.new(first[1], first[2], random:NextNumber(-3, 3), workspace:GetServerTimeNow(), random)
+local roam = Roam.new(random)
+repeat until Ways.warm(him.x, him.z, 0.1) -- he knows his way about where he stands before anybody is here
 
 local function told()
 	local at = him.mode == "catch" and him.at or him
@@ -46,9 +50,10 @@ end
 
 -- a place out of his sight and a good way from him and from everybody else
 local function bed(): Vector3
-	local best, at = -math.huge, Place.spots[1]
+	local list = Place.around(him.x, him.z, 34, 90)
+	local best, at = -math.huge, list[1]
 	for _ = 1, 40 do
-		local s = Place.spots[random:NextInteger(1, #Place.spots)]
+		local s = list[random:NextInteger(1, #list)]
 		local d = math.sqrt((s[1] - him.x) ^ 2 + (s[2] - him.z) ^ 2)
 		local score = -math.abs(d - 58) + (Place.clear(s[1], s[2], him.x, him.z) and -100 or 0) + random:NextNumber(0, 20)
 		if score > best then best, at = score, s end
@@ -142,7 +147,7 @@ note.OnServerEvent:Connect(function(player: Player, text: unknown)
 	if type(text) == "string" then Tapes.write(player, string.sub(text, 1, 200)) end
 end)
 
-local count, sent = him.count, 0
+local count, sent, studied = him.count, 0, false
 local packet = buffer.create(20)
 RunService.Heartbeat:Connect(function()
 	local now = workspace:GetServerTimeNow()
@@ -157,11 +162,13 @@ RunService.Heartbeat:Connect(function()
 			by[player.UserId] = player
 		end
 	end
+	if not studied then studied = Ways.study(0.004) end
 	if next(lives) == nil then
 		him.last = now
 		return
 	end
 	him:update(now, people)
+	roam:step(him, now, people, 0.0015)
 	if him.count ~= count then
 		count = him.count
 		if him.mode == "catch" and by[him.who] then taken(by[him.who]) end

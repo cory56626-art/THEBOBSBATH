@@ -10,25 +10,51 @@ local STEP = 1.5 -- one square of the walking grid
 local ROOM = 1.55 -- how far the middle of him stays from a wall
 local W, D = Rooms.width, Rooms.depth
 local NX, NZ = math.floor(W / STEP), math.floor(D / STEP)
-local boxes = {}
-for _, b in Rooms.walls do table.insert(boxes, b) end
-for _, b in Rooms.pillars do table.insert(boxes, b) end
-Place.boxes = boxes
 
--- boxes sorted into big squares, so a look or a step only checks what is near
+-- walls and pillars sorted into big squares, so a look or a step only checks what is near.  Each square is filled the first time somebody asks for it
 local BIG = 12
-local BX, BZ = math.ceil(W / BIG) + 2, math.ceil(D / BIG) + 2
-local bins = table.create(BX * BZ)
-local function bin(x: number, z: number): number
-	return math.clamp(math.floor(x / BIG) + 1, 0, BX - 1) * BZ + math.clamp(math.floor(z / BIG) + 1, 0, BZ - 1) + 1
-end
-for i = 1, BX * BZ do bins[i] = {} end
-for _, b in boxes do
-	for bx = math.clamp(math.floor((b[1] - 2) / BIG) + 1, 0, BX - 1), math.clamp(math.floor((b[3] + 2) / BIG) + 1, 0, BX - 1) do
-		for bz = math.clamp(math.floor((b[2] - 2) / BIG) + 1, 0, BZ - 1), math.clamp(math.floor((b[4] + 2) / BIG) + 1, 0, BZ - 1) do
-			table.insert(bins[bx * BZ + bz + 1], b)
+local BX, BZ = math.ceil(W / BIG), math.ceil(D / BIG)
+local bins: { { Rooms.Box } } = table.create(BX * BZ)
+local sorted: { [number]: { [number]: { Rooms.Box } } } = {}
+local function sort(px: number, pz: number): { [number]: { Rooms.Box } }?
+	local piece = Rooms.at(px, pz)
+	if not piece then return nil end
+	local k = px * Rooms.pieces + pz
+	local out = sorted[k]
+	if out then return out end
+	out = {}
+	for _, list in { piece.walls, piece.pillars } do
+		for _, b in list do
+			for bx = math.max(0, math.floor((b[1] - 2) / BIG)), math.min(BX - 1, math.floor((b[3] + 2) / BIG)) do
+				for bz = math.max(0, math.floor((b[2] - 2) / BIG)), math.min(BZ - 1, math.floor((b[4] + 2) / BIG)) do
+					local q = bx * BZ + bz + 1
+					if out[q] then table.insert(out[q], b) else out[q] = { b } end
+				end
+			end
 		end
 	end
+	sorted[k] = out
+	return out
+end
+local SIDE = Rooms.piece / BIG
+local function fill(k: number): { Rooms.Box }
+	local bx, bz = (k - 1) // BZ, (k - 1) % BZ
+	local out = {}
+	-- what stands on the edge of the next piece reaches in here too
+	for px = (bx - 1) // SIDE, (bx + 1) // SIDE do
+		for pz = (bz - 1) // SIDE, (bz + 1) // SIDE do
+			local m = sort(px, pz)
+			if m and m[k] then
+				for _, b in m[k] do table.insert(out, b) end
+			end
+		end
+	end
+	bins[k] = out
+	return out
+end
+local function near(x: number, z: number): { Rooms.Box }
+	local k = math.clamp(x // BIG, 0, BX - 1) * BZ + math.clamp(z // BIG, 0, BZ - 1) + 1
+	return bins[k] or fill(k)
 end
 
 -- does the straight line touch a wall that has been made fatter by r?
@@ -60,13 +86,13 @@ function Place.clear(x0: number, z0: number, x1: number, z1: number, r: number?)
 	local fat = r or 0
 	local d = math.max(math.abs(x1 - x0), math.abs(z1 - z0))
 	local n = math.max(1, math.ceil(d / 6))
-	local seen = {}
+	local last = nil
 	for i = 0, n do
 		local t = i / n
-		local k = bin(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t)
-		if not seen[k] then
-			seen[k] = true
-			for _, b in bins[k] do
+		local list = near(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t)
+		if list ~= last then
+			last = list
+			for _, b in list do
 				if hits(b, x0, z0, x1, z1, fat) then return false end
 			end
 		end
@@ -74,11 +100,44 @@ function Place.clear(x0: number, z0: number, x1: number, z1: number, r: number?)
 	return true
 end
 
+-- how far you can look from x, z along dx, dz (one stud long) before there is a wall
+function Place.reach(x: number, z: number, dx: number, dz: number, most: number): number
+	local t = 0
+	local best = most
+	while t < best do
+		local px, pz = x + dx * (t + 0.01), z + dz * (t + 0.01)
+		for _, b in near(px, pz) do
+			local lo, hi = 0, best
+			if math.abs(dx) < 1e-9 then
+				if x <= b[1] or x >= b[3] then continue end
+			else
+				local p, q = (b[1] - x) / dx, (b[3] - x) / dx
+				if p > q then p, q = q, p end
+				lo, hi = math.max(lo, p), math.min(hi, q)
+			end
+			if math.abs(dz) < 1e-9 then
+				if z <= b[2] or z >= b[4] then continue end
+			else
+				local p, q = (b[2] - z) / dz, (b[4] - z) / dz
+				if p > q then p, q = q, p end
+				lo, hi = math.max(lo, p), math.min(hi, q)
+			end
+			if lo < hi then best = lo end
+		end
+		-- on to the next big square
+		local bx, bz = px // BIG, pz // BIG
+		local tx = dx > 1e-9 and ((bx + 1) * BIG - x) / dx or dx < -1e-9 and (bx * BIG - x) / dx or math.huge
+		local tz = dz > 1e-9 and ((bz + 1) * BIG - z) / dz or dz < -1e-9 and (bz * BIG - z) / dz or math.huge
+		t = math.max(t + 0.02, math.min(tx, tz))
+	end
+	return best
+end
+
 -- the nearest free spot for something r wide standing at x, z
 function Place.push(x: number, z: number, r: number): (number, number)
 	for _ = 1, 3 do
 		local moved = false
-		for _, b in bins[bin(x, z)] do
+		for _, b in near(x, z) do
 			local cx, cz = math.clamp(x, b[1], b[3]), math.clamp(z, b[2], b[4])
 			local dx, dz = x - cx, z - cz
 			local d = math.sqrt(dx * dx + dz * dz)
@@ -87,40 +146,47 @@ function Place.push(x: number, z: number, r: number): (number, number)
 				if d > 1e-4 then
 					x, z = cx + dx / d * r, cz + dz / d * r
 				else
-					local l, t, rr, bb = x - b[1], z - b[2], b[3] - x, b[4] - z
+					-- never out through the outside of the building
+					local l, t = b[1] < r and math.huge or x - b[1], b[2] < r and math.huge or z - b[2]
+					local rr, bb = b[3] > W - r and math.huge or b[3] - x, b[4] > D - r and math.huge or b[4] - z
 					local m = math.min(l, t, rr, bb)
 					if m == l then x = b[1] - r elseif m == rr then x = b[3] + r elseif m == t then z = b[2] - r else z = b[4] + r end
 				end
 			end
 		end
+		x, z = math.clamp(x, r, W - r), math.clamp(z, r, D - r)
 		if not moved then break end
 	end
-	return math.clamp(x, r, W - r), math.clamp(z, r, D - r)
+	return x, z
 end
 
-local free = table.create(NX * NZ, false)
-for i = 0, NX - 1 do
-	for j = 0, NZ - 1 do
-		local x, z = (i + 0.5) * STEP, (j + 0.5) * STEP
-		local ok = x > ROOM and z > ROOM and x < W - ROOM and z < D - ROOM
-		if ok then
-			for _, b in bins[bin(x, z)] do
+-- can the middle of him be in this square of the walking grid?  Found out once, when it is first needed
+local known = buffer.create(NX * NZ) -- 0 not looked at yet, 1 free, 2 not
+local function free(c: number): boolean
+	local v = buffer.readu8(known, c - 1)
+	if v == 0 then
+		local x, z = ((c - 1) // NZ + 0.5) * STEP, ((c - 1) % NZ + 0.5) * STEP
+		v = 1
+		if x <= ROOM or z <= ROOM or x >= W - ROOM or z >= D - ROOM then v = 2
+		else
+			for _, b in near(x, z) do
 				local dx, dz = x - math.clamp(x, b[1], b[3]), z - math.clamp(z, b[2], b[4])
-				if dx * dx + dz * dz < ROOM * ROOM then ok = false break end
+				if dx * dx + dz * dz < ROOM * ROOM then v = 2 break end
 			end
 		end
-		free[i * NZ + j + 1] = ok
+		buffer.writeu8(known, c - 1, v)
 	end
+	return v == 1
 end
 
 local function cell(x: number, z: number): number
 	local ci, cj = math.clamp(math.floor(x / STEP), 0, NX - 1), math.clamp(math.floor(z / STEP), 0, NZ - 1)
-	if free[ci * NZ + cj + 1] then return ci * NZ + cj + 1 end
+	if free(ci * NZ + cj + 1) then return ci * NZ + cj + 1 end
 	local best, at = math.huge, ci * NZ + cj + 1
 	for r = 1, 4 do
 		for i = math.max(0, ci - r), math.min(NX - 1, ci + r) do
 			for j = math.max(0, cj - r), math.min(NZ - 1, cj + r) do
-				if free[i * NZ + j + 1] then
+				if free(i * NZ + j + 1) then
 					local dx, dz = (i + 0.5) * STEP - x, (j + 0.5) * STEP - z
 					local d = dx * dx + dz * dz
 					if d < best then best, at = d, i * NZ + j + 1 end
@@ -172,17 +238,19 @@ function Place.way(x0: number, z0: number, x1: number, z1: number): ({ { number 
 		if n > 0 then heap[i], key[i] = c, k end
 		return top
 	end
-	while n > 0 do
+	local looked = 0
+	while n > 0 and looked < 25000 do
 		local c = take()
 		if c == to then break end
 		if not done[c] then
 			done[c] = true
+			looked += 1
 			local i, j = (c - 1) // NZ, (c - 1) % NZ
 			for _, a in AROUND do
 				local p, q = i + a[1], j + a[2]
 				if p >= 0 and q >= 0 and p < NX and q < NZ then
 					local e = p * NZ + q + 1
-					if free[e] and not done[e] and (a[3] == 1 or (free[i * NZ + q + 1] and free[p * NZ + j + 1])) then
+					if not done[e] and free(e) and (a[3] == 1 or (free(i * NZ + q + 1) and free(p * NZ + j + 1))) then
 						local g = cost[c] + a[3]
 						if g < (cost[e] or math.huge) then
 							cost[e], back[e] = g, c
@@ -220,13 +288,30 @@ function Place.way(x0: number, z0: number, x1: number, z1: number): ({ { number 
 	return out, len
 end
 
--- the middle of every 4 metre square, as places to go or wake up in
-Place.spots = {}
-for i = 0, math.floor(W / Rooms.cell) - 1 do
-	for j = 0, math.floor(D / Rooms.cell) - 1 do
-		local x, z = Place.push((i + 0.5) * Rooms.cell, (j + 0.5) * Rooms.cell, ROOM + 0.3)
-		table.insert(Place.spots, { x, z })
+-- the middle of a 4 metre square, as a place to go or wake up in
+local spots: { { number } } = {}
+Place.squares = Rooms.side * Rooms.pieces
+function Place.spot(i: number, j: number): { number }
+	local k = i * Place.squares + j + 1
+	local s = spots[k]
+	if not s then
+		s = { Place.push((i + 0.5) * Rooms.cell, (j + 0.5) * Rooms.cell, ROOM + 0.3) }
+		spots[k] = s
 	end
+	return s
+end
+-- all of them that are between this near and that far
+function Place.around(x: number, z: number, from: number, to: number): { { number } }
+	local out = {}
+	local C, last = Rooms.cell, Place.squares - 1
+	for i = math.max(0, (x - to) // C), math.min(last, (x + to) // C) do
+		for j = math.max(0, (z - to) // C), math.min(last, (z + to) // C) do
+			local s = Place.spot(i, j)
+			local d = (s[1] - x) ^ 2 + (s[2] - z) ^ 2
+			if d > from * from and d < to * to then table.insert(out, s) end
+		end
+	end
+	return out
 end
 
 Place.width, Place.depth, Place.height, Place.girth = W, D, Rooms.height, ROOM

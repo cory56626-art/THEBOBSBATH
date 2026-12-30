@@ -1,7 +1,7 @@
 -- lune run tests/chase.luau [sprint] [plan] [log] : plays out long games with one runner of so-so skill and says how the chases go.
 -- plan: hide = runs till he can't see them, then walks off quietly; runner = keeps running a few seconds longer; loop = the good player: keeps walls between them, and stops running the moment he can't be seen
 local load = require("./load")
-local Place, Brain, Ways = load("shared/Place"), load("server/Brain"), load("server/Ways")
+local Place, Brain, Ways, Roam = load("shared/Place"), load("server/Brain"), load("server/Ways"), load("server/Roam")
 local function rng(seed)
 	local s = seed
 	local function n() s = (s * 1103515245 + 12345) % 2147483648; return s / 2147483648 end
@@ -14,6 +14,7 @@ local again, back, calm_, spent = 0, {}, 0, {}
 local touched = false
 local trail, looked, silly = {}, {}, {}
 local lostAt, thinkCost, thinkMost = nil, 0, 0
+local moves = 0
 local caught, away, first, chases, stare, bumps, long = 0, 0, {}, 0, 0, 0, {}
 local minutes = 0
 local D0, fresh = 0, -1
@@ -21,14 +22,16 @@ local LOGIT = require("@lune/process").args[3] ~= nil
 local PART = tonumber(require("@lune/process").env.PART or "0") -- 1 to 4: a quarter of the games, to run four at once
 for game_ = PART > 0 and PART * 3 - 2 or 1, PART > 0 and PART * 3 or 12 do
 	local R = rng(game_ * 77 + 3)
-	local s = Place.spots[R:NextInteger(1, #Place.spots)]
+	local s = Place.spot(R:NextInteger(12, Place.squares - 13), R:NextInteger(12, Place.squares - 13))
 	local b = Brain.new(s[1], s[2], 0, 0, R)
+	local roam = Roam.new(R)
 	local me = { id = 1, x = 0, z = 0, speed = 0 }
 	local way, step, replan, calm, react = nil, 1, 0, 0, nil
 	local function wake()
 		for _ = 1, 60 do
-			local q = Place.spots[R:NextInteger(1, #Place.spots)]
-			if (q[1] - b.x) ^ 2 + (q[2] - b.z) ^ 2 > 70 ^ 2 and not Place.clear(q[1], q[2], b.x, b.z) then me.x, me.z = q[1], q[2] break end
+			local near_ = Place.around(b.x, b.z, 50, 90)
+			local q = near_[R:NextInteger(1, #near_)]
+			if not Place.clear(q[1], q[2], b.x, b.z) then me.x, me.z = q[1], q[2] break end
 		end
 		way = nil
 	end
@@ -44,6 +47,9 @@ for game_ = PART > 0 and PART * 3 - 2 or 1, PART > 0 and PART * 3 or 12 do
 		if b.mode == "catch" then dead = now + 1.6 end -- the blue picture
 		if dead and now >= dead then dead = nil wake() born = now b.who = 0 lostAt = nil end
 		b:update(now, dead and {} or { me })
+		local x_, z_ = b.x, b.z
+		roam:step(b, now, dead and {} or { me }, 0.002)
+		if b.x ~= x_ or b.z ~= z_ then ox, oz = b.x, b.z moves += 1 if #trail > 0 then table.clear(trail) end end
 		c0 = os.clock() - c0
 		thinkCost += c0 thinkMost = math.max(thinkMost, c0)
 		spent[b.mode] = (spent[b.mode] or 0) + dt
@@ -86,7 +92,8 @@ for game_ = PART > 0 and PART * 3 - 2 or 1, PART > 0 and PART * 3 or 12 do
 						replan = now + 0.3
 						local hc, mc = Ways.at(b.x, b.z), Ways.at(me.x, me.z)
 						local best, pick = -1e9, mc
-						for m = 1, Ways.count do
+						for k_ = 0, 224 do
+							local m = Ways.at(me.x + (k_ // 15 - 7) * 6, me.z + (k_ % 15 - 7) * 6)
 							local e = Ways.far(mc, m)
 							if e > 5 and e < 34 then
 								local lead = Ways.far(hc, m) - e * (Brain.FAST or 25.2) / RUN
@@ -101,8 +108,9 @@ for game_ = PART > 0 and PART * 3 - 2 or 1, PART > 0 and PART * 3 or 12 do
 					fresh = chases
 					replan = now + 0.8
 					local best, pick = -1e9, nil
+					local near_ = Place.around(me.x, me.z, 25, 110)
 					for _ = 1, 14 do
-						local q = Place.spots[R:NextInteger(1, #Place.spots)]
+						local q = near_[R:NextInteger(1, #near_)]
 						local md = math.sqrt((q[1] - me.x) ^ 2 + (q[2] - me.z) ^ 2)
 						if md > 25 and md < 110 then
 							local w, len = Place.way(me.x, me.z, q[1], q[2])
@@ -125,7 +133,8 @@ for game_ = PART > 0 and PART * 3 - 2 or 1, PART > 0 and PART * 3 or 12 do
 					if pick then way, step = pick, 1 end
 				end
 			elseif not way then
-				local q = Place.spots[R:NextInteger(1, #Place.spots)]
+				local near_ = Place.around(me.x, me.z, 30, 130)
+				local q = near_[R:NextInteger(1, #near_)]
 				way, step = Place.way(me.x, me.z, q[1], q[2]), 1
 			end
 			me.speed, me.dx, me.dz = 0, 0, 0
@@ -148,4 +157,4 @@ if LOGIT then local o = {} for _, v in back do table.insert(o, string.format("%.
 local all = 0 for _, v in spent do all += v end
 local soon = 0 for _, v in back do if v < 30 then soon += 1 end end
 print(string.format("%s, sprint %.0f, %d minutes: %d chases, %d caught, %d got away (%.0f%%). chase usually %.1f s, longest %.0f s. first chase of a life after %.0f s usually (%.0f to %.0f).", plan, RUN, minutes, chases, caught, away, away / math.max(1, chases) * 100, long[#long // 2 + 1], long[#long], first[#first // 2 + 1], first[1], first[#first]))
-print(string.format("   after losing you he found you again within 30 s %d of %d times, usually after %.0f s. he spends: run %.0f%%, prowl %.0f%%, walk %.0f%%, standing %.0f%%. thinking costs %.2f ms, most %.1f ms", soon, away, back[#back // 2 + 1] or 0, (spent.run or 0) / all * 100, (spent.prowl or 0) / all * 100, (spent.walk or 0) / all * 100, ((spent.rest or 0) + (spent.stand or 0)) / all * 100, thinkCost / (minutes * 1800) * 1000, thinkMost * 1000))
+print(string.format("   after losing you he found you again within 30 s %d of %d times, usually after %.0f s. he spends: run %.0f%%, prowl %.0f%%, walk %.0f%%, standing %.0f%%. thinking costs %.2f ms, most %.1f ms. turned up elsewhere %d times", soon, away, back[#back // 2 + 1] or 0, (spent.run or 0) / all * 100, (spent.prowl or 0) / all * 100, (spent.walk or 0) / all * 100, ((spent.rest or 0) + (spent.stand or 0)) / all * 100, thinkCost / (minutes * 1800) * 1000, thinkMost * 1000, moves))

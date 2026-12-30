@@ -8,8 +8,35 @@ rooms.Name = "Rooms"
 require(SSS.Server.Build)(rooms)
 rooms.Parent = workspace
 say("putting the rooms up took %.0f ms", (os.clock() - t0) * 1000)
-say("rooms up: %s, parts %d, textures %d", tostring(rooms ~= nil), rooms and #rooms.Walls:GetChildren() or 0, (function() local n = 0 for _, d in rooms:GetDescendants() do if d:IsA("Texture") then n += 1 end end return n end)())
 local C = SP.StarterPlayerScripts.Client
+local Lamps = require(C.Lamps)
+local Halls = require(C.Halls)
+local walls = Instance.new("Folder")
+walls.Name = "Walls"
+walls.Parent = rooms
+Halls.load(walls)
+local function count(what: string): number local n = 0 for _, d in rooms:GetDescendants() do if d:IsA(what) then n += 1 end end return n end
+t0 = os.clock()
+Halls.step(1, 60, 60, 0, 0, true)
+say("all the walls round you at once: %.0f ms, blocks %d, walls %d, parts %d, textures %d", (os.clock() - t0) * 1000, Halls.up, Halls.parts, count("BasePart"), count("Texture"))
+do
+	-- somebody sprints right across the place
+	local Place = require(RS.Shared.Place)
+	local way = Place.way(60, 60, 330, 300) or {}
+	local x, z, step, now, all, worst, frames, most, late = 60, 60, 1, 1, 0, 0, 0, 0, 0
+	while way[step] do
+		local dx, dz = way[step][1] - x, way[step][2] - z
+		local d = math.sqrt(dx * dx + dz * dz)
+		if d < 0.5 then step += 1 continue end
+		x += dx / d * math.min(d, 23 / 60) z += dz / d * math.min(d, 23 / 60) now += 1 / 60
+		local c = os.clock()
+		Halls.step(now, x, z, dx / d * 23, dz / d * 23)
+		c = os.clock() - c
+		all += c worst = math.max(worst, c) frames += 1 if c > 0.004 then late += 1 end most = math.max(most, Halls.parts)
+	end
+	say("sprinting %.0f studs: walls going up cost %.2f ms a frame, %.1f ms at most, over 4 ms in %d of %d frames; %d walls at most", frames * 23 / 60, all / frames * 1000, worst * 1000, late, frames, most)
+	Halls.step(now + 1, 60, 60, 0, 0, true)
+end
 local Clip = require(RS.Shared.Clip)
 local Beat = require(RS.Shared.Beat)
 local Place = require(RS.Shared.Place)
@@ -19,30 +46,53 @@ say("clips unpacked in %.0f ms", (os.clock() - a) * 1000)
 a = os.clock()
 local worst = 0
 for i = 1, 60 do
-	local p, q = Place.spots[math.random(#Place.spots)], Place.spots[math.random(#Place.spots)]
+	local p = Place.spot(math.random(0, Place.squares - 1), math.random(0, Place.squares - 1))
+	local near = Place.around(p[1], p[2], 20, 130)
+	local q = near[math.random(#near)]
 	local b = os.clock()
 	Place.way(p[1], p[2], q[1], q[2])
 	worst = math.max(worst, os.clock() - b)
 end
 say("finding a way: %.1f ms usually, %.1f ms at worst", (os.clock() - a) / 60 * 1000, worst * 1000)
--- his brain on this machine: what does a second of hunting cost?
+-- his brain on this machine: somebody walks and runs about for two minutes, he looks for them, and he turns up elsewhere when they are far off
 a = os.clock()
-local Brain = require(SSS.Server.Brain)
+local Brain, Roam, Ways = require(SSS.Server.Brain), require(SSS.Server.Roam), require(SSS.Server.Ways)
 say("the map in his head took %.0f ms to open", (os.clock() - a) * 1000)
-local him = Brain.new(60, 60, 0, 100, Random.new(3))
-local cost, most, modes = 0, 0, {}
-for i = 1, 60 * 90 do
-	local now = 100 + i / 60
-	local w = now * 0.12
-	local px, pz = Place.push(84 + math.cos(w) * 60, 72 + math.sin(w) * 50, 1)
-	local c = os.clock()
-	him:update(now, him.mode == "catch" and {} or { { id = 1, x = px, z = pz, speed = 18, vx = 0, vz = 0 } })
-	c = os.clock() - c
-	cost += c most = math.max(most, c) modes[him.mode] = (modes[him.mode] or 0) + 1
-	if i % 600 == 0 then task.wait() end
+do
+	local r = Random.new(3)
+	local me = { id = 1, x = 700, z = 700, vx = 0, vz = 0, speed = 0 }
+	local s = Place.around(700, 700, 40, 80)[5]
+	local him, roam = Brain.new(s[1], s[2], 0, 100, r), Roam.new(r)
+	a = os.clock()
+	repeat until Ways.warm(him.x, him.z, 0.1)
+	say("learning the rooms round him: %.0f ms", (os.clock() - a) * 1000)
+	local cost, most, over, modes, way, step = 0, 0, 0, {}, nil, 1
+	local n = 60 * 120
+	for i = 1, n do
+		local now = 100 + i / 60
+		if not way or step > #way then
+			local list = Place.around(me.x, me.z, 40, 130)
+			local q = list[r:NextInteger(1, #list)]
+			way, step = Place.way(me.x, me.z, q[1], q[2]) or {}, 1
+		end
+		local g = way[step]
+		me.speed = him.mode == "run" and 23 or 12
+		if g then
+			local dx, dz = g[1] - me.x, g[2] - me.z
+			local d = math.sqrt(dx * dx + dz * dz)
+			if d < 0.6 then step += 1 else me.vx, me.vz = dx / d * me.speed, dz / d * me.speed me.x += me.vx / 60 me.z += me.vz / 60 end
+		end
+		local c = os.clock()
+		him:update(now, him.mode == "catch" and {} or { me })
+		Ways.study(0.002) roam:step(him, now, { me }, 0.0015)
+		c = os.clock() - c
+		cost += c most = math.max(most, c) modes[him.mode] = (modes[him.mode] or 0) + 1
+		if c > 0.005 then over += 1 end
+		if i % 120 == 0 then task.wait() end
+	end
+	local list = {} for k, v in modes do table.insert(list, k .. " " .. v // 60) end
+	say("thinking: %.3f ms a frame, %.1f ms at most, over 5 ms in %d of %d (2 minutes: %s)", cost / n * 1000, most * 1000, over, n, table.concat(list, ", "))
 end
-local list = {} for k, v in modes do table.insert(list, k .. " " .. v // 60) end
-say("thinking: %.3f ms a frame, %.1f ms at most (90 s: %s)", cost / 5400 * 1000, most * 1000, table.concat(list, ", "))
 -- his body, moved by the very code that runs on your iPad
 local Him = require(C.Him)
 local body = RS.Bodies.Remainder:Clone()
@@ -66,7 +116,7 @@ local Ears = require(C.Ears)
 local all = Ears.load(root)
 local CP = game:GetService("ContentProvider")
 local bad = {}
-local need = { rooms.Walls:FindFirstChildWhichIsA("BasePart"), rooms.Carpet, rooms.Ceiling, body }
+local need = { walls:FindFirstChildWhichIsA("BasePart", true), rooms:FindFirstChild("Carpet", true), rooms:FindFirstChild("Ceiling", true), body }
 for _, s in all do table.insert(need, s) end
 pcall(function() CP:PreloadAsync(need, function(id, status) if status ~= Enum.AssetFetchStatus.Success then table.insert(bad, id .. " " .. status.Name) end end) end)
 task.wait(1)
@@ -119,15 +169,13 @@ for _, kind in { "R15" } do -- the game makes everybody R15
 	Him.release()
 	body2:Destroy()
 end
-local Lamps = require(C.Lamps)
-Lamps.load(rooms.Lamps)
 local eye = Vector3.new(60, 4, 60)
 Lamps.step(1, 1 / 60, eye, true)
 a = os.clock()
 for i = 1, 120 do Lamps.step(1 + i / 60, 1 / 60, eye + Vector3.new(i / 20, 0, 0)) end
 say("lamps cost %.2f ms a frame", (os.clock() - a) / 120 * 1000)
 local on = 0
-for _, d in rooms.Lamps:GetDescendants() do if d:IsA("SurfaceLight") and d.Enabled then on += 1 end end
+for _, d in walls:GetDescendants() do if d:IsA("SurfaceLight") and d.Enabled then on += 1 end end
 say("lamps lit near you: %d", on)
 body:Destroy()
 return table.concat(out, "\n")

@@ -7,19 +7,21 @@ local Ways = require(script.Parent:WaitForChild("Ways"))
 local Mind = {}
 Mind.__index = Mind
 local N = 160
-local X, Z, COUNT = Ways.x, Ways.z, Ways.count
+local X, Z = Ways.x, Ways.z
+local WIDE = 14 -- squares: with no idea at all, he thinks of the places within this many of where he stands
 
-function Mind.new(random: any)
-	local self = setmetatable({ random = random, at = table.create(N, 1), goal = table.create(N, 1), left = table.create(N, 0), hurry = table.create(N, 0), habit = table.create(COUNT, 0), clock = 0 }, Mind)
-	self:blank()
+-- h: the square he stands in
+function Mind.new(random: any, h: number)
+	local self = setmetatable({ random = random, at = table.create(N, 1), goal = table.create(N, 1), left = table.create(N, 0), hurry = table.create(N, 0), owed = table.create(N, 0), turn = 0, habit = {} :: { [number]: number }, clock = 0 }, Mind)
+	self:blank(h)
 	return self
 end
 
--- no idea at all
-function Mind:blank()
+-- no idea at all.  wide: how many squares round h it could be, if he has some idea
+function Mind:blank(h: number, wide: number?)
 	for i = 1, N do
-		self.at[i] = self.random:NextInteger(1, COUNT)
-		self.goal[i] = self.random:NextInteger(1, COUNT)
+		self.at[i] = Ways.some(self.random, h, wide or WIDE)
+		self.goal[i] = Ways.some(self.random, h, wide or WIDE)
 		self.left[i], self.hurry[i] = 0, 0
 	end
 end
@@ -30,15 +32,15 @@ function Mind:flee(m: number, vx: number, vz: number, h: number): number
 	local best, pick = -math.huge, m
 	local moving = vx * vx + vz * vz > 9
 	for _ = 1, 7 do
-		local g = r:NextInteger(1, COUNT)
-		local d = Ways.far(m, g)
+		local g = Ways.some(r, m, 13)
+		local d = Ways.about(m, g)
 		if d > 14 and d < 130 then
-			local score = (Ways.far(h, g) - d) * 0.03 + self.habit[g] * 0.9 - d * 0.006 + (Ways.sees(h, g) and -0.7 or 0) + r:NextNumber(0, 1.6)
+			local score = (Ways.about(h, g) - d) * 0.03 + (self.habit[g] or 0) * 0.9 - d * 0.006 + (Ways.sees(h, g) and -0.7 or 0) + r:NextNumber(0, 1.6)
 			if moving then
 				-- people keep going the way they were going
 				local bn, bd = m, math.huge
 				for _, n in Ways.near[m] do
-					local q = Ways.far(n, g) + Ways.far(m, n)
+					local q = Ways.about(g, n) + Ways.about(m, n)
 					if q < bd then bd, bn = q, n end
 				end
 				local dx, dz = X[bn] - X[m], Z[bn] - Z[m]
@@ -63,29 +65,38 @@ function Mind:fix(x: number, z: number, vx: number, vz: number, loose: number, h
 			end
 		end
 		self.at[i], self.goal[i] = m, self:flee(m, vx, vz, h)
-		self.left[i] = r:NextNumber(0, 5)
+		self.left[i], self.owed[i] = r:NextNumber(0, 5), 0
 		self.hurry[i] = r:NextNumber(1.5, 6) -- seconds they keep running before they walk
 	end
 end
 
--- time passes: every guess moves on
+-- time passes: every guess moves on.  If there is too much to work out at once, the rest of them catch up next time
+local ENOUGH = 0.002 -- seconds
 function Mind:think(dt: number, h: number)
 	local r = self.random
-	for i = 1, N do
+	local owed = self.owed
+	for i = 1, N do owed[i] += dt end
+	local began = os.clock()
+	for q = 1, N do
+		if q % 4 == 0 and os.clock() - began > ENOUGH then break end
+		local i = self.turn % N + 1
+		self.turn = i
+		dt = owed[i]
+		owed[i] = 0
 		local m, g = self.at[i], self.goal[i]
 		local go = self.left[i] + (self.hurry[i] > 0 and 22 or 9) * dt
 		self.hurry[i] -= dt
-		for _ = 1, 4 do
+		for _ = 1, 4 + math.min(8, dt * 4 // 1) do
 			if m == g then
 				-- there: stay a while, or go somewhere else
 				if r:NextNumber(0, 1) < 0.5 * dt then g = self:flee(m, 0, 0, h) else go = 0 break end
 			end
 			local bn, bd = m, math.huge
 			for _, n in Ways.near[m] do
-				local q = Ways.far(n, g) + Ways.far(m, n) * 0.5 + r:NextNumber(0, 1.5)
+				local q = Ways.about(g, n) + Ways.about(m, n) * 0.5 + r:NextNumber(0, 1.5)
 				if q < bd then bd, bn = q, n end
 			end
-			local step = math.max(4, Ways.far(m, bn))
+			local step = math.max(4, Ways.about(m, bn))
 			if go < step then break end
 			go -= step
 			m = bn
@@ -111,8 +122,8 @@ function Mind:strike(h: number, seen: (number) -> boolean)
 			-- wrong about everything: you could be anywhere he can't see, most likely where people like to go
 			local best, pick = -1, self.at[i]
 			for _ = 1, 5 do
-				local m = r:NextInteger(1, COUNT)
-				local s = (seen(m) and 0 or 1) + self.habit[m] * 0.5 + r:NextNumber(0, 0.6)
+				local m = Ways.some(r, h, WIDE)
+				local s = (seen(m) and 0 or 1) + (self.habit[m] or 0) * 0.5 + r:NextNumber(0, 0.6)
 				if s > best then best, pick = s, m end
 			end
 			self.at[i], self.goal[i], self.left[i], self.hurry[i] = pick, self:flee(pick, 0, 0, h), 0, 0
@@ -127,10 +138,10 @@ function Mind:best(h: number, now: number?): (number, number)
 		local n = 0
 		for i = 1, N, 2 do
 			local m, g = self.at[i], self.goal[i]
-			if m == c or (Ways.far(c, m) < 40 and Ways.sees(c, m)) then n += 1 end
-			if g == c or (Ways.far(c, g) < 40 and Ways.sees(c, g)) then n += 0.45 end
+			if m == c or (Ways.about(c, m) < 40 and Ways.sees(c, m)) then n += 1 end
+			if g == c or (Ways.about(c, g) < 40 and Ways.sees(c, g)) then n += 0.45 end
 		end
-		return n / (Ways.far(h, c) / 14 + 1.4), n / (N / 2) / 1.45
+		return n / (Ways.about(h, c) / 14 + 1.4), n / (N / 2) / 1.45
 	end
 	local pick, best, sure = h, -1, 0
 	if now and now ~= h then
@@ -151,9 +162,10 @@ end
 -- somebody was here: people do the same things again
 function Mind:learn(x: number, z: number)
 	local m = Ways.at(x, z)
-	for i = 1, COUNT do self.habit[i] *= 0.93 end
-	self.habit[m] = math.min(2, self.habit[m] + 0.8)
-	for _, n in Ways.near[m] do self.habit[n] = math.min(2, self.habit[n] + 0.4) end
+	local habit = self.habit
+	for k, v in habit do habit[k] = v > 0.03 and v * 0.93 or nil end
+	habit[m] = math.min(2, (habit[m] or 0) + 0.8)
+	for _, n in Ways.near[m] do habit[n] = math.min(2, (habit[n] or 0) + 0.4) end
 end
 
 return Mind

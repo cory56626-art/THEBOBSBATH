@@ -16,7 +16,11 @@ load = function(path: string)
 	local file = fs.isFile("src/" .. path .. ".luau") and "src/" .. path .. ".luau" or "src/" .. path .. "/init.luau"
 	local env = { script = node(path), require = function(n) return load(n.__path) end, CFrame = roblox.CFrame, Vector3 = roblox.Vector3, Vector2 = roblox.Vector2, Color3 = roblox.Color3, Enum = roblox.Enum }
 	for k, v in extra do env[k] = v end
-	cache[path] = luau.load(luau.compile(fs.readFile(file), { optimizationLevel = 2 }), { debugName = path, environment = env, injectGlobals = true, codegenEnabled = true })()
+	-- handed over as arguments, not as an environment: only then does Lune turn the code into machine code, the way Roblox does with --!native
+	local names, values = {}, {}
+	for k, v in env do table.insert(names, k) table.insert(values, v) end
+	local code = "local " .. table.concat(names, ", ") .. " = ... " .. fs.readFile(file)
+	cache[path] = luau.load(luau.compile(code, { optimizationLevel = 2 }), { debugName = path, injectGlobals = false, codegenEnabled = true })(table.unpack(values, 1, #names))
 	return cache[path]
 end
 return setmetatable({ extra = extra }, { __call = function(_, p) return load(p) end })

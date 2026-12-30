@@ -33,7 +33,7 @@ for i = 1, math.floor(mins * 60 * 60) do
 		local p = root.Position
 		-- walk about; when he runs, do what the plan says
 		if not way or step > #way then
-			local q = Place.spots[math.random(#Place.spots)]
+			local list = Place.around(p.X, p.Z, 20, 120) local q = list[math.random(#list)]
 			way, step = Place.way(p.X, p.Z, q[1], q[2]), 1
 		end
 		local g = way and way[step]

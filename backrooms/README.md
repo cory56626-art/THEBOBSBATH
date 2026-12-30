@@ -15,8 +15,15 @@ He has eyes and nothing else. He never knows anything he hasn't seen, never sees
 - `Brain.luau` what he does. Sees you: runs that instant. He comes straight, or round the other side when playing it out in his head says that gets you sooner. You go round a corner: he works out which way you must have gone and keeps running there, looks, tries the next likeliest. After 5.6 s of that he stops dead, looks round, then hunts at a lope (`prowl`)
 - `src/shared/Look.luau` which way his head points while he looks for you. The server sees where it says (96 degrees to each side of his face) and every screen turns his head and shoulders the same way, so what you see is what he sees. Behind his back you are safe until you touch him
 - `Mind.luau` where he thinks you are: 160 guesses that run the way scared people run. Seeing an empty place strikes guesses out, seeing you pulls them together, and places people went before count more
-- `Ways.luau` + `WaysData.luau` the map in his head. **Rooms changed? Run `lune run tools/ways.luau`**
+- `Ways.luau` the map in his head: what lies within 100 studs of each square, worked out when he needs it. `warm` gets it ready ahead of him, `study` learns how the whole place hangs together during a server's first minute
+- `Roam.luau` the place is huge and there is only one of him. When nobody is near him and nobody can see him, he turns up somewhere else, out of sight, 60 to 86 studs from whoever has had peace the longest, with a rough feeling for where they are. He still has to see them himself
 - What beats him: breaking his line of sight more than once in a row, staying behind him, and corners (he turns wide at speed)
+
+## The map
+- One big building with real edges, the same every time: 1440 by 1440 studs, 14,400 squares of 12. The user asked for big, **not endless**
+- `src/shared/Rooms.luau` works it out from `SEED`, in 100 pieces of 12 by 12 squares, each made the first time somebody needs it. Every square can be reached and there are two ways out of everywhere. Another seed is another building
+- `src/server/Build.luau` puts up only the carpet and the ceiling. `src/client/Halls.luau` puts up the walls and lamps near you and wherever you can see, and takes down what is behind you, so about 200 walls are up at a time out of 15,000
+- `lune run tools/map.luau OUT.json` checks the building and writes it down for drawing
 
 ## How he moves
 - `remainder/source/gait7.py` the approved run and walk, loosened: same legs, same steps, but every part of him is later than the one before it, both arms sweep and no two strides are the same size. The creep is its own movement now, not the run in slow motion
@@ -46,7 +53,7 @@ He has eyes and nothing else. He never knows anything he hasn't seen, never sees
 
 ## Checks (Lune 0.10.5 or newer; run from this folder)
 - `tests/play/lives.luau run|stand MINUTES SEED` plays whole lives with both halves of the game in a pretend Roblox (`PLACE=file.rbxl`)
-- `tests/play/two.luau` a second person joins, gets caught, leaves. `tests/play/lamps.luau` how many lamps burn. `tests/play/film.luau SEED OUT.json` what the camera saw
+- `tests/play/two.luau` a second person joins, gets caught, leaves. `tests/play/lamps.luau` how many lamps burn and walls are up. `tests/play/holes.luau` (`PART=1` to `3`) sprints about and looks for walls that aren't up yet. `tests/play/film.luau SEED OUT.json` what the camera saw
 - `tests/play/stage.luau OUT.json` five shots for a video (walk, creep, sprint, corner, stop) with his real movement and sound, frame by frame
 - `tests/kill.luau` kills people all over the place and checks every one of them. `tests/play/film.luau SEED OUT.json 10 [other]` writes down what the camera sees of one, ten times a second
 - `tests/chase.luau 23 hide|runner|loop` an hour of games against a so-so runner or a good one (`PART=1` to `4`: a quarter each, to run four at once). `tests/circle.luau` nobody he sees beats him by running in circles. `tests/find.luau` how long he takes to find somebody. `tests/ways.luau`, `place.luau`, `clips.luau` the map in his head, finding the way, his movement against the approved videos

@@ -113,10 +113,9 @@ function Kill.plan(x: number, z: number, yaw: number, pause: (() -> ())?): Plan
 	local rest = pause or function() end
 	-- the ways he could drag you: back the way he came, more or less
 	local ways, far = {}, {}
-	for _, s in Place.spots do
+	for _, s in Place.around(x, z, 11, 34) do
 		local dx, dz = s[1] - x, s[2] - z
-		local d = math.sqrt(dx * dx + dz * dz)
-		if d > 11 and d < 34 then table.insert(far, { s[1], s[2], -(dx * fx + dz * fz) / d }) end
+		table.insert(far, { s[1], s[2], -(dx * fx + dz * fz) / math.sqrt(dx * dx + dz * dz) })
 	end
 	table.sort(far, function(a, b) return a[3] > b[3] or a[3] == b[3] and a[1] * 1000 + a[2] < b[1] * 1000 + b[2] end)
 	for i = 1, math.min(26, #far) do
@@ -199,7 +198,7 @@ function Kill.plan(x: number, z: number, yaw: number, pause: (() -> ())?): Plan
 	end
 	-- the last bit bends so that the foot really hits it
 	local ex, ez = lx + math.sin(a) * (ROLLS + 0.35) - math.cos(a) * 0.34 - back.x[n], lz + math.cos(a) * (ROLLS + 0.35) + math.sin(a) * 0.34 - back.z[n]
-	local m = math.min(n - 1, 28)
+	local m = math.min(n - 1, math.max(28, math.ceil(math.sqrt(ex * ex + ez * ez) * 14)))
 	for i = n - m, n do
 		local w = ss((i - n + m) / m)
 		back.x[i] += ex * w
@@ -228,7 +227,10 @@ function Kill.at(p: Plan, u: number): (number, number, number, string, number, n
 		local t = u - GO
 		local x, z, yaw = along(p.out, ran(t))
 		-- from turned right round to down the hall
-		return x, z, yaw + wrap(p.yaw + math.pi - yaw) * (1 - ss(t / 0.35)), "drag", t, nil
+		-- (the further round, the longer it takes him)
+		local first = wrap(p.yaw + math.pi - p.out.yaw[1])
+		local over = first - wrap(yaw - p.out.yaw[1]) -- always round the same side
+		return x, z, yaw + over * (1 - ss(t / math.max(0.35, math.abs(first) / 5))), "drag", t, nil
 	elseif u < p.again then
 		local x, z, yaw = along(p.out, p.out.length)
 		return x, z, yaw + wrap(p.back.yaw[1] - yaw) * ss((u - p.gone - 0.1) / 0.7), "stand", u - p.gone, nil

@@ -22,6 +22,7 @@ local Him = require(Client:WaitForChild("Him"))
 local Ears = require(Client:WaitForChild("Ears"))
 local Eyes = require(Client:WaitForChild("Eyes"))
 local Lamps = require(Client:WaitForChild("Lamps"))
+local Halls = require(Client:WaitForChild("Halls"))
 local Limp = require(Client:WaitForChild("Limp"))
 local net = ReplicatedStorage:WaitForChild("Net")
 
@@ -33,14 +34,17 @@ local body = (ReplicatedStorage:WaitForChild("Bodies"):WaitForChild("Remainder")
 Him.load(body)
 local heard = Ears.load(body:FindFirstChild("RootPart", true) :: BasePart)
 local rooms = workspace:WaitForChild("Rooms")
-Lamps.load(rooms:WaitForChild("Lamps"))
+local walls = Instance.new("Folder")
+walls.Name = "Walls"
+walls.Parent = rooms
+Halls.load(walls)
 
 local where, mode, touchHim, woke, hello, note = net:WaitForChild("Where") :: any, net:WaitForChild("Mode") :: any, net:WaitForChild("Touch") :: any, net:WaitForChild("Woke") :: any, net:WaitForChild("Hello") :: any, net:WaitForChild("Note") :: any
 local TOUCH = 3.4
 
 -- everything he needs is on your device before you wake up, so he never shows up half loaded
 do
-	local need: { Instance } = { body, rooms:FindFirstChild("Walls"):FindFirstChildWhichIsA("BasePart") :: Instance, rooms:FindFirstChild("Carpet") :: Instance, rooms:FindFirstChild("Ceiling") :: Instance }
+	local need: { Instance } = { body, Halls.wall({ 0, 0, 0.6, 12 }), rooms:WaitForChild("Carpet"), rooms:WaitForChild("Ceiling") }
 	for _, s in heard do table.insert(need, s) end
 	local ready = false
 	task.spawn(function()
@@ -138,7 +142,7 @@ wakeUp(tape)
 RunService:BindToRenderStep("EyesBefore", Enum.RenderPriority.Camera.Value - 1, function() Eyes.before(workspace.CurrentCamera) end)
 
 local frames, slow, clockAt = 0, 0, os.clock()
-local busy, beats, tired, eyeWas = 0, 0, 0, Vector3.zero
+local busy, beats, tired, eyeWas = 0, 0, 0, Vector3.new(0, -999, 0)
 RunService:BindToRenderStep("Tape", Enum.RenderPriority.Camera.Value + 1, function(dt: number)
 	local cam = workspace.CurrentCamera
 	local serverNow = workspace:GetServerTimeNow()
@@ -243,6 +247,8 @@ RunService:BindToRenderStep("Tape", Enum.RenderPriority.Camera.Value + 1, functi
 	end
 	local jump = (cam.CFrame.Position - eyeWas).Magnitude > 20
 	eyeWas = cam.CFrame.Position
+	local going = root and root.AssemblyLinearVelocity or Vector3.zero
+	Halls.step(os.clock(), eyeWas.X, eyeWas.Z, going.X, going.Z, jump)
 	Lamps.step(os.clock(), dt, eyeWas, jump)
 
 	-- too much for this device? then fewer lamps
@@ -262,7 +268,7 @@ RunService:BindToRenderStep("Tape", Enum.RenderPriority.Camera.Value + 1, functi
 	frames += 1
 	if dt > 1 / 40 then slow += 1 end
 	if os.clock() - clockAt > 15 then
-		note:FireServer(string.format("%d frames a second, %d slow, lamps %d (step %d), %s, quality %s, screen %dx%d", math.round(frames / (os.clock() - clockAt)), slow, Lamps.lit, Lamps.ease, touch and "touch" or "keys", tostring(UserSettings():GetService("UserGameSettings").SavedQualityLevel), cam.ViewportSize.X, cam.ViewportSize.Y))
+		note:FireServer(string.format("%d frames a second, %d slow, lamps %d (step %d), blocks %d, walls %d, %s, quality %s, screen %dx%d", math.round(frames / (os.clock() - clockAt)), slow, Lamps.lit, Lamps.ease, Halls.up, Halls.parts, touch and "touch" or "keys", tostring(UserSettings():GetService("UserGameSettings").SavedQualityLevel), cam.ViewportSize.X, cam.ViewportSize.Y))
 		frames, slow, clockAt = 0, 0, os.clock()
 	end
 end)

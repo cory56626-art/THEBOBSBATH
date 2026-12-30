@@ -15,7 +15,7 @@ for i = 1, math.floor(seconds * 60) do
 	local root = c and c:FindFirstChild("HumanoidRootPart")
 	if root then
 		local p, h, n = root.Position, Him.root.Position, Him.now
-		if not way or step > #way then local q = Place.spots[math.random(#Place.spots)] way, step = Place.way(p.X, p.Z, q[1], q[2]), 1 end
+		if not way or step > #way then local list = Place.around(p.X, p.Z, 20, 120) local q = list[math.random(#list)] way, step = Place.way(p.X, p.Z, q[1], q[2]), 1 end
 		local g = way and way[step]
 		local dir = V.new(0, 0, 0)
 		if g then dir = V.new(g[1] - p.X, 0, g[2] - p.Z) if dir.Magnitude < 1 then step += 1 else dir = dir.Unit end end

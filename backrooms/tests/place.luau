@@ -6,7 +6,9 @@ local rnd = function() return math.random() end
 math.randomseed(5)
 local t0, worst, n, longest = os.clock(), 0, 0, 0
 for _ = 1, 400 do
-	local a, b = Place.spots[math.random(#Place.spots)], Place.spots[math.random(#Place.spots)]
+	local a = Place.spot(math.random(0, Place.squares - 1), math.random(0, Place.squares - 1))
+	local list = Place.around(a[1], a[2], 15, 150)
+	local b = list[math.random(#list)]
 	local c0 = os.clock()
 	local way, len = Place.way(a[1], a[2], b[1], b[2])
 	worst = math.max(worst, os.clock() - c0)

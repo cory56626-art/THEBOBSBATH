@@ -7,21 +7,28 @@ local Place = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Pla
 local Lamps = { ease = 1, lit = 0 }
 local BRIGHT = 0.6
 local REACH, SHADOWS = { 100, 78, 58, 44 }, { 5, 3, 1, 0 }
+local MOST = 38 -- lit at once.  On a wide open floor the furthest ones give way
 local ALWAYS = 26 -- this close, its light can come round a corner
-type Lamp = { part: BasePart, glow: SurfaceLight, bad: boolean, seed: number, x: number, z: number, d: number, want: number, now: number }
+type Lamp = { part: BasePart, glow: SurfaceLight, bad: boolean, seed: number, x: number, z: number, d: number, want: number, now: number, fresh: boolean }
 local all: { Lamp } = {}
 local near: { Lamp } = {}
 local turn, again = 0, 0
 local WARM, OUT = Color3.fromRGB(255, 244, 214), Color3.fromRGB(120, 108, 80)
 
-function Lamps.load(folder: Instance)
-	for _, p in folder:GetChildren() do
-		local g = p:FindFirstChild("Glow")
-		if g and p:IsA("BasePart") then
-			table.insert(all, { part = p, glow = g :: SurfaceLight, bad = p.Name == "Flicker", seed = math.random() * 100, x = p.Position.X, z = p.Position.Z, d = 0, want = 0, now = 0 })
+-- lamps come and go with the walls around you (Halls)
+function Lamps.add(p: BasePart)
+	local g = p:FindFirstChild("Glow")
+	if not g then return end
+	local l: Lamp = { part = p, glow = g :: SurfaceLight, bad = p.Name == "Flicker", seed = math.random() * 100, x = p.Position.X, z = p.Position.Z, d = math.huge, want = 0, now = 0, fresh = true }
+	table.insert(all, l)
+	table.insert(near, l)
+end
+function Lamps.remove(p: BasePart)
+	for _, list in { all, near } do
+		for i, l in list do
+			if l.part == p then table.remove(list, i) break end
 		end
 	end
-	near = table.clone(all)
 end
 
 -- can you see the lamp, or any of the floor and walls it lights?
@@ -34,10 +41,12 @@ local function seen(l: Lamp, x: number, z: number): boolean
 	return false
 end
 
+local close = 1000 -- how far the lamps are allowed to go on
 local function look(l: Lamp, x: number, z: number)
 	l.d = math.sqrt((l.x - x) ^ 2 + (l.z - z) ^ 2)
 	local reach = REACH[Lamps.ease]
 	local v = math.clamp((reach - l.d) / 22, 0, 1)
+	v = math.min(v, math.clamp((close - l.d) / 14, 0, 1))
 	l.want = if v > 0 and (l.d < ALWAYS or seen(l, x, z)) then v else 0
 end
 
@@ -58,6 +67,12 @@ function Lamps.step(now: number, dt: number, eye: Vector3, jump: boolean?)
 	end
 	local lit = 0
 	for _, l in all do
+		if l.fresh then
+			-- it has only just been put up: if you can see it, it was always on
+			l.fresh = false
+			look(l, eye.X, eye.Z)
+			l.now = l.want
+		end
 		if l.now ~= l.want then l.now = if jump then l.want elseif l.now < l.want then math.min(l.want, l.now + dt * 3) else math.max(l.want, l.now - dt * 3) end
 		local on = l.now > 0
 		if l.glow.Enabled ~= on then l.glow.Enabled = on end
@@ -73,5 +88,7 @@ function Lamps.step(now: number, dt: number, eye: Vector3, jump: boolean?)
 		end
 	end
 	Lamps.lit = lit
+	-- too many at once: the edge comes in; plenty to spare: it goes out again
+	if lit > MOST then close = math.max(40, math.min(close, REACH[Lamps.ease]) - dt * 30) elseif lit < MOST - 6 then close = math.min(1000, close + dt * 8) end
 end
 return Lamps

@@ -123,7 +123,9 @@ film("walk", m, 8.2, hand(80.2, 4.7, 41.5, 5.4, 0.1), 1.2)
 local function corners(kind, seconds, hidden, near, far, tries)
 	local best, keep = -1e9, nil
 	for _ = 1, tries do
-		local p, q = Place.spots[math.random(#Place.spots)], Place.spots[math.random(#Place.spots)]
+		local p = Place.spot(math.random(0, Place.squares - 1), math.random(0, Place.squares - 1))
+		local list = Place.around(p[1], p[2], 20, 130)
+		local q = list[math.random(#list)]
 		local w = Place.way(p[1], p[2], q[1], q[2])
 		if w and #w >= 3 then
 			table.insert(w, 1, { p[1], p[2] })

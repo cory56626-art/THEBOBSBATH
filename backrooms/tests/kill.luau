@@ -9,7 +9,9 @@ local bend = {}
 local seen, long, lens, off, scores = {}, {}, {}, 0, {}
 for k = 1, n do
 	-- somebody runs from one place to another and is caught on the way
-	local a, b = Place.spots[math.random(#Place.spots)], Place.spots[math.random(#Place.spots)]
+	local a = Place.spot(math.random(0, Place.squares - 1), math.random(0, Place.squares - 1))
+	local list = Place.around(a[1], a[2], 15, 130)
+	local b = list[math.random(#list)]
 	local way = Place.way(a[1], a[2], b[1], b[2])
 	local px, pz, hx, hz = a[1], a[2], a[1], a[2] + 5
 	if way and #way > 0 then

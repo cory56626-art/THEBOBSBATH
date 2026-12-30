@@ -31,7 +31,7 @@ for i = 1, 60 * 200 do
 	local n = Him.now
 	if root then
 		local p = root.Position
-		if not way or step > #way then local q = Place.spots[math.random(#Place.spots)] way, step = Place.way(p.X, p.Z, q[1], q[2]), 1 end
+		if not way or step > #way then local list = Place.around(p.X, p.Z, 20, 120) local q = list[math.random(#list)] way, step = Place.way(p.X, p.Z, q[1], q[2]), 1 end
 		local g = way and way[step]
 		local dir = V.new(0, 0, 0)
 		if g then dir = V.new(g[1] - p.X, 0, g[2] - p.Z) if dir.Magnitude < 1 then step += 1 else dir = dir.Unit end end
@@ -60,7 +60,7 @@ for i = 1, 60 * 200 do
 		if root and not spot then
 			-- out of his way until then
 			local best, at = -1, nil
-			for _, s in Place.spots do local d = (s[1] - h.X) ^ 2 + (s[2] - h.Z) ^ 2 if d > best and not Place.clear(s[1], s[2], h.X, h.Z) then best, at = d, s end end
+			for _, s in Place.around(h.X, h.Z, 40, 110) do local d = (s[1] - h.X) ^ 2 + (s[2] - h.Z) ^ 2 if d > best and not Place.clear(s[1], s[2], h.X, h.Z) then best, at = d, s end end
 			if i % 20 == 0 and at then root.CFrame = CF.new(at[1], 3, at[2]) end
 			e.me.move = V.new(0, 0, 0)
 		end

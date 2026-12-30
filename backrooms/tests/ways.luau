@@ -1,20 +1,30 @@
--- lune run tests/ways.luau : is the map in his head right?
+-- lune run tests/ways.luau : is the map in his head right, and how long does it take him to look things up?
 local load = require("./load")
-local Place = load("shared/Place")
-local t0 = os.clock()
-local Ways = load("server/Ways")
-print(string.format("%d squares unpacked in %.0f ms", Ways.count, (os.clock() - t0) * 1000))
+local Place, Ways = load("shared/Place"), load("server/Ways")
 math.randomseed(4)
-local off, n, big = 0, 0, 0
-for _ = 1, 300 do
-	local a, b = math.random(Ways.count), math.random(Ways.count)
-	local _, len = Place.way(Ways.x[a], Ways.z[a], Ways.x[b], Ways.z[b])
-	if len < 250 then local e = Ways.far(a, b) - len off += math.abs(e) big = math.max(big, math.abs(e)) n += 1 end
-	assert(Ways.far(a, b) == Ways.far(b, a) and Ways.sees(a, b) == Ways.sees(b, a))
+local W = Place.squares * 12
+local far, big, n, t, m, other = 0, 0, 0, 0, 0, 0
+for _ = 1, 60 do
+	local a = Ways.at(math.random() * W, math.random() * W)
+	local c = os.clock() Ways.far(a, a) t += os.clock() - c m += 1
+	for _ = 1, 12 do
+		local b = Ways.some({ NextInteger = function(_, p, q) return math.random(p, q) end }, a, 16)
+		local _, len = Place.way(Ways.x[a], Ways.z[a], Ways.x[b], Ways.z[b])
+		if len < 235 then local e = Ways.far(a, b) - len far += math.abs(e) big = math.max(big, math.abs(e)) n += 1 end
+		assert(Ways.sees(a, b) == Ways.sees(b, a), "he sees you but you don't see him")
+		-- a way that goes round outside what he knows can look longer from one end
+		if math.abs(Ways.far(a, b) - Ways.far(b, a)) > 2 then other += 1 end
+		assert(Ways.sees(a, b) == Place.clear(Ways.x[a], Ways.z[a], Ways.x[b], Ways.z[b]))
+		if a ~= b and Ways.far(a, b) < 255 then local r = Ways.route(a, b, function(k) return Ways.sees(k, b) and 3 or 1 end) assert(r[#r] == b, "the way doesn't get there") end
+	end
 end
-local few, most, lone = 99, 0, 0
-for a = 1, Ways.count do local k = #Ways.near[a] few = math.min(few, k) most = math.max(most, k) if k == 0 then lone += 1 end end
-print(string.format("against the real way: off by %.1f studs usually, %.1f at most. Every square has %d to %d neighbours, %d have none", off / n, big, few, most, lone))
-local t1 = os.clock()
-for _ = 1, 100 do local a, b = math.random(Ways.count), math.random(Ways.count) local r = Ways.route(a, b, function(m) return Ways.sees(m, b) and 3 or 1 end) assert(r[#r] == b or a == b) end
-print(string.format("a sneaky route: %.2f ms", (os.clock() - t1) * 10))
+assert(other < 60 * 12 * 0.03, other .. " ways are different there and back")
+print(string.format("distances off by %.1f studs usually, %.0f at most (%d tried)", far / n, big, n))
+print(string.format("a map of one square, from nothing: %.2f ms", t / m * 1000))
+local x, z = 700, 700
+local c, k = os.clock(), 0
+repeat k += 1 until Ways.warm(x, z, 0.0015)
+print(string.format("everything around him: %.0f ms, spread over %d frames", (os.clock() - c) * 1000, k))
+c, k = os.clock(), 0
+for i = 1, 60 do x += 25 / 60 repeat k += 1 until Ways.warm(x, z, 0.0015) end
+print(string.format("while he runs: %.2f ms a frame", (os.clock() - c) * 1000 / 60))
