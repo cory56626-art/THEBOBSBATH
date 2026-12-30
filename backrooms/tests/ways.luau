@@ -5,11 +5,13 @@ math.randomseed(4)
 local W = Place.squares * 12
 local far, big, n, t, m, other = 0, 0, 0, 0, 0, 0
 for _ = 1, 60 do
-	local a = Ways.at(math.random() * W, math.random() * W)
+	local a
+	repeat a = Ways.at(math.random() * W, math.random() * W) until not Place.wet(Ways.x[a], Ways.z[a])
 	local c = os.clock() Ways.far(a, a) t += os.clock() - c m += 1
 	for _ = 1, 12 do
 		local b = Ways.some({ NextInteger = function(_, p, q) return math.random(p, q) end }, a, 16)
 		local _, len = Place.way(Ways.x[a], Ways.z[a], Ways.x[b], Ways.z[b])
+		assert(not Place.wet(Ways.x[b], Ways.z[b]), "he thinks of a pool room")
 		if len < 235 then local e = Ways.far(a, b) - len far += math.abs(e) big = math.max(big, math.abs(e)) n += 1 end
 		assert(Ways.sees(a, b) == Ways.sees(b, a), "he sees you but you don't see him")
 		-- a way that goes round outside what he knows can look longer from one end

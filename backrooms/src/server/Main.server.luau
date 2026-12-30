@@ -38,7 +38,8 @@ net.Parent = ReplicatedStorage
 type Life = { tape: number, awake: boolean, since: number, moved: number }
 local lives: { [Player]: Life } = {}
 local random = Random.new()
-local first = Place.spot(random:NextInteger(12, Place.squares - 13), random:NextInteger(12, Place.squares - 13))
+local first
+repeat first = Place.spot(random:NextInteger(12, Place.squares - 13), random:NextInteger(12, Place.squares - 13)) until not Place.wet(first[1], first[2])
 local him = Brain.new(first[1], first[2], random:NextNumber(-3, 3), workspace:GetServerTimeNow(), random)
 local roam = Roam.new(random)
 repeat until Ways.warm(him.x, him.z, 0.1) -- he knows his way about where he stands before anybody is here
@@ -134,6 +135,7 @@ touch.OnServerEvent:Connect(function(player: Player, x: unknown, z: unknown, yaw
 	if not life or not life.awake or not root or him.mode ~= "run" then return end
 	local p = root.Position
 	-- believe the screen, within reason
+	if Place.wet(p.X, p.Z) then return end
 	if (p.X - him.x) ^ 2 + (p.Z - him.z) ^ 2 > 11 * 11 then return end
 	local fx, fz, fyaw = Place.face(p.X, p.Z, him.x, him.z, him.yaw)
 	if type(x) == "number" and type(z) == "number" and type(yaw) == "number" then
@@ -158,7 +160,7 @@ RunService.Heartbeat:Connect(function()
 		-- a few seconds to look around before he can find you
 		if life.awake and root and now - life.since > 4 then
 			local p, v = root.Position, root.AssemblyLinearVelocity
-			table.insert(people, { id = player.UserId, x = p.X, z = p.Z, speed = math.sqrt(v.X * v.X + v.Z * v.Z), vx = v.X, vz = v.Z })
+			table.insert(people, { id = player.UserId, x = p.X, z = p.Z, speed = math.sqrt(v.X * v.X + v.Z * v.Z), vx = v.X, vz = v.Z, wet = Place.wet(p.X, p.Z) })
 			by[player.UserId] = player
 		end
 	end

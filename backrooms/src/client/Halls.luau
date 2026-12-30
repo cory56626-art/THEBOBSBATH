@@ -7,6 +7,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Rooms = require(Shared:WaitForChild("Rooms"))
 local Assets = require(Shared:WaitForChild("Assets"))
 local Place = require(Shared:WaitForChild("Place"))
+local Pools = require(Shared:WaitForChild("Pools"))
 local Lamps = require(script.Parent:WaitForChild("Lamps"))
 
 local Halls = { up = 0, parts = 0 }
@@ -19,14 +20,20 @@ local MOST = 32 -- blocks
 local H = Rooms.height
 local ACROSS = Rooms.width / BLOCK
 local PER = Rooms.piece / BLOCK
+local FAST = 6 -- walls and such that go up in one frame, whatever it takes.  More if there is time
+local TIME = 0.0008 -- seconds
+local SHINE = 130 -- studs: nearer than this the light from the water moves over the ceiling
 local YELLOW, TRIM = Color3.fromRGB(203, 182, 110), Color3.fromRGB(187, 170, 120)
 
 type Block = { x: number, z: number, seen: number, walls: { any }, lamps: { BasePart } }
 local parent: Folder
 local blocks: { [number]: Block } = {}
 local wanted: { [number]: number } = {} -- block, when it was last seen
-local standing: { [any]: { part: Model, uses: number } } = {} -- a long wall belongs to every block it goes through
+local standing: { [any]: { part: Instance?, uses: number } } = {} -- a long wall belongs to every block it goes through
 local plans: { [number]: { [number]: { walls: { any }, lamps: { any } } } } = {}
+local queue: { any }, head: number = {}, 1 -- still to be put up
+local rubbish: { Instance } = {}
+local shine: { [any]: { gui: SurfaceGui, one: ImageLabel, two: ImageLabel, x: number, z: number } } = {}
 local angle = 0
 
 local function part(name: string, size: Vector3, at: Vector3, color: Color3): Part
@@ -65,7 +72,133 @@ function Halls.wall(b: { number }): Model
 	return m
 end
 
-local function lamp(l: { number }): Part
+-- THE POOL ROOMS (Pools).  Which sides somebody can see: 1 west, 2 east, 4 north, 8 south
+local TILE, MOSAIC = Color3.fromRGB(222, 230, 226), Color3.fromRGB(104, 160, 172)
+local SIDES = { { 1, Enum.NormalId.Left }, { 2, Enum.NormalId.Right }, { 4, Enum.NormalId.Front }, { 8, Enum.NormalId.Back } }
+local function block(b: any, color: Color3): Part
+	return part("Pool", Vector3.new(b[3] - b[1], b.y1 - b.y0, b[4] - b[2]), Vector3.new((b[1] + b[3]) / 2, (b.y0 + b.y1) / 2, (b[2] + b[4]) / 2), color)
+end
+local function tiles(p: BasePart, mask: number, id: number)
+	for _, s in SIDES do
+		if bit32.band(mask, s[1] :: number) ~= 0 then paper(p, s[2] :: Enum.NormalId, id, 3, 3, 1) end
+	end
+end
+-- the light the water throws on the ceiling: two of the same picture sliding over each other
+local DOTS, WIDTH = 10, 21 -- dots to a stud, studs to a picture
+local function shimmer(p: BasePart, b: any)
+	local g = Instance.new("SurfaceGui")
+	g.Face = Enum.NormalId.Bottom
+	g.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	g.PixelsPerStud = DOTS
+	g.LightInfluence = 0
+	g.ClipsDescendants = true
+	g.MaxDistance = 0
+	g.Active = false
+	local out = {}
+	for i = 1, 2 do
+		local l = Instance.new("ImageLabel")
+		l.BackgroundTransparency = 1
+		l.Image = "rbxassetid://" .. Assets.shimmer
+		l.ImageTransparency = 0.62
+		l.ScaleType = Enum.ScaleType.Tile
+		l.TileSize = UDim2.fromOffset(WIDTH * DOTS, WIDTH * DOTS)
+		l.Size = UDim2.new(1, WIDTH * DOTS, 1, WIDTH * DOTS)
+		l.Parent = g
+		out[i] = l
+	end
+	g.Parent = p
+	shine[b] = { gui = g, one = out[1], two = out[2], x = (b[1] + b[3]) / 2, z = (b[2] + b[4]) / 2 }
+end
+local shapes: { [string]: MeshPart } = {}
+for _, p in ReplicatedStorage:WaitForChild("Bodies"):WaitForChild("Pool"):GetChildren() do shapes[p.Name] = p :: MeshPart end
+local MAKE: { [string]: (any) -> Instance } = {
+	tile = function(b)
+		local p = block(b, TILE)
+		tiles(p, b.mask, Assets.tile)
+		return p
+	end,
+	floor = function(b)
+		local p = block(b, b.y1 == 0 and TILE or MOSAIC)
+		paper(p, Enum.NormalId.Top, b.y1 == 0 and Assets.tile or Assets.mosaic, 3, 3, 1)
+		tiles(p, b.mask, Assets.mosaic)
+		p.CastShadow = false
+		return p
+	end,
+	ceiling = function(b)
+		local p = block(b, TILE)
+		paper(p, Enum.NormalId.Bottom, Assets.tile, 3, 3, 1)
+		tiles(p, b.mask, Assets.tile)
+		p.CastShadow = false
+		if b.wet then shimmer(p, b) end
+		return p
+	end,
+	rim = function(b)
+		local p = block(b, TILE)
+		paper(p, Enum.NormalId.Top, Assets.tile, 3, 3, 1)
+		tiles(p, 15, Assets.tile)
+		-- nobody falls down a well
+		local guard = part("Guard", Vector3.new(b[3] - b[1], 9, b[4] - b[2]), Vector3.new((b[1] + b[3]) / 2, b.y1 + 4.5, (b[2] + b[4]) / 2), TILE)
+		guard.Transparency = 1
+		guard.CanQuery, guard.CanTouch, guard.CastShadow = false, false, false
+		guard.Parent = p
+		return p
+	end,
+	bottom = function(b)
+		local p = block(b, MOSAIC)
+		paper(p, Enum.NormalId.Top, Assets.mosaic, 3, 3, 1)
+		return p
+	end,
+	-- the round ones are single shapes (tools/arches.py)
+	column = function(b)
+		local p = shapes["Column" .. b.y1]:Clone()
+		p.CFrame = CFrame.new((b[1] + b[3]) / 2, (b.y0 + b.y1) / 2, (b[2] + b[4]) / 2)
+		return p
+	end,
+	arch = function(b)
+		local p = shapes[b.shape]:Clone()
+		p.CFrame = CFrame.new(b.x, b.y + p.Size.Y / 2, b.z) * CFrame.Angles(0, b.across and math.pi / 2 or 0, 0)
+		return p
+	end,
+}
+local function put(b: any): Instance
+	local make = b.kind and MAKE[b.kind] or Halls.wall
+	return make(b)
+end
+-- one of each, to have the pictures here before they are needed
+function Halls.samples(): { Instance }
+	local b = { 0, 0, 3, 3, y0 = 0, y1 = 3, mask = 15 }
+	local out: { Instance } = { Halls.wall({ 0, 0, 0.6, 12 }), MAKE.tile(b), MAKE.bottom(b) }
+	local i = Instance.new("ImageLabel")
+	i.Image = "rbxassetid://" .. Assets.shimmer
+	table.insert(out, i)
+	for _, p in shapes do table.insert(out, p) end
+	return out
+end
+
+local function poolLamp(l: any): Part
+	local deep = l.deep
+	local p = part(deep and "Deep" or "Lit", Vector3.new(l.size, 0.12, l.size), Vector3.new(l[1], l.y - (deep and 0 or 0.05), l[2]), deep and Color3.fromRGB(120, 232, 222) or Color3.fromRGB(240, 250, 246))
+	p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = false, false, false, false
+	p.Material = Enum.Material.Neon
+	local g: any
+	if deep then
+		g = Instance.new("PointLight")
+		g.Color, g.Range, g.Brightness = Color3.fromRGB(96, 226, 214), 44, 2.2
+	else
+		g = Instance.new("SurfaceLight")
+		g.Face = Enum.NormalId.Bottom
+		g.Color = Color3.fromRGB(230, 244, 240)
+		g.Angle, g.Range, g.Brightness = 160, math.min(60, l.y + 19), 0.24 + l.y * 0.05
+	end
+	g.Name = "Glow"
+	g.Enabled, g.Shadows = false, false
+	g.Parent = p
+	p:SetAttribute("Far", l.y > 20 and 1.5 or 1)
+	return p
+end
+
+local function lamp(l: any): Part
+	if l.y then return poolLamp(l) end
 	local lit = l[3] > 0
 	local p = part(lit and (l[3] == 2 and "Flicker" or "Lit") or "Dead", Vector3.new(3.42, 0.12, 1.62), Vector3.new(l[1], H - 0.03, l[2]), lit and Color3.fromRGB(255, 244, 214) or Color3.fromRGB(128, 118, 92))
 	p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = false, false, false, false
@@ -91,11 +224,24 @@ local function plan(px: number, pz: number): { [number]: { walls: { any }, lamps
 	for i = 0, PER * PER - 1 do out[i] = { walls = {}, lamps = {} } end
 	local piece = Rooms.at(px, pz) :: any
 	local x0, z0 = px * Rooms.piece, pz * Rooms.piece
+	local solids = {}
+	if Pools.of(px, pz) then
+		for _, b in Pools.solids(px, pz) do
+			if b.kind == "arch" then
+				-- it hangs over the squares it goes across
+				local r = b.r
+				local a, c = b.across and b.depth / 2 or r, b.across and r or b.depth / 2
+				b[1], b[2], b[3], b[4] = b.x - a, b.z - c, b.x + a, b.z + c
+			end
+			table.insert(solids, b)
+		end
+	end
 	local function in_(v: number): number return math.clamp(v // BLOCK, 0, PER - 1) end
-	for _, list in { piece.walls, piece.pillars } do
+	for _, list in { piece.walls, piece.pillars, solids } do
 		for _, b in list do
-			for i = in_(b[1] - x0 + 0.5), in_(b[3] - x0 - 0.5) do
-				for j = in_(b[2] - z0 + 0.5), in_(b[4] - z0 - 0.5) do table.insert(out[i * PER + j].walls, b) end
+			local i1, j1 = in_(b[3] - x0 - 0.5), in_(b[4] - z0 - 0.5)
+			for i = math.min(i1, in_(b[1] - x0 + 0.5)), i1 do
+				for j = math.min(j1, in_(b[2] - z0 + 0.5)), j1 do table.insert(out[i * PER + j].walls, b) end
 			end
 		end
 	end
@@ -112,10 +258,8 @@ local function raise(k: number, now: number)
 		local s = standing[w]
 		if s then s.uses += 1
 		else
-			local m = Halls.wall(w)
-			m.Parent = parent
-			standing[w] = { part = m, uses = 1 }
-			Halls.parts += 1
+			standing[w] = { part = nil, uses = 1 }
+			table.insert(queue, w)
 		end
 	end
 	for _, l in p.lamps do
@@ -134,9 +278,12 @@ local function drop(k: number)
 		local s = standing[w]
 		s.uses -= 1
 		if s.uses == 0 then
-			s.part:Destroy()
+			if s.part then
+				table.insert(rubbish, s.part)
+				Halls.parts -= 1
+			end
+			shine[w] = nil
 			standing[w] = nil
-			Halls.parts -= 1
 		end
 	end
 	for _, l in b.lamps do
@@ -144,6 +291,28 @@ local function drop(k: number)
 		l:Destroy()
 	end
 	Halls.up -= 1
+end
+
+-- puts up what is in the queue.  all: every bit of it, now
+local function work(all: boolean?)
+	local began, n = os.clock(), 0
+	while head <= #queue and (all or n < FAST or os.clock() - began < TIME) do
+		local w = queue[head]
+		head += 1
+		local s = standing[w]
+		if s and not s.part then
+			local m = put(w)
+			m.Parent = parent
+			s.part = m
+			Halls.parts += 1
+			n += 1
+		end
+	end
+	if head > #queue then
+		table.clear(queue)
+		head = 1
+	end
+	for _ = 1, all and #rubbish or math.min(#rubbish, 24) do (table.remove(rubbish) :: Instance):Destroy() end
 end
 
 local function mark(x: number, z: number, now: number)
@@ -161,7 +330,20 @@ end
 
 function Halls.load(folder: Folder) parent = folder end
 -- are the walls up here?
-function Halls.there(x: number, z: number): boolean return blocks[x // BLOCK * ACROSS + z // BLOCK] ~= nil end
+function Halls.there(x: number, z: number): boolean
+	local b = blocks[x // BLOCK * ACROSS + z // BLOCK]
+	if not b then return false end
+	for _, w in b.walls do if not standing[w].part then return false end end
+	return true
+end
+-- which squares of the pool rooms have what in them, worked out while you are still looking at the loading screen
+function Halls.study(pause: () -> ())
+	for px = 0, Rooms.pieces - 1 do
+		for pz = 0, Rooms.pieces - 1 do
+			if Pools.of(px, pz) then plan(px, pz) pause() end
+		end
+	end
+end
 
 -- once a frame.  jump: you are suddenly somewhere else, so all of it has to be there at once
 function Halls.step(now: number, x: number, z: number, vx: number, vz: number, jump: boolean?)
@@ -192,7 +374,8 @@ function Halls.step(now: number, x: number, z: number, vx: number, vz: number, j
 			if d < best then pick, best = k, d end
 		end
 	end
-	if pick then raise(pick, now) end
+	if pick and #queue - head < 30 then raise(pick, now) end
+	work(jump)
 	-- and what you haven't seen for a while comes down, one a frame as well
 	local worst, old = nil, now - (Halls.up > MOST and 1.5 or LINGER)
 	for k, b in blocks do
@@ -204,5 +387,16 @@ function Halls.step(now: number, x: number, z: number, vx: number, vz: number, j
 		drop(worst)
 	end
 	if worst then wanted[worst] = nil end
+	-- the light on the ceilings
+	local size = WIDTH * DOTS
+	local a, b, c, d = now * 9 % size, now * 5 % size, now * 7 % size, now * 8 % size
+	for _, s in shine do
+		local on = math.abs(s.x - x) < SHINE and math.abs(s.z - z) < SHINE
+		if s.gui.Enabled ~= on then s.gui.Enabled = on end
+		if on then
+			s.one.Position = UDim2.fromOffset(a - size, b - size)
+			s.two.Position = UDim2.fromOffset(-c, -d)
+		end
+	end
 end
 return Halls

@@ -12,7 +12,7 @@ local Look = require(Shared:WaitForChild("Shared"):WaitForChild("Look"))
 local Ways = require(script.Parent:WaitForChild("Ways"))
 local Mind = require(script.Parent:WaitForChild("Mind"))
 
-export type Person = { id: number, x: number, z: number, speed: number, vx: number?, vz: number? }
+export type Person = { id: number, x: number, z: number, speed: number, vx: number?, vz: number?, wet: boolean? } -- wet: in a pool room, where he doesn't look and doesn't go
 
 local Brain = {}
 Brain.__index = Brain
@@ -41,7 +41,7 @@ function Brain.new(x: number, z: number, yaw: number, now: number, random: any)
 	local self = setmetatable({
 		x = x, z = z, yaw = yaw, mode = "stand", since = now, who = 0, count = 1, from = nil :: number?, pace = 0, why = "",
 		wait = now + 4, way = nil :: any, step = 1, look = 0, plan = 0, muse = now, seenAt = -99, lx = 0, lz = 0, lvx = 0, lvz = 0, stopAt = nil :: number?,
-		clue = -99, near = 0, at = nil :: any, plan_ = nil :: any, random = random, goal = 0, sure = 0, cut = 0, checks = false, last = nil :: number?, mind = Mind.new(random, Ways.at(x, z)),
+		clue = -99, near = 0, at = nil :: any, plan_ = nil :: any, random = random, goal = 0, sure = 0, cut = 0, checks = false, door = nil :: { number }?, last = nil :: number?, mind = Mind.new(random, Ways.at(x, z)),
 	}, Brain)
 	return self
 end
@@ -73,7 +73,7 @@ end
 function Brain:sees(p: Person, now: number): boolean
 	local dx, dz = p.x - self.x, p.z - self.z
 	local d = math.sqrt(dx * dx + dz * dz)
-	if d > SEES then return false end
+	if d > SEES or p.wet then return false end
 	if d > TOUCHES and self.mode ~= "run" and math.abs(wrap(toward(dx, dz) - self:faces(now))) > Look.SIDE then return false end
 	return Place.clear(self.x, self.z, p.x, p.z)
 end
@@ -97,13 +97,13 @@ function Brain:go(kind: string, now: number, dt: number, rate: number, low: numb
 	local err = wrap(toward(p[1] - self.x, p[2] - self.z) - self.yaw)
 	self.yaw = wrap(self.yaw + math.clamp(err, -rate * dt, rate * dt))
 	far *= math.clamp(math.cos(wrap(toward(p[1] - self.x, p[2] - self.z) - self.yaw)) * 1.25, low, 1)
-	self.x, self.z = Place.push(self.x - math.sin(self.yaw) * far, self.z - math.cos(self.yaw) * far, Place.girth - 0.15)
+	self.x, self.z = Place.dry(Place.push(self.x - math.sin(self.yaw) * far, self.z - math.cos(self.yaw) * far, Place.girth - 0.15))
 end
 
 -- nobody is anywhere near and nobody can see him: he is somewhere else now, walking about.  tx, tz: the part of the building where he has a feeling somebody could be
 function Brain:elsewhere(x: number, z: number, now: number, tx: number, tz: number)
 	self.x, self.z, self.yaw = x, z, self.random:NextNumber(-3, 3)
-	self.way, self.goal, self.plan, self.stopAt = nil, 0, 0, nil
+	self.way, self.goal, self.plan, self.stopAt, self.door = nil, 0, 0, nil, nil
 	self.who, self.clue, self.look = 0, -99, now + 0.1
 	self.wait = now + self.random:NextNumber(1, 4)
 	self.mind:blank(Ways.at(tx, tz), 5)
@@ -178,7 +178,7 @@ function Brain:hunt(x: number, z: number, vx: number, vz: number)
 	-- a moment ahead of you, if there is no wall there
 	local t = math.min(d / FAST, 0.6)
 	local ax, az = x + vx * t, z + vz * t
-	if not Place.clear(x, z, ax, az, 1) then ax, az = x, z end
+	if not Place.clear(x, z, ax, az, 1) or Place.wet(ax, az) then ax, az = x, z end
 	local open = Place.clear(self.x, self.z, x, z)
 	if d < 14 or (open and d < 22) then
 		self.cut = 0
@@ -224,10 +224,10 @@ function Brain:sneak(to: number)
 	while i <= #list do
 		local k = i
 		for q = math.min(#list, i + 5), i + 1, -1 do
-			if Place.clear(x, z, Ways.x[list[q]], Ways.z[list[q]], Place.girth - 0.1) then k = q break end
+			if Place.walks(x, z, Ways.x[list[q]], Ways.z[list[q]]) then k = q break end
 		end
 		local m = list[k]
-		if k == i and not Place.clear(x, z, Ways.x[m], Ways.z[m], Place.girth - 0.1) then
+		if k == i and not Place.walks(x, z, Ways.x[m], Ways.z[m]) then
 			for _, p in Place.way(x, z, Ways.x[m], Ways.z[m]) or {} do table.insert(way, p) end
 		else
 			table.insert(way, { Ways.x[m], Ways.z[m] })
@@ -281,7 +281,7 @@ function Brain:step_(now: number, dt: number, people: { Person })
 			if self.mode ~= "run" then
 				if now - self.clue < HOT then self.mind:learn(seen.x, seen.z) end
 				self.who, self.near = seen.id, 0
-				self.plan, self.cut, self.checks = 0, 0, false
+				self.plan, self.cut, self.checks, self.door = 0, 0, false, nil
 				self:gait("run", now, string.format("saw you %.0f studs away", math.sqrt((seen.x - self.x) ^ 2 + (seen.z - self.z) ^ 2)))
 				mode, t = "run", 0
 			elseif seen.id ~= self.who then
@@ -314,11 +314,34 @@ function Brain:step_(now: number, dt: number, people: { Person })
 			if p.id == self.who then prey = p end
 		end
 		local blind = now - self.seenAt
-		if prey and blind < KNOWS then self.lx, self.lz, self.lvx, self.lvz = prey.x, prey.z, prey.vx or 0, prey.vz or 0 end
+		if prey and not prey.wet and blind < KNOWS then self.lx, self.lz, self.lvx, self.lvz = prey.x, prey.z, prey.vx or 0, prey.vz or 0 end
 		if not prey then
 			self.who, self.checks = 0, false
 			self.mind:blank(Ways.at(self.x, self.z))
 			self:gait("prowl", now, "you are gone")
+			return
+		end
+		if prey.wet then
+			-- into the water.  He doesn't go in there.  Up to the doorway he runs, and stops dead
+			local d = Place.door(self.lx, self.lz)
+			if now >= self.plan and not self.stopAt then
+				self.plan, self.cut = now + 0.3, 0
+				self:follow(d[1] + d[3] * 5, d[2] + d[4] * 5)
+			end
+			if not self.stopAt then
+				-- the last step before the one that would take him in
+				local next_ = Beat.nextStop("run", t, self.from)
+				if (Beat.nextStop("run", next_, self.from) - t) * FAST + 1 > self:left() or blind > 4 then self.stopAt = self.since + next_ end
+			end
+			if self.stopAt and now >= self.stopAt then
+				self.who, self.door = 0, d
+				self.mind:learn(self.lx, self.lz)
+				self.goal, self.plan, self.muse, self.checks = 0, 0, 0, false
+				self.wait = now + self.random:NextNumber(1.6, 2.6)
+				self:enter("halt", self.stopAt, "won't go in there")
+				return
+			end
+			self:go("run", now, dt, math.rad(TURNS), 0.1)
 			return
 		end
 		if blind < KNOWS then self.stopAt = nil
@@ -377,6 +400,21 @@ function Brain:step_(now: number, dt: number, people: { Person })
 			self.wait = now + self.random:NextNumber(9, 18)
 			self:gait("walk", now, "gave up looking hard")
 		end
+	elseif mode == "walk" and self.door then
+		-- the last bit he walks.  In the doorway he stands, and looks in after you
+		if not self.stopAt and (self.step == #self.way or t > 14) then
+			-- the last step before the one that would take him in
+			local d, next_ = self.door, Beat.nextStop("walk", t, self.from)
+			if (self.x - d[1]) * d[3] + (self.z - d[2]) * d[4] - (Beat.nextStop("walk", next_, self.from) - t) * SLOW < 1.6 or t > 14 then self.stopAt = self.since + next_ end
+		end
+		if self.stopAt and now >= self.stopAt then
+			self.door = nil
+			self.mind:blank(Ways.at(self.x, self.z), 9)
+			self.wait = now + self.random:NextNumber(5, 9)
+			self:enter("rest", self.stopAt, "looks in after you")
+			return
+		end
+		self:go("walk", now, dt, math.rad(90), 0.10)
 	elseif mode == "walk" then
 		if now >= self.plan or self:left() < 3 then
 			self.plan = now + 2.5
@@ -401,7 +439,18 @@ function Brain:step_(now: number, dt: number, people: { Person })
 		elseif mode ~= "stand" then
 			-- the last bit of the step carries him forward
 			local far = Beat.settles(mode, t, dt)
-			self.x, self.z = Place.push(self.x - math.sin(self.yaw) * far, self.z - math.cos(self.yaw) * far, Place.girth - 0.15)
+			self.x, self.z = Place.dry(Place.push(self.x - math.sin(self.yaw) * far, self.z - math.cos(self.yaw) * far, Place.girth - 0.15))
+		end
+		if now > self.wait and self.door then
+			-- to a spot straight in front of it, and then straight at it
+			local d = self.door
+			local out = (self.x - d[1]) * d[3] + (self.z - d[2]) * d[4]
+			local from = math.clamp(out * 0.55, 3, 10)
+			self:follow(d[1] + d[3] * from, d[2] + d[4] * from)
+			self.way = self.way or {}
+			table.insert(self.way, { d[1] - d[3] * 30, d[2] - d[4] * 30 })
+			self:gait("walk", now, "comes to the doorway")
+			return
 		end
 		if now > self.wait then
 			self.goal, self.plan = 0, 0

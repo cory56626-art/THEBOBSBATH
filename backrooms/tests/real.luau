@@ -46,7 +46,8 @@ say("clips unpacked in %.0f ms", (os.clock() - a) * 1000)
 a = os.clock()
 local worst = 0
 for i = 1, 60 do
-	local p = Place.spot(math.random(0, Place.squares - 1), math.random(0, Place.squares - 1))
+	local p
+	repeat p = Place.spot(math.random(0, Place.squares - 1), math.random(0, Place.squares - 1)) until not Place.wet(p[1], p[2])
 	local near = Place.around(p[1], p[2], 20, 130)
 	local q = near[math.random(#near)]
 	local b = os.clock()
@@ -125,7 +126,7 @@ say("anything that didn't load: %s", #bad == 0 and "nothing" or table.concat(bad
 for i = 1, 30 do Ears.step(1 / 60, Vector3.new(20, 4, 20), 60, 60, i < 15 and "run" or "halt", i / 60) end
 for i = 1, 30 do Ears.step(1 / 60, Vector3.new(20, 4, 20), 60, 60, i < 15 and "prowl" or "run", i % 15 / 60, 0.4) end
 for i = 1, 60 do Ears.step(1 / 60, Vector3.new(20, 4, 20), 60, 60, i < 30 and "kill" or "drag", i / 60, nil, true) end
-Ears.taken() Ears.ending(true) Ears.crushed() Ears.walk(1, 17) Ears.start()
+Ears.taken() Ears.ending(true) Ears.crushed() Ears.walk(1, 17, 60, 60) Ears.walk(1, 17, 760, 505) Ears.walk(1, 9, 215, 160) Ears.start()
 local Eyes = require(C.Eyes)
 local cam = Instance.new("Camera")
 cam.Parent = workspace

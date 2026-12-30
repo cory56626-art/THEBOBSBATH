@@ -8,7 +8,7 @@ local PART = tonumber(env.PART or "1") -- 1 to 4: a quarter of them
 for seed = PART * 15 - 14, PART * 15 do
 	math.randomseed(seed)
 	local R = { NextNumber = function(_, a, b) return a + (b - a) * math.random() end, NextInteger = function(_, a, b) return math.random(a, b) end }
-	local s = Place.spot(math.random(20, Place.squares - 21), math.random(20, Place.squares - 21))
+	local s = load.dry(function() return math.random(20, Place.squares - 21) end)
 	local list = Place.around(s[1], s[2], FAR > 0 and FAR - 20 or 40, FAR > 0 and FAR + 20 or 80)
 	local p = list[math.random(#list)]
 	local him, roam, got = Brain.new(p[1], p[2], 0, 100, R), Roam.new(R), nil
@@ -29,6 +29,7 @@ for seed = PART * 15 - 14, PART * 15 do
 			if l < 1 then step += 1 else me.vx, me.vz = dx / l * 12, dz / l * 12 me.x += me.vx / 30 me.z += me.vz / 30 end
 		end
 		him:update(now, { me })
+		assert(not Place.wet(him.x, him.z), "he is in a pool room")
 		local x = him.x
 		roam:step(him, now, { me }, 0.002)
 		if him.x ~= x then moves += 1 end

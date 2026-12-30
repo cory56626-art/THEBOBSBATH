@@ -100,6 +100,38 @@ function Place.clear(x0: number, z0: number, x1: number, z1: number, r: number?)
 	return true
 end
 
+-- the pool rooms.  He doesn't go in there: this near to one is as close as he gets
+Place.wet = Rooms.wet
+local EDGE = ROOM - 0.3
+-- can he walk straight from here to there?
+local function walks(x0: number, z0: number, x1: number, z1: number): boolean
+	for _, b in Rooms.pools do
+		if hits(b, x0, z0, x1, z1, EDGE) then return false end
+	end
+	return Place.clear(x0, z0, x1, z1, ROOM - 0.1)
+end
+Place.walks = walks
+-- the doorway somebody who was at x, z a moment ago has gone in by: its middle, and which way is out
+function Place.door(x: number, z: number): { number }
+	local best, pick = math.huge, Rooms.ways[1]
+	for _, w in Rooms.ways do
+		local d = (w[1] - x) ^ 2 + (w[2] - z) ^ 2
+		if d < best then best, pick = d, w end
+	end
+	return pick
+end
+-- back out of the doorway of a pool room, if he is in it
+function Place.dry(x: number, z: number): (number, number)
+	for _, b in Rooms.pools do
+		local l, t, r, d = x - b[1] + EDGE, z - b[2] + EDGE, b[3] + EDGE - x, b[4] + EDGE - z
+		local m = math.min(l, t, r, d)
+		if m > 0 then
+			if m == l then x -= m elseif m == r then x += m elseif m == t then z -= m else z += m end
+		end
+	end
+	return x, z
+end
+
 -- how far you can look from x, z along dx, dz (one stud long) before there is a wall
 function Place.reach(x: number, z: number, dx: number, dz: number, most: number): number
 	local t = 0
@@ -161,8 +193,8 @@ function Place.push(x: number, z: number, r: number): (number, number)
 end
 
 -- can the middle of him be in this square of the walking grid?  Found out once, when it is first needed
-local known = buffer.create(NX * NZ) -- 0 not looked at yet, 1 free, 2 not
-local function free(c: number): boolean
+local known = buffer.create(NX * NZ) -- 0 not looked at yet, 1 free, 2 not, 3 free but not for him: a pool room
+local function look(c: number): number
 	local v = buffer.readu8(known, c - 1)
 	if v == 0 then
 		local x, z = ((c - 1) // NZ + 0.5) * STEP, ((c - 1) % NZ + 0.5) * STEP
@@ -173,13 +205,17 @@ local function free(c: number): boolean
 				local dx, dz = x - math.clamp(x, b[1], b[3]), z - math.clamp(z, b[2], b[4])
 				if dx * dx + dz * dz < ROOM * ROOM then v = 2 break end
 			end
+			if v == 1 and (Rooms.wet(x - EDGE, z) or Rooms.wet(x + EDGE, z) or Rooms.wet(x, z - EDGE) or Rooms.wet(x, z + EDGE)) then v = 3 end
 		end
 		buffer.writeu8(known, c - 1, v)
 	end
-	return v == 1
+	return v
 end
+local function free(c: number): boolean return look(c) == 1 end
+local function open(c: number): boolean return look(c) ~= 2 end
 
-local function cell(x: number, z: number): number
+local function cell(x: number, z: number, anybody: boolean?): number
+	local free = anybody and open or free
 	local ci, cj = math.clamp(math.floor(x / STEP), 0, NX - 1), math.clamp(math.floor(z / STEP), 0, NZ - 1)
 	if free(ci * NZ + cj + 1) then return ci * NZ + cj + 1 end
 	local best, at = math.huge, ci * NZ + cj + 1
@@ -203,11 +239,17 @@ Place.grid = { free = free, nx = NX, nz = NZ, step = STEP, cell = cell } -- for 
 local AROUND = { { 1, 0, 1 }, { -1, 0, 1 }, { 0, 1, 1 }, { 0, -1, 1 }, { 1, 1, 1.4142 }, { 1, -1, 1.4142 }, { -1, 1, 1.4142 }, { -1, -1, 1.4142 } }
 
 -- the way there: a list of corners { x, z }, straightened out, and its length.  nil if there is no way
-function Place.way(x0: number, z0: number, x1: number, z1: number): ({ { number } }?, number)
-	if Place.clear(x0, z0, x1, z1, ROOM - 0.1) then
+-- anybody: not for him but for somebody who does go into the pool rooms
+function Place.way(x0: number, z0: number, x1: number, z1: number, anybody: boolean?): ({ { number } }?, number)
+	local free = anybody and open or free
+	local function walks_(a: number, b: number, c: number, d: number): boolean
+		if anybody then return Place.clear(a, b, c, d, ROOM - 0.1) end
+		return walks(a, b, c, d)
+	end
+	if walks_(x0, z0, x1, z1) then
 		return { { x1, z1 } }, math.sqrt((x1 - x0) ^ 2 + (z1 - z0) ^ 2)
 	end
-	local from, to = cell(x0, z0), cell(x1, z1)
+	local from, to = cell(x0, z0, anybody), cell(x1, z1, anybody)
 	local ti, tj = (to - 1) // NZ, (to - 1) % NZ
 	local cost, back, done = { [from] = 0 }, {}, {}
 	local heap, key, n = { from }, { 0 }, 1
@@ -268,13 +310,13 @@ function Place.way(x0: number, z0: number, x1: number, z1: number): ({ { number 
 		table.insert(raw, 1, { ((c - 1) // NZ + 0.5) * STEP, ((c - 1) % NZ + 0.5) * STEP })
 		c = back[c]
 	end
-	raw[math.max(1, #raw)] = Place.clear(x1, z1, x1, z1, ROOM) and { x1, z1 } or raw[#raw] or { x1, z1 }
+	raw[math.max(1, #raw)] = Place.clear(x1, z1, x1, z1, ROOM) and (anybody or walks(x1, z1, x1, z1)) and { x1, z1 } or raw[#raw] or { x1, z1 }
 	-- keep only the corners that are needed
 	local out, x, z, i = {}, x0, z0, 1
 	while i <= #raw do
 		local k = i
 		for q = math.min(#raw, i + 40), i + 1, -1 do
-			if Place.clear(x, z, raw[q][1], raw[q][2], ROOM - 0.1) then k = q break end
+			if walks_(x, z, raw[q][1], raw[q][2]) then k = q break end
 		end
 		table.insert(out, raw[k])
 		x, z = raw[k][1], raw[k][2]
@@ -300,15 +342,15 @@ function Place.spot(i: number, j: number): { number }
 	end
 	return s
 end
--- all of them that are between this near and that far
-function Place.around(x: number, z: number, from: number, to: number): { { number } }
+-- all of them that are between this near and that far.  anybody: the ones in the pool rooms too
+function Place.around(x: number, z: number, from: number, to: number, anybody: boolean?): { { number } }
 	local out = {}
 	local C, last = Rooms.cell, Place.squares - 1
 	for i = math.max(0, (x - to) // C), math.min(last, (x + to) // C) do
 		for j = math.max(0, (z - to) // C), math.min(last, (z + to) // C) do
 			local s = Place.spot(i, j)
 			local d = (s[1] - x) ^ 2 + (s[2] - z) ^ 2
-			if d > from * from and d < to * to then table.insert(out, s) end
+			if d > from * from and d < to * to and (anybody or not Rooms.wet(s[1], s[2])) then table.insert(out, s) end
 		end
 	end
 	return out
@@ -325,7 +367,7 @@ function Place.face(px: number, pz: number, hx: number, hz: number, hyaw: number
 	for i = 0, 24 do
 		local a = yaw + (i % 2 == 0 and 1 or -1) * math.ceil(i / 2) * math.rad(15)
 		local x, z = px + math.sin(a) * Place.FACE, pz + math.cos(a) * Place.FACE
-		if Place.clear(px, pz, x, z, 0.9) and x > 1 and z > 1 and x < W - 1 and z < D - 1 then return x, z, a end
+		if Place.clear(px, pz, x, z, 0.9) and x > 1 and z > 1 and x < W - 1 and z < D - 1 and not Rooms.wet(x, z) then return x, z, a end
 	end
 	return px + math.sin(yaw) * 2.5, pz + math.cos(yaw) * 2.5, yaw
 end

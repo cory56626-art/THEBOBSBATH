@@ -5,11 +5,10 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Place = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Place"))
 
 local Lamps = { ease = 1, lit = 0 }
-local BRIGHT = 0.6
 local REACH, SHADOWS = { 100, 78, 58, 44 }, { 5, 3, 1, 0 }
 local MOST = 38 -- lit at once.  On a wide open floor the furthest ones give way
 local ALWAYS = 26 -- this close, its light can come round a corner
-type Lamp = { part: BasePart, glow: SurfaceLight, bad: boolean, seed: number, x: number, z: number, d: number, want: number, now: number, fresh: boolean }
+type Lamp = { part: BasePart, glow: SurfaceLight, bad: boolean, seed: number, x: number, z: number, d: number, want: number, now: number, fresh: boolean, bright: number, far: number }
 local all: { Lamp } = {}
 local near: { Lamp } = {}
 local turn, again = 0, 0
@@ -19,7 +18,8 @@ local WARM, OUT = Color3.fromRGB(255, 244, 214), Color3.fromRGB(120, 108, 80)
 function Lamps.add(p: BasePart)
 	local g = p:FindFirstChild("Glow")
 	if not g then return end
-	local l: Lamp = { part = p, glow = g :: SurfaceLight, bad = p.Name == "Flicker", seed = math.random() * 100, x = p.Position.X, z = p.Position.Z, d = math.huge, want = 0, now = 0, fresh = true }
+	-- a lamp high up in a hall can be seen from further away (Far)
+	local l: Lamp = { bright = (g :: SurfaceLight).Brightness, far = p:GetAttribute("Far") or 1, part = p, glow = g :: SurfaceLight, bad = p.Name == "Flicker", seed = math.random() * 100, x = p.Position.X, z = p.Position.Z, d = math.huge, want = 0, now = 0, fresh = true }
 	table.insert(all, l)
 	table.insert(near, l)
 end
@@ -44,7 +44,7 @@ end
 local close = 1000 -- how far the lamps are allowed to go on
 local function look(l: Lamp, x: number, z: number)
 	l.d = math.sqrt((l.x - x) ^ 2 + (l.z - z) ^ 2)
-	local reach = REACH[Lamps.ease]
+	local reach = REACH[Lamps.ease] * l.far
 	local v = math.clamp((reach - l.d) / 22, 0, 1)
 	v = math.min(v, math.clamp((close - l.d) / 14, 0, 1))
 	l.want = if v > 0 and (l.d < ALWAYS or seen(l, x, z)) then v else 0
@@ -84,7 +84,7 @@ function Lamps.step(now: number, dt: number, eye: Vector3, jump: boolean?)
 				v = n > 0.42 and 0.08 or n > 0.3 and 0.55 or 1
 				l.part.Color = OUT:Lerp(WARM, v)
 			end
-			l.glow.Brightness = BRIGHT * v * l.now
+			l.glow.Brightness = l.bright * v * l.now
 		end
 	end
 	Lamps.lit = lit

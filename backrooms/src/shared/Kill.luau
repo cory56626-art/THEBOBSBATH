@@ -135,7 +135,7 @@ function Kill.plan(x: number, z: number, yaw: number, pause: (() -> ())?): Plan
 		for _, deg in { 0, 18, -18, 36, -36, 54, -54, 75, -75, 100, -100, 130, -130 } do
 			local a = yaw + math.rad(deg)
 			local lx, lz = bx - math.sin(a) * far_, bz - math.cos(a) * far_
-			if lx > 1.2 and lz > 1.2 and lx < Place.width - 1.2 and lz < Place.depth - 1.2 and Place.clear(bx, bz, lx, lz, 0.5) and Place.clear(lx, lz, lx, lz, 1.1) and Place.clear(lx, lz, x, z, 0.2) then
+			if lx > 1.2 and lz > 1.2 and lx < Place.width - 1.2 and lz < Place.depth - 1.2 and Place.clear(bx, bz, lx, lz, 0.5) and Place.clear(lx, lz, lx, lz, 1.1) and Place.clear(lx, lz, x, z, 0.2) and not Place.wet(lx, lz) then
 				for _, w in ways do
 					-- how long can the camera see him go?
 					local s, gone = 0, nil

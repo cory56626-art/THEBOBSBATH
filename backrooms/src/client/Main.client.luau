@@ -24,6 +24,7 @@ local Eyes = require(Client:WaitForChild("Eyes"))
 local Lamps = require(Client:WaitForChild("Lamps"))
 local Halls = require(Client:WaitForChild("Halls"))
 local Limp = require(Client:WaitForChild("Limp"))
+local Mood = require(Client:WaitForChild("Mood"))
 local net = ReplicatedStorage:WaitForChild("Net")
 
 for _, k in { Enum.CoreGuiType.PlayerList, Enum.CoreGuiType.Health, Enum.CoreGuiType.Backpack, Enum.CoreGuiType.EmotesMenu } do
@@ -44,14 +45,17 @@ local TOUCH = 3.4
 
 -- everything he needs is on your device before you wake up, so he never shows up half loaded
 do
-	local need: { Instance } = { body, Halls.wall({ 0, 0, 0.6, 12 }), rooms:WaitForChild("Carpet"), rooms:WaitForChild("Ceiling") }
-	for _, s in heard do table.insert(need, s) end
+	local need: { Instance } = { body, rooms:WaitForChild("Carpet"), rooms:WaitForChild("Ceiling") }
+	for _, list in { heard, Halls.samples(), Mood.load() } do
+		for _, s in list do table.insert(need, s) end
+	end
 	local ready = false
 	task.spawn(function()
 		pcall(function() ContentProvider:PreloadAsync(need) end)
 		ready = true
 	end)
 	local t = os.clock()
+	Halls.study(task.wait)
 	while not ready and os.clock() - t < 20 do task.wait(0.05) end
 end
 
@@ -95,7 +99,11 @@ local function wakeUp(tape: number)
 	local cam = workspace.CurrentCamera
 	cam.CameraType = Enum.CameraType.Custom
 	local _, human = parts()
-	if human then cam.CameraSubject = human end
+	if human then
+		cam.CameraSubject = human
+		-- people wade in here, they don't swim
+		human:SetStateEnabled(Enum.HumanoidStateType.Swimming, false)
+	end
 	Screen.blue(false)
 	Screen.play(true)
 	Screen.tape(tape)
@@ -158,7 +166,7 @@ RunService:BindToRenderStep("Tape", Enum.RenderPriority.Camera.Value + 1, functi
 		else
 			still = 0
 		end
-		local want = running and Pace.run or Pace.walk
+		local want = (running and Pace.run or Pace.walk) * Ears.drag(root.Position.X, root.Position.Z)
 		human.WalkSpeed += (want - human.WalkSpeed) * (1 - math.exp(-dt * 7))
 		-- the camera is held 1.5 metres up, whoever you are
 		human.CameraOffset = Vector3.new(0, 4.55 - (human.HipHeight + root.Size.Y + 0.5), 0)
@@ -230,10 +238,10 @@ RunService:BindToRenderStep("Tape", Enum.RenderPriority.Camera.Value + 1, functi
 		end
 		Ears.ending(n.mode == "catch" or n.mode == "halt" and n.after ~= nil)
 		Ears.step(dt, eye, at.X, at.Z, Him.playing, Him.age, Him.from)
-		if human then Ears.walk(dt, speed) end
+		if human then Ears.walk(dt, speed, eye.X, eye.Z) end
 		if n.mode == "run" and age > 0.2 and root then
 			local p = root.Position
-			if (p.X - at.X) ^ 2 + (p.Z - at.Z) ^ 2 < TOUCH * TOUCH and Place.clear(p.X, p.Z, at.X, at.Z) then
+			if (p.X - at.X) ^ 2 + (p.Z - at.Z) ^ 2 < TOUCH * TOUCH and not Place.wet(p.X, p.Z) and Place.clear(p.X, p.Z, at.X, at.Z) then
 				local _, yaw = Him.root:ToOrientation()
 				local x, z, y = Place.face(p.X, p.Z, at.X, at.Z, yaw)
 				touchHim:FireServer(x, z, y)
@@ -250,6 +258,8 @@ RunService:BindToRenderStep("Tape", Enum.RenderPriority.Camera.Value + 1, functi
 	local going = root and root.AssemblyLinearVelocity or Vector3.zero
 	Halls.step(os.clock(), eyeWas.X, eyeWas.Z, going.X, going.Z, jump)
 	Lamps.step(os.clock(), dt, eyeWas, jump)
+	Mood.step(os.clock(), dt, eyeWas, jump, h ~= nil and h.off)
+	Ears.away(Mood.wet)
 
 	-- too much for this device? then fewer lamps
 	busy += dt

@@ -23,4 +23,13 @@ load = function(path: string)
 	cache[path] = luau.load(luau.compile(code, { optimizationLevel = 2 }), { debugName = path, injectGlobals = false, codegenEnabled = true })(table.unpack(values, 1, #names))
 	return cache[path]
 end
-return setmetatable({ extra = extra }, { __call = function(_, p) return load(p) end })
+-- some square of the yellow rooms: he is never in a pool room.  pick(): a number of a square
+local function dry(pick: () -> number, off: number?): { number }
+	local Place = load("shared/Place")
+	local r = off or 0
+	while true do
+		local s = Place.spot(pick(), pick())
+		if not (Place.wet(s[1] - r, s[2] - r) or Place.wet(s[1] + r, s[2] - r) or Place.wet(s[1] - r, s[2] + r) or Place.wet(s[1] + r, s[2] + r)) then return s end
+	end
+end
+return setmetatable({ extra = extra, dry = dry }, { __call = function(_, p) return load(p) end })

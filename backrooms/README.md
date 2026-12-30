@@ -22,8 +22,16 @@ He has eyes and nothing else. He never knows anything he hasn't seen, never sees
 ## The map
 - One big building with real edges, the same every time: 1440 by 1440 studs, 14,400 squares of 12. The user asked for big, **not endless**
 - `src/shared/Rooms.luau` works it out from `SEED`, in 100 pieces of 12 by 12 squares, each made the first time somebody needs it. Every square can be reached and there are two ways out of everywhere. Another seed is another building
-- `src/server/Build.luau` puts up only the carpet and the ceiling. `src/client/Halls.luau` puts up the walls and lamps near you and wherever you can see, and takes down what is behind you, so about 200 walls are up at a time out of 15,000
+- `src/server/Build.luau` puts up only the carpet, the ceiling and the water. `src/client/Halls.luau` puts up the walls and lamps near you and wherever you can see, and takes down what is behind you, so about 200 walls are up at a time out of 15,000 (in the pool rooms 300 to 900 pieces)
 - `lune run tools/map.luau OUT.json` checks the building and writes it down for drawing
+
+## The pool rooms
+Four areas inside the big building: white tiles, still water, archways, wells that go down and down. **Nothing lives in there and he can't go in.** You find them by walking, and hear the water first.
+- `tools/pools.py` draws the floor plans, one letter a square, into `src/shared/PoolMaps.luau`. `src/shared/Pools.luau` turns them into walls, steps, archways, wells and water; `Rooms.wet(x, z)` says whether a spot is one of them
+- `tools/arches.py` makes the archways and columns as single shapes, `tools/pool_shapes.py` fetches them back from Roblox into `assets/Pool.rbxm`. `tools/pool_textures.py` draws the tiles
+- The water is Roblox's own (`Build.luau`), 0.6 studs under the dry floor: ankle deep (you go at 0.9) or waist deep (0.72). People wade, they don't swim
+- `src/client/Mood.luau` the pale light, the light off the water, the water you hear through the doorway from 70 studs. `Ears.walk` your feet on tiles, ankle deep, waist deep. The recordings of water are real ones from the library Roblox gives every game (Pro Sound Effects), played by their numbers
+- Run in there while he is after you and he comes as far as the doorway: stops dead, walks the last bit, stands and looks in after you for 5 to 9 seconds, and goes away again (`prey.wet` and `door` in `Brain.luau`). He doesn't see people who are in there, he never turns up near them, and no camera ever lands in there
 
 ## How he moves
 - `remainder/source/gait7.py` the approved run and walk, loosened: same legs, same steps, but every part of him is later than the one before it, both arms sweep and no two strides are the same size. The creep is its own movement now, not the run in slow motion
@@ -57,5 +65,6 @@ He has eyes and nothing else. He never knows anything he hasn't seen, never sees
 - `tests/play/stage.luau OUT.json` five shots for a video (walk, creep, sprint, corner, stop) with his real movement and sound, frame by frame
 - `tests/kill.luau` kills people all over the place and checks every one of them. `tests/play/film.luau SEED OUT.json 10 [other]` writes down what the camera sees of one, ten times a second
 - `tests/chase.luau 23 hide|runner|loop` an hour of games against a so-so runner or a good one (`PART=1` to `4`: a quarter each, to run four at once). `tests/circle.luau` nobody he sees beats him by running in circles. `tests/find.luau` how long he takes to find somebody. `tests/ways.luau`, `place.luau`, `clips.luau` the map in his head, finding the way, his movement against the approved videos
+- `tests/pools.luau` (`PART=1` to `4`) chases to the pool rooms: he never sets foot in one. `tests/play/pools.luau` (`PART=1` to `4`) somebody walks through each of them: floors, walls, sounds, light. `cloud.py run tests/water.luau VERSION` the same on Roblox, `cloud.py live tests/wade.luau VERSION` a real avatar in real water
 - `cloud.py run tests/real.luau VERSION` every piece on Roblox's machines. `cloud.py live tests/watch.luau VERSION` a real private server
 - `tools/bake.py` needs `../remainder/source/web/lampsC.json` and `lampsD.json`, which `../remainder/source` makes

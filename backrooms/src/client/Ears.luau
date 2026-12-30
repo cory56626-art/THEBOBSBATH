@@ -8,6 +8,7 @@ local Assets = require(Shared:WaitForChild("Assets"))
 local Beat = require(Shared:WaitForChild("Beat"))
 local Place = require(Shared:WaitForChild("Place"))
 local Pace = require(Shared:WaitForChild("Pace"))
+local Pools = require(Shared:WaitForChild("Pools"))
 
 local Ears = {}
 local METRE = 3
@@ -23,6 +24,15 @@ local LOUD: { [string]: number } = { run = 3.6, prowl = 0.6, walk = 0.6, drag = 
 local LAST: { [string]: number } = { run = 3.5, prowl = 0.6, walk = 0.7, drag = 0.6 } -- (2.6, .38, .65, .45)
 local WEIGHT = 5 -- dB more of the part of a step that a phone or a tablet can play.  The deepest part of it they can't
 local steps: { Sound } = {}
+local hard: { Sound } = {} -- the same shoes on wet tiles, with the hall answering
+-- your legs in the water.  Real ones: "Water Wading, Walking Through Shallow Pool", from the sound library Roblox gives every game (Pro Sound Effects)
+-- which recording, from when to when, how loud, how fast
+local WADING: { [string]: { { number } } } = {
+	waist = { { 9120609785, 0.10, 1.50, 0.8, 1 }, { 9120609785, 1.54, 2.60, 1.9, 1 }, { 9120609785, 2.60, 3.62, 1.4, 1 }, { 9120609785, 3.98, 5.05, 2, 1 }, { 9120609820, 0.55, 1.75, 0.95, 0.96 } },
+	ankle = { { 9120609739, 0.18, 1.05, 4.6, 1.12 }, { 9120609652, 0.20, 1.45, 1.4, 1.34 }, { 9120609628, 1.05, 1.90, 1.5, 1.3 }, { 9120609785, 1.54, 2.50, 1.9, 1.5 }, { 9120609785, 3.98, 4.95, 2, 1.46 } },
+}
+local wading: { [string]: { { s: Sound, take: { number }, loud: number } } } = { waist = {}, ankle = {} }
+local lastWade = 0
 local wall = 0 -- 0 same room, 1 a wall between you
 local cut = 1 -- the scream's own switch
 local tail = 1 -- lets the last footstep ring out, then silence
@@ -33,6 +43,7 @@ local lastStep, stride = 0, 0
 local lastFrom: number? = nil
 local was = ""
 local stomping = false
+local silent = false
 local ring: (kind: string, age: number) -> ()
 
 local function sound(name: string, id: number, parent: Instance, looped: boolean, g: SoundGroup): Sound
@@ -91,7 +102,41 @@ function Ears.load(root: BasePart): { Instance }
 		s.PlaybackRegion = NumberRange.new((i - 1) * 0.5, i * 0.5 - 0.02)
 		steps[i] = s
 	end
-	return { run, walk, prowl, slam, tread, scream, kill, drag, stomp, hum, steps[1] }
+	local tiles = Instance.new("SoundGroup")
+	tiles.Name = "Tiles"
+	local bright = Instance.new("EqualizerSoundEffect")
+	bright.LowGain, bright.MidGain, bright.HighGain = -9, 1, 7
+	bright.Priority = 1
+	bright.Parent = tiles
+	local echo = Instance.new("ReverbSoundEffect")
+	echo.DecayTime, echo.Density, echo.Diffusion, echo.DryLevel, echo.WetLevel = 2.4, 1, 1, 0, -13
+	echo.Priority = 2
+	echo.Parent = tiles
+	tiles.Parent = SoundService
+	for i = 1, 8 do
+		local s = steps[i]:Clone()
+		s.Name = "Tile"
+		s.SoundGroup = tiles
+		s.Parent = SoundService
+		hard[i] = s
+	end
+	local pool = Instance.new("SoundGroup")
+	pool.Name = "Wading"
+	local hall = echo:Clone()
+	hall.WetLevel = -16
+	hall.Parent = pool
+	pool.Parent = SoundService
+	local need: { Instance } = { run, walk, prowl, slam, tread, scream, kill, drag, stomp, hum, steps[1] }
+	for kind, list in WADING do
+		for i, take in list do
+			local s = sound("Wade", take[1], SoundService, false, pool)
+			s.PlaybackRegionsEnabled = true
+			s.PlaybackRegion = NumberRange.new(take[2], take[3])
+			wading[kind][i] = { s = s, take = take, loud = 0 }
+			table.insert(need, s)
+		end
+	end
+	return need
 end
 
 function Ears.start()
@@ -240,27 +285,63 @@ function Ears.crushed()
 	stomp:Play()
 end
 
--- your own feet, soft on the carpet
-function Ears.walk(dt: number, speed: number)
+-- how much the water you stand in holds you back
+function Ears.drag(x: number, z: number): number
+	local f = Pools.floor(x, z) or 0
+	return f < -2 and 0.72 or f < -1 and 0.9 or 1
+end
+
+-- your own feet: soft on the carpet, wet on the tiles, and through the water
+function Ears.walk(dt: number, speed: number, x: number, z: number)
+	-- no recording ends with a click
+	for _, list in wading do
+		for _, w in list do
+			if w.loud > 0 then
+				local left = (w.take[3] - w.s.TimePosition) / w.take[5]
+				w.s.Volume = w.loud * math.clamp(left / 0.22, 0, 1)
+				if not w.s.IsPlaying then w.loud = 0 end
+			end
+		end
+	end
+	local deep = Pools.floor(x, z)
+	local loud = speed > Pace.loud * Ears.drag(x, z)
 	if speed < 1.5 then
 		stride = 0.6
 		return
 	end
-	stride += speed * dt / (speed > Pace.loud and 6.6 or 5)
+	stride += speed * dt / (loud and 6.6 or 5)
 	if stride >= 1 then
 		stride -= 1
+		if deep and deep < -1 then
+			local waist = deep < -2
+			local list = waist and wading.waist or wading.ankle
+			local k = math.random(1, #list - 1)
+			if k >= lastWade then k += 1 end
+			lastWade = k
+			local w = list[k]
+			w.loud = w.take[4] * (waist and (loud and 1.35 or 0.8) or (loud and 0.95 or 0.5)) * (0.85 + math.random() * 0.3)
+			w.s.Volume = w.loud
+			w.s.PlaybackSpeed = w.take[5] * (0.95 + math.random() * 0.1) * (loud and 1.1 or 1)
+			w.s:Play()
+			return
+		end
 		local i = math.random(1, 7)
 		if i >= lastStep then i += 1 end
 		lastStep = i
-		local s = steps[i]
-		s.Volume = speed > Pace.loud and 0.55 or 0.28
+		local s = (deep and hard or steps)[i]
+		s.Volume = loud and 0.55 or 0.28
 		s.PlaybackSpeed = 0.94 + math.random() * 0.12
 		s:Play()
 	end
 end
 
 function Ears.quiet(on: boolean)
+	silent = on
 	hum.Volume = on and 0 or 0.05
+end
+-- the lamps in the pool rooms don't hum.  wet: how far in you are, 0 to 1
+function Ears.away(wet: number)
+	hum.Volume = silent and 0 or 0.05 * (1 - wet)
 end
 
 Ears.state = function() return { wall = wall, cut = cut, tail = tail, playing = playing, eq = eq, run = run, walk = walk, prowl = prowl, scream = scream, last = ringing, kill = kill, drag = drag, stomp = stomp } end

@@ -22,7 +22,7 @@ local LOGIT = require("@lune/process").args[3] ~= nil
 local PART = tonumber(require("@lune/process").env.PART or "0") -- 1 to 4: a quarter of the games, to run four at once
 for game_ = PART > 0 and PART * 3 - 2 or 1, PART > 0 and PART * 3 or 12 do
 	local R = rng(game_ * 77 + 3)
-	local s = Place.spot(R:NextInteger(12, Place.squares - 13), R:NextInteger(12, Place.squares - 13))
+	local s = load.dry(function() return R:NextInteger(12, Place.squares - 13) end)
 	local b = Brain.new(s[1], s[2], 0, 0, R)
 	local roam = Roam.new(R)
 	local me = { id = 1, x = 0, z = 0, speed = 0 }
@@ -48,6 +48,7 @@ for game_ = PART > 0 and PART * 3 - 2 or 1, PART > 0 and PART * 3 or 12 do
 		if dead and now >= dead then dead = nil wake() born = now b.who = 0 lostAt = nil end
 		b:update(now, dead and {} or { me })
 		local x_, z_ = b.x, b.z
+		assert(not Place.wet(b.x, b.z), "he is in a pool room")
 		roam:step(b, now, dead and {} or { me }, 0.002)
 		if b.x ~= x_ or b.z ~= z_ then ox, oz = b.x, b.z moves += 1 if #trail > 0 then table.clear(trail) end end
 		c0 = os.clock() - c0

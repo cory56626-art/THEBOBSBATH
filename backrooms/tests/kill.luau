@@ -9,8 +9,13 @@ local bend = {}
 local seen, long, lens, off, scores = {}, {}, {}, 0, {}
 for k = 1, n do
 	-- somebody runs from one place to another and is caught on the way
-	local a = Place.spot(math.random(0, Place.squares - 1), math.random(0, Place.squares - 1))
-	local list = Place.around(a[1], a[2], 15, 130)
+	local a = load.dry(function() return math.random(0, Place.squares - 1) end)
+	if k % 4 == 0 then -- right by a doorway of the pool rooms
+		local w = load("shared/Pools").ways[math.random(#load("shared/Pools").ways)]
+		local near = Place.around(w[1], w[2], 0, 22)
+		a = near[math.random(#near)]
+	end
+	local list = Place.around(a[1], a[2], k % 4 == 0 and 3 or 15, k % 4 == 0 and 30 or 130)
 	local b = list[math.random(#list)]
 	local way = Place.way(a[1], a[2], b[1], b[2])
 	local px, pz, hx, hz = a[1], a[2], a[1], a[2] + 5
@@ -24,6 +29,7 @@ for k = 1, n do
 	local x, z, yaw = Place.face(px, pz, hx, hz, 0)
 	local last = os.clock()
 	local p = Kill.plan(x, z, yaw, function() local c = os.clock() worst = math.max(worst, c - last) last = c end)
+	assert(not Place.wet(p.lx, p.lz), "the camera lands in a pool room")
 	if p.score < -5 then squeezed += 1 end
 	table.insert(long, p.done) table.insert(scores, p.score)
 	table.insert(lens, math.sqrt((p.lx - p.bx) ^ 2 + (p.lz - p.bz) ^ 2))
@@ -39,6 +45,7 @@ for k = 1, n do
 			assert(d < 0.6, string.format("jumps %.2f at %.2f", d, u))
 			local dy = math.abs((y - oy + math.pi) % (2 * math.pi) - math.pi)
 			assert(dy < math.rad(12), string.format("spins %.0f degrees at %.2f of %.2f %.2f %.2f %s", math.deg(dy), u, p.gone, p.again, p.stomp, clip))
+			assert(not Place.wet(hx_, hz_), "he drags you into a pool room")
 			if clip ~= "kill" and not Place.clear(hx_, hz_, hx_, hz_, 0.35) then wall += 1 end
 		end
 		ox, oz, oy = hx_, hz_, y

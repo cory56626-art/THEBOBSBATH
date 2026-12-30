@@ -38,6 +38,7 @@ function Roam:step(him: any, now: number, people: { any }, time: number)
 	for _, p in people do
 		local d = math.sqrt((p.x - him.x) ^ 2 + (p.z - him.z) ^ 2)
 		nearest = math.min(nearest, d)
+		if p.wet then continue end -- nobody is after you in there
 		if not self.met[p.id] or d < 62 or him.who == p.id then self.met[p.id] = now end
 		if not who or self.met[p.id] < self.met[who.id] then who = p end
 	end

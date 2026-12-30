@@ -3,13 +3,15 @@
 -- Lays out the yellow rooms: one big place, 120 by 120 squares of 4 metres, the same every time.  In studs.
 -- It is worked out in pieces of 12 by 12 squares, each only when somebody needs it, so nobody waits for the whole place.
 -- Every place can be left two ways, so a chase never ends in a dead end.  tools/map.luau draws it and checks that.
+-- A few pieces of it are pool rooms instead (Pools).
+local Pools = require(script.Parent.Pools)
 local Rooms = { cell = 12, height = 9.15, side = 12, piece = 144, pieces = 10, width = 1440, depth = 1440 }
 local N, C, P = Rooms.side, Rooms.cell, Rooms.pieces
 local HALF, CAP = 0.3, 0.288 -- half a wall; ends stop just short of the face they meet, so two walls never fight over the same surface
-local OPEN, WALL, GAP = 0, 1, 2 -- what can be between two squares
+local OPEN, WALL, GAP, GATE = 0, 1, 2, 3 -- what can be between two squares.  A gate: the way into a pool room
 local SEED = 7
 
-export type Box = { number } -- x0, z0, x1, z1
+export type Box = any -- x0, z0, x1, z1
 export type Piece = { walls: { Box }, pillars: { Box }, lamps: { { number } }, V: { number }, H: { number }, style: string }
 
 -- whole numbers only, so every device gets exactly the same rooms
@@ -46,6 +48,8 @@ end
 local function border(px: number, pz: number, kind: number): { number }
 	local out = table.create(N, WALL)
 	if kind == 1 and (px < 0 or px >= P - 1) or kind == 2 and (pz < 0 or pz >= P - 1) then return out end -- the outside
+	local gates = Pools.gates(px, pz, kind)
+	if gates then return gates end
 	local r = dice(px, pz, 10 + kind)
 	for i = 1, N do
 		local q = r()
@@ -66,9 +70,57 @@ local function border(px: number, pz: number, kind: number): { number }
 	return out
 end
 
+-- walls as boxes, long ones joined up
+local function line(r: () -> number, state: (number) -> number, put: (number, number) -> ())
+	local a: number? = nil
+	local b = 0
+	local function done()
+		if a then put(a <= 0 and 0 or a - CAP, b >= N * C and N * C or b + CAP) end
+		a = nil
+	end
+	for k = 0, N - 1 do
+		local q = state(k)
+		if q == OPEN then done()
+		elseif q == WALL then
+			a = a or k * C
+			b = (k + 1) * C
+		elseif q == GATE then
+			a = a or k * C
+			b = k * C + 5.712
+			done()
+		else
+			-- the gap is 1.6 to 2.3 metres wide.  Next to another piece its far edge sits so that the wallpaper runs on without a break
+			local w = 4.8 + r() * 2.1
+			local o = 1.05 + r() * (C - 2.1 - w)
+			if k == N - 1 then o = (r() < 0.5 and 6.288 or 9.288) - w elseif k == 0 then o = r() < 0.5 and 5.712 or 2.712 end
+			if o > 0.3 then
+				a = a or k * C
+				b = k * C + o
+			end
+			done()
+			if o + w < C - 0.3 then a, b = k * C + o + w, (k + 1) * C end
+		end
+	end
+	done()
+end
+
+-- a piece of the pool rooms: tiles inside, and the yellow wall of the neighbours to the east and south
+local function pool(px: number, pz: number): Piece
+	local walls, pillars, lamps = Pools.walls(px, pz)
+	local x, z = (px + 1) * Rooms.piece, (pz + 1) * Rooms.piece
+	local x0, z0 = x - Rooms.piece, z - Rooms.piece
+	local none = function(): number return 0 end
+	local east, south = Pools.gates(px, pz, 1), Pools.gates(px, pz, 2)
+	if east then line(none, function(j) return east[j + 1] end, function(a, b) table.insert(walls, { x - HALF, z0 + a, x + HALF, z0 + b }) end) end
+	if south then line(none, function(i) return south[i + 1] end, function(a, b) table.insert(walls, { x0 + a, z - HALF, x0 + b, z + HALF }) end) end
+	if east or south then table.insert(pillars, { x - 0.9, z - 0.9, x + 0.9, z + 0.9 }) end
+	return { walls = walls, pillars = pillars, lamps = lamps, V = table.create(N * N, WALL), H = table.create(N * N, WALL), style = "pool" }
+end
+
 local STYLES = { { "rooms", 4 }, { "big", 3.2 }, { "open", 2.2 }, { "tight", 1.4 }, { "halls", 1.2 }, { "across", 1.2 } }
 
 local function make(px: number, pz: number): Piece
+	if Pools.of(px, pz) then return pool(px, pz) end
 	local r = dice(px, pz, 1)
 	-- V[i * N + j + 1]: between square i, j and i + 1, j.  H: between i, j and i, j + 1
 	local V, H = table.create(N * N, WALL), table.create(N * N, WALL)
@@ -230,47 +282,19 @@ local function make(px: number, pz: number): Piece
 		end
 	end
 
-	-- walls as boxes, long ones joined up
+	-- walls as boxes
 	local x0, z0 = px * Rooms.piece, pz * Rooms.piece
 	local walls: { Box }, pillars: { Box }, lamps: { { number } } = {}, {}, {}
-	local function line(state: (number) -> number, put: (number, number) -> ())
-		local a: number? = nil
-		local b = 0
-		local function done()
-			if a then put(a <= 0 and 0 or a - CAP, b >= N * C and N * C or b + CAP) end
-			a = nil
-		end
-		for k = 0, N - 1 do
-			local q = state(k)
-			if q == OPEN then done()
-			elseif q == WALL then
-				a = a or k * C
-				b = (k + 1) * C
-			else
-				-- the gap is 1.6 to 2.3 metres wide.  Next to another piece its far edge sits so that the wallpaper runs on without a break
-				local w = 4.8 + r() * 2.1
-				local o = 1.05 + r() * (C - 2.1 - w)
-				if k == N - 1 then o = (r() < 0.5 and 6.288 or 9.288) - w elseif k == 0 then o = r() < 0.5 and 5.712 or 2.712 end
-				if o > 0.3 then
-					a = a or k * C
-					b = k * C + o
-				end
-				done()
-				if o + w < C - 0.3 then a, b = k * C + o + w, (k + 1) * C end
-			end
-		end
-		done()
-	end
 	for i = 0, N - 1 do
 		if not (i == N - 1 and px == P - 1) then
 			local x = x0 + (i + 1) * C
-			line(function(j) return V[i * N + j + 1] end, function(a, b) table.insert(walls, { x - HALF, z0 + a, x + HALF, z0 + b }) end)
+			line(r, function(j) return V[i * N + j + 1] end, function(a, b) table.insert(walls, { x - HALF, z0 + a, x + HALF, z0 + b }) end)
 		end
 	end
 	for j = 0, N - 1 do
 		if not (j == N - 1 and pz == P - 1) then
 			local z = z0 + (j + 1) * C
-			line(function(i) return H[i * N + j + 1] end, function(a, b) table.insert(walls, { x0 + a, z - HALF, x0 + b, z + HALF }) end)
+			line(r, function(i) return H[i * N + j + 1] end, function(a, b) table.insert(walls, { x0 + a, z - HALF, x0 + b, z + HALF }) end)
 		end
 	end
 	-- the outside
@@ -304,6 +328,9 @@ local function make(px: number, pz: number): Piece
 	end
 	return { walls = walls, pillars = pillars, lamps = lamps, V = V, H = H, style = style }
 end
+
+-- is this in the pool rooms?  He never goes there
+Rooms.wet, Rooms.pools, Rooms.ways = Pools.wet, Pools.areas, Pools.ways
 
 local made: { [number]: Piece } = {}
 function Rooms.at(px: number, pz: number): Piece?

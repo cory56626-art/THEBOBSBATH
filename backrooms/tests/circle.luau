@@ -5,7 +5,7 @@ local R = { NextNumber = function(_, a, b) return a + (b - a) * math.random() en
 math.randomseed(8)
 local times, never = {}, 0
 for k = 1, 40 do
-	local s = Place.spot(math.random(0, Place.squares - 1), math.random(0, Place.squares - 1))
+	local s = load.dry(function() return math.random(0, Place.squares - 1) end, 40)
 	local b = Brain.new(s[1], s[2], 0, 0, R) -- he has to have seen you first
 	local me = { id = 1, speed = Pace.run }
 	local rad, a, way = 6 + k % 4 * 2, math.random() * 6.28, k % 2 == 0 and 1 or -1

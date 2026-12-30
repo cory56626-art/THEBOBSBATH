@@ -25,6 +25,9 @@ end
 setmetatable(X :: any, { __index = function(_, k) spot(k) return rawget(X, k) end })
 setmetatable(Z :: any, { __index = function(_, k) spot(k) return rawget(Z, k) end })
 
+-- a square of a pool room: he knows nothing about those
+local function wet(k: number): boolean return Place.wet(((k - 1) // MZ + 0.5) * SIZE, ((k - 1) % MZ + 0.5) * SIZE) end
+
 local function at(x: number, z: number): number
 	return math.clamp(math.floor(x / SIZE), 0, MX - 1) * MZ + math.clamp(math.floor(z / SIZE), 0, MZ - 1) + 1
 end
@@ -71,12 +74,13 @@ local function link(a: number)
 	local ai, aj = (a - 1) // MZ, (a - 1) % MZ
 	local x, z = X[a], Z[a]
 	local flooded, oi, oj = false, 0, 0
+	local none = wet(a)
 	for i = math.max(0, ai - 2), math.min(MX - 1, ai + 2) do
 		for j = math.max(0, aj - 2), math.min(MZ - 1, aj + 2) do
 			local b = i * MZ + j + 1
-			if b ~= a then
+			if b ~= a and not none and not wet(b) then
 				local d
-				if Place.clear(x, z, X[b], Z[b], ROOM - 0.1) then
+				if Place.walks(x, z, X[b], Z[b]) then
 					d = math.sqrt((X[b] - x) ^ 2 + (Z[b] - z) ^ 2)
 				else
 					if not flooded then
@@ -224,7 +228,12 @@ function Ways.some(random: any, a: number, reach: number): number
 		k = random:NextInteger(i0, i1) * MZ + random:NextInteger(j0, j1) + 1
 		if maps[k] then return k end
 	end
-	return k
+	-- in the middle of a pool there may be nothing else around
+	for _ = 1, 20 do
+		if not wet(k) then return k end
+		k = random:NextInteger(i0, i1) * MZ + random:NextInteger(j0, j1) + 1
+	end
+	return wet(k) and a or k
 end
 
 -- gets the maps around him ready before he needs them: first how the squares hang together, then the maps.  Stops after so many seconds and carries on next time.  True: all of them are there
@@ -261,7 +270,7 @@ function Ways.warm(x: number, z: number, time: number, you: boolean?): boolean
 		local p, q = i + s[1], j + s[2]
 		if p >= 0 and q >= 0 and p < MX and q < MZ then
 			local k = p * MZ + q + 1
-			if not maps[k] then
+			if not maps[k] and not wet(k) then
 				if os.clock() - t0 > time then return false end
 				map(k)
 			end
