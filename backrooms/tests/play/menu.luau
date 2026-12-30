@@ -1,0 +1,83 @@
+-- PLACE=game.rbxl PART=1 lune run tests/play/menu.luau (1 to 4: which places he is left for in the middle of a chase) : the owner's test menu.  Does every button put you where it says, and does nobody else have it, whatever they try?
+local e = require("./world")(require("@lune/process").env.PLACE or "game.rbxl")
+local Shared = e.game:GetService("ReplicatedStorage").Shared
+local server = e.game:GetService("ServerScriptService").Server
+local Spots, Brain = e:require(server.Spots, "server"), e:require(server.Brain, "server")
+local Pools, Place, Him, Halls = e:require(Shared.Pools, "client"), e:require(Shared.Place, "client"), e:require(e.client.Him, "client"), e:require(e.client.Halls, "client")
+local Go, Hello = e.game:GetService("ReplicatedStorage").Net.Go, e.game:GetService("ReplicatedStorage").Net.Hello
+local bad = 0
+local function check(ok, ...) if not ok then bad += 1 end print((ok and "ok     " or "WRONG  ") .. string.format(...)) end
+local function run(s) for _ = 1, s * 60 do e:frame(1 / 60) end end
+local function at(p) local r = p.Character and p.Character:FindFirstChild("HumanoidRootPart") return r and r.Position end
+-- like Roblox's own camera: it goes on from where the picture looks now
+local camera = e.bound.RobloxCamera.f
+e.bound.RobloxCamera.f = function(...) local _, y = e.camera.CFrame:ToOrientation() e.me.yaw = y camera(...) end
+run(1)
+local gui = e.player:FindFirstChild("PlayerGui"):FindFirstChild("Menu")
+check(gui ~= nil, "the owner has the menu")
+local button, list = gui.Test, gui.Places
+local function tap(b) e.signal(e.unwrap(b), "Activated"):Fire() end
+check(not list.Visible, "it starts closed")
+for i, s in Spots.list do
+	tap(button) e:frame(1 / 60)
+	check(list.Visible and button.Text == "Close" and button.Modal, "open")
+	local b for _, c in list:GetChildren() do if c.Text == s.name then b = c end end
+	tap(b) run(1.5)
+	local p = at(e.player)
+	local far = s.x and math.sqrt((p.X - s.x) ^ 2 + (p.Z - s.z) ^ 2) or 0
+	local floor = Pools.floor(p.X, p.Z)
+	local _, yaw = e.camera.CFrame:ToOrientation()
+	local turn = s.yaw and math.abs((yaw - s.yaw + math.pi) % (2 * math.pi) - math.pi) or 0
+	check(far < 0.5 and (floor ~= nil) == (s.x ~= nil) and Place.wet(p.X, p.Z) == (s.x ~= nil) and (not floor or floor > -2) and not list.Visible and Halls.there(p.X, p.Z) and turn < math.rad(3), "%s: %.1f studs off, floor at %s, %d pieces up, looking %.0f degrees off", s.name, far, tostring(floor), Halls.parts, math.deg(turn))
+end
+-- rubbish instead of a number
+local was = at(e.player)
+for _, x in { 0, 99, -1, 1.5, 0 / 0, math.huge, "1", true, { 1 } } do e:say(Go, x) end
+e:say(Go) run(0.5)
+check((at(e.player) - was).Magnitude < 1, "rubbish does nothing")
+-- somebody else
+local told
+e.toMate = function(name) if name == "Go" then told = true end end
+e:join2("Friend") run(6)
+local cx = e.cx e.cx = "server"
+local r = table.pack(e.store(e.unwrap(Hello)).f(e.mate)) e.cx = cx
+check(r[3] == nil and r[2] == 1, "somebody else is given no places")
+was = at(e.mate)
+for i = 1, 8 do e:say2(Go, i) end
+run(1)
+check((at(e.mate) - was).Magnitude < 1 and not told, "somebody else asks for all 8 places: they stay where they are")
+check(Spots.owner(e.player) and not Spots.owner(e.mate), "the owner is the owner, and nobody else is")
+e:leave2()
+-- in the middle of being hunted: gone from under his nose, twice
+tap(button) e:frame(1 / 60) e:key("Eight", true) run(1)
+local part = tonumber(require("@lune/process").env.PART or "1")
+local hunts, t = 0, 0
+while hunts < 2 and t < 900 do
+	run(0.5) t += 0.5
+	if Him.now.mode == "run" and Him.time - Him.now.since > 1 then
+		hunts += 1
+		local i = part * 2 - 2 + hunts
+		local who = e.player.Character
+		e:key("T", true) e:frame(1 / 60) e:key(({ "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight" })[i], true)
+		run(12) t += 12
+		local p = at(e.player)
+		if e.player.Character ~= who then print("he had you before the button did, again", Him.now.mode) hunts -= 1 continue end
+		check(i == 8 or Place.wet(p.X, p.Z), "left him mid-chase for %s: after 12 s he does %s, %.0f studs away", Spots.list[i].name, Him.now.mode, math.sqrt((p.X - Him.root.Position.X) ^ 2 + (p.Z - Him.root.Position.Z) ^ 2))
+		e:key("T", true) e:frame(1 / 60) e:key("Eight", true) run(0.5)
+	end
+end
+check(hunts == 2, "%d chases left", hunts)
+-- and once he has you, there is no way out
+local caught
+while not caught and t < 1500 do run(0.1) t += 0.1 caught = Him.now.mode == "catch" end
+if caught then
+	run(0.3) was = at(e.player)
+	check(not gui.Enabled, "caught: the menu is gone")
+	e:say(Go, 1) run(0.5)
+	check((at(e.player) - was).Magnitude < 30 and not Place.wet(at(e.player).X, at(e.player).Z), "caught: asking does nothing")
+	run(12)
+	check(gui.Enabled and not list.Visible, "next tape: it is back")
+else check(false, "he never got you") end
+local n = 0 for _ in e.faults do n += 1 end
+print("wrong", bad, "faults", n)
+if bad + n > 0 then require("@lune/process").exit(1) end

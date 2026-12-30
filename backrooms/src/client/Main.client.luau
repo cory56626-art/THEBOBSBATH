@@ -25,6 +25,7 @@ local Lamps = require(Client:WaitForChild("Lamps"))
 local Halls = require(Client:WaitForChild("Halls"))
 local Limp = require(Client:WaitForChild("Limp"))
 local Mood = require(Client:WaitForChild("Mood"))
+local Menu = require(Client:WaitForChild("Menu"))
 local net = ReplicatedStorage:WaitForChild("Net")
 
 for _, k in { Enum.CoreGuiType.PlayerList, Enum.CoreGuiType.Health, Enum.CoreGuiType.Backpack, Enum.CoreGuiType.EmotesMenu } do
@@ -106,6 +107,7 @@ local function wakeUp(tape: number)
 	end
 	Screen.blue(false)
 	Screen.play(true)
+	Menu.play(true)
 	Screen.tape(tape)
 	Ears.quiet(false)
 	began = workspace:GetServerTimeNow()
@@ -120,6 +122,7 @@ local function reached(at: any, since: number, sure: boolean)
 	Him.take({ since = since, x = at.x, z = at.z, yaw = at.yaw })
 	Ears.taken()
 	Screen.play(false)
+	Menu.play(false)
 	cam.CameraType = Enum.CameraType.Scriptable
 end
 
@@ -136,8 +139,21 @@ mode.OnClientEvent:Connect(function(info: any)
 		end
 	end
 end)
-local info, tape = hello:InvokeServer()
+local info, tape, places = hello:InvokeServer()
 Him.now = info
+-- the owner's test menu.  Everybody else gets no places, and so no menu
+if places then
+	local go = net:WaitForChild("Go") :: any
+	Menu.load(places, function(i: number)
+		if held then return end
+		fresh = os.clock() -- black, and it comes back up when you are there
+		go:FireServer(i)
+	end)
+	go.OnClientEvent:Connect(function(yaw: number?)
+		fresh = os.clock()
+		if yaw then Eyes.face(workspace.CurrentCamera, yaw) end
+	end)
+end
 woke.OnClientEvent:Connect(function(n: number)
 	tape = n
 	task.wait(0.1)

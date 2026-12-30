@@ -25,6 +25,11 @@ function Eyes.before(cam: Camera)
 	if clean and cam.CameraType == Enum.CameraType.Custom then cam.CFrame = clean end
 end
 function Eyes.forget() clean = nil end
+-- look that way, level
+function Eyes.face(cam: Camera, yaw: number)
+	clean = CFrame.new(cam.CFrame.Position) * CFrame.Angles(0, yaw, 0)
+	cam.CFrame = clean :: CFrame
+end
 
 -- the floor jumps with each of his steps
 local HARD: { [string]: number } = { run = 1, prowl = 0.32, walk = 0.28 }

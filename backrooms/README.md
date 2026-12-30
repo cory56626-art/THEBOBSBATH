@@ -34,6 +34,9 @@ Four areas inside the big building: white tiles, still water, archways, wells th
 - `src/client/Mood.luau` the pale light, the light off the water, the water you hear through the doorway from 70 studs. `Ears.walk` your feet on tiles, ankle deep, waist deep. The recordings of water are real ones from the library Roblox gives every game (Pro Sound Effects), played by their numbers
 - Run in there while he is after you and he comes as far as the doorway: stops dead, walks the last bit, stands and looks in after you for 5 to 9 seconds, and goes away again (`prey.wet` and `door` in `Brain.luau`). He doesn't see people who are in there, he never turns up near them, and no camera ever lands in there
 
+## The owner's test menu
+A small "Test" button at the top (or the T key, then a number) that takes the owner straight to a place: `src/server/Spots.luau` has the list, `src/client/Menu.luau` draws it. **Only whoever owns the game on Roblox has it**: nobody else is sent the list, so nobody else has a button, and the server asks who you are at every tap. `tests/play/menu.luau` (`PART=1` to `4`) presses everything, and has somebody else try
+
 ## When he comes
 He isn't there when you join. He turns up 30 to 50 seconds after you first wake up, 92 to 128 studs off and out of sight (`QUIET` in `Main.server.luau`, `FIRST` in `Roam.luau`); until then he stands in the corner of the building farthest from everybody, without a sound. Join while he is after somebody else and you wake up near them but far from him, and he doesn't come for you before your time is up. After he has caught you there is no such wait. When everybody has left he is gone again.
 

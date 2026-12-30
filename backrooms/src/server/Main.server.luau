@@ -13,6 +13,7 @@ local Brain = require(script.Parent:WaitForChild("Brain"))
 local Tapes = require(script.Parent:WaitForChild("Tapes"))
 local Roam = require(script.Parent:WaitForChild("Roam"))
 local Ways = require(script.Parent:WaitForChild("Ways"))
+local Spots = require(script.Parent:WaitForChild("Spots"))
 
 local net = Instance.new("Folder")
 net.Name = "Net"
@@ -28,6 +29,7 @@ local touch = remote("RemoteEvent", "Touch") -- your screen says he has reached 
 local woke = remote("RemoteEvent", "Woke") -- a new tape begins
 local hello = remote("RemoteFunction", "Hello") -- you are ready; what is going on?
 local note = remote("RemoteEvent", "Note") -- how the game runs on your device
+local go = remote("RemoteEvent", "Go") -- the owner's test menu: to this place.  Nobody else is listened to
 
 local rooms = Instance.new("Folder")
 rooms.Name = "Rooms"
@@ -150,7 +152,7 @@ end)
 
 hello.OnServerInvoke = function(player: Player)
 	local life = lives[player]
-	return told(), life and life.tape or 1
+	return told(), life and life.tape or 1, Spots.names(player)
 end
 
 local function rootOf(player: Player): BasePart?
@@ -193,6 +195,16 @@ touch.OnServerEvent:Connect(function(player: Player, x: unknown, z: unknown, yaw
 		if d == d and d < Place.FACE + 3 and yaw == yaw and math.abs(yaw) < 100 and Place.clear(p.X, p.Z, x, z) then fx, fz, fyaw = x, z, yaw end
 	end
 	him:catch(player.UserId, fx, fz, fyaw, workspace:GetServerTimeNow())
+end)
+
+go.OnServerEvent:Connect(function(player: Player, which: unknown)
+	if not Spots.owner(player) or type(which) ~= "number" then return end
+	local life, spot, body = lives[player], Spots.list[which], player.Character
+	if not life or not life.awake or not spot or not body or not rootOf(player) then return end
+	local at = spot.x and spot.z and Vector3.new(spot.x, 3.2, spot.z) or start(player)
+	body:PivotTo(CFrame.new(at) * CFrame.Angles(0, spot.yaw or 0, 0))
+	Tapes.write(player, "test menu: " .. spot.name)
+	go:FireClient(player, spot.yaw)
 end)
 
 note.OnServerEvent:Connect(function(player: Player, text: unknown)
