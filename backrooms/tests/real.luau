@@ -134,7 +134,7 @@ Eyes.before(cam) Eyes.after(cam, 1 / 60, 5, 17, "run", 1.5, 60, 60) Eyes.after(c
 -- the end, from the touch to the blue, with a real avatar in his hands
 local Kill = require(RS.Shared.Kill)
 local Limp = require(C.Limp)
-for _, kind in { "R15" } do -- the game makes everybody R15
+for _, kind in { "R6" } do -- the game makes everybody R6
 	local ok, body2 = pcall(function() return game:GetService("Players"):CreateHumanoidModelFromDescriptionAsync(Instance.new("HumanoidDescription"), Enum.HumanoidRigType[kind]) end)
 	if not ok then say("no %s to try: %s", kind, tostring(body2)) continue end
 	body2:PivotTo(CFrame.new(60, 3, 60))
@@ -161,8 +161,8 @@ for _, kind in { "R15" } do -- the game makes everybody R15
 			if cam.CFrame.Position ~= cam.CFrame.Position then say("THE CAMERA IS NOWHERE at %.2f", u) break end
 			for _, p in limp.copy:GetChildren() do if p:IsA("BasePart") and p.Name ~= "HumanoidRootPart" then highest = math.max(highest, p.Position.Y) if p.Position.Y < lowest then lowest, lowName = p.Position.Y, string.format("%s at %.2f s", p.Name, u) end end end
 			for _, j in limp.joints do apart = math.max(apart, ((j.on.CFrame * j.a).Position - (j.part.CFrame * j.b:Inverse()).Position).Magnitude) end
-			local foot = limp.copy:FindFirstChild("RightFoot")
-			if foot and Him.playing == "drag" then grip = math.max(grip, ((foot.CFrame * foot.RightAnkleRigAttachment.CFrame).Position - Him.hand.Position).Magnitude) end
+			local foot = limp.copy:FindFirstChild("Right Leg")
+			if foot and Him.playing == "drag" then grip = math.max(grip, ((foot.CFrame * CFrame.new(0, -0.75, 0)).Position - Him.hand.Position).Magnitude) end
 		end
 	end
 	say("the end with an %s: %d joints, %d loose parts, leg %.2f, parts between %.2f (%s) and %.2f studs high, hand to ankle %.2f at most, joints %.2f apart, %.2f ms a frame. plan in %d pieces, longest %.1f ms; stomp at %.2f s", kind, #limp.joints, #limp.extras, limp.leg, lowest, lowName, highest, grip, apart, cost2 / math.max(1, frames) * 1000, steps, long * 1000, plan.stomp)

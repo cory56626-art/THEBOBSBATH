@@ -113,13 +113,35 @@ local function start(player: Player): Vector3
 	return Vector3.new(at[1], 3.2, at[2])
 end
 
+-- everybody is R6 in here, whatever their avatar is: Roblox would make them R15.  What they look like is asked for once
+local looks: { [Player]: HumanoidDescription } = {}
+local function R6(player: Player): Model?
+	local look = looks[player]
+	for _ = 1, 3 do
+		if look then break end
+		pcall(function() look = Players:GetHumanoidDescriptionFromUserIdAsync(math.max(1, player.UserId)) end)
+		if not look then task.wait(0.5) end
+	end
+	if look then looks[player] = look end
+	local body: Model? = nil
+	-- if their clothes won't come, plain grey is still better than nothing
+	for _, d in { look or Instance.new("HumanoidDescription"), Instance.new("HumanoidDescription") } do
+		pcall(function() body = Players:CreateHumanoidModelFromDescriptionAsync(d, Enum.HumanoidRigType.R6) end)
+		if body then break end
+	end
+	if body then body.Name = player.Name end
+	return body
+end
+
 local function wake(player: Player)
 	local life = lives[player]
 	if not life then return end
 	life.awake = false
-	local ok = pcall(function() player:LoadCharacterAsync() end) or pcall(function() (player :: any):LoadCharacter() end)
-	if not ok or not lives[player] then return end
-	local body = player.Character
+	local body = R6(player)
+	if not lives[player] then
+		if body then body:Destroy() end
+		return
+	end
 	local human = body and body:FindFirstChildOfClass("Humanoid")
 	if not body or not human then return end
 	human.WalkSpeed = Pace.walk
@@ -130,6 +152,12 @@ local function wake(player: Player)
 	human.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
 	local spot = if life.tape == 0 then start(player) else bed()
 	body:PivotTo(CFrame.new(spot) * CFrame.Angles(0, random:NextNumber(-3, 3), 0))
+	local old = player.Character
+	player.Character = body
+	body.Parent = workspace
+	-- your own device moves you, not the server
+	pcall(function() (body.PrimaryPart :: BasePart):SetNetworkOwner(player) end)
+	if old then old:Destroy() end
 	life.tape += 1
 	life.since = workspace:GetServerTimeNow()
 	life.awake = true
@@ -153,6 +181,7 @@ Players.PlayerRemoving:Connect(function(p)
 	local life = lives[p]
 	if life then Tapes.write(p, away and "left before he was here" or string.format("left, he was %.0f studs away (%s)", life.far, him.mode)) end
 	lives[p] = nil
+	looks[p] = nil
 	Tapes.close(p)
 end)
 

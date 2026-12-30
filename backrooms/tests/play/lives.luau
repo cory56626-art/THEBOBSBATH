@@ -94,8 +94,8 @@ for i = 1, math.floor(mins * 60 * 60) do
 				local c = p.CFrame
 				if c ~= c then say("the body is nowhere") end
 				lowest = math.min(lowest or 9, c.Position.Y)
-				if p.Name == "RightFoot" and Him.playing == "drag" then
-					local top = (c * CF.new(0, 0.1, 0)).Position
+				if p.Name == "Right Leg" and Him.playing == "drag" then
+					local top = (c * CF.new(0, -0.75, 0)).Position
 					grip = math.max(grip or 0, (top - Him.hand.Position).Magnitude)
 				end
 			end

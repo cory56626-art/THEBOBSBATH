@@ -4,7 +4,7 @@
 -- The walls and lamps are far too many for one screen: every device puts up the ones around itself (client Halls).
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Rooms = require(Shared:WaitForChild("Rooms"))
-local Assets = require(Shared:WaitForChild("Assets"))
+local paper = require(Shared:WaitForChild("Paper"))
 local Pools = require(Shared:WaitForChild("Pools"))
 
 local H, S = Rooms.height, Rooms.piece
@@ -21,20 +21,11 @@ local function sheet(parent: Instance, name: string, y: number, x: number, z: nu
 	p.Parent = parent
 	return p
 end
-local function paper(p: BasePart, face: Enum.NormalId, id: number, size: number, layer: number)
-	local t = Instance.new("Texture")
-	t.Face = face
-	t.Texture = "rbxassetid://" .. id
-	t.StudsPerTileU, t.StudsPerTileV = size, size
-	t.ZIndex = layer
-	t.Parent = p
-end
-
 -- water is made of blocks of 4 studs; how full the top ones are says how high it stands
 local function water()
 	local terrain = workspace.Terrain
 	terrain.WaterColor = Color3.fromRGB(98, 188, 186)
-	terrain.WaterTransparency, terrain.WaterReflectance = 0.86, 0.22 -- it mirrors a tiled ceiling with lamps (Mood)
+	terrain.WaterTransparency, terrain.WaterReflectance = 1, 0.22 -- it mirrors a tiled ceiling with lamps (Mood)
 	terrain.WaterWaveSize, terrain.WaterWaveSpeed = 0.035, 6
 	for _, b in Pools.fill() do
 		local lo = Vector3.new(b[1] // 4 * 4, b[2] // 4 * 4, b[3] // 4 * 4)
@@ -59,9 +50,11 @@ return function(parent: Instance)
 			if Pools.of(px, pz) then continue end
 			-- every pattern fits a piece a whole number of times, so it runs on from one sheet to the next
 			local floor = sheet(parent, "Carpet", -0.5, px * S, pz * S, Color3.fromRGB(137, 119, 82))
-			paper(floor, Enum.NormalId.Top, Assets.carpet, 4, 1)
-			paper(floor, Enum.NormalId.Top, Assets.stains, 36, 2)
-			paper(sheet(parent, "Ceiling", H + 0.5, px * S, pz * S, Color3.fromRGB(203, 192, 160)), Enum.NormalId.Bottom, Assets.ceiling, 14.4, 1)
+			paper(floor, Enum.NormalId.Top, "carpet", 4, 4, 1)
+			paper(floor, Enum.NormalId.Top, "stains", 36, 36, 2)
+			local ceiling = sheet(parent, "Ceiling", H + 0.5, px * S, pz * S, Color3.fromRGB(226, 220, 200))
+			paper(ceiling, Enum.NormalId.Bottom, "ceiling", 14.4, 14.4, 1)
+			paper(ceiling, Enum.NormalId.Bottom, "damp", 48, 48, 2)
 		end
 	end
 end

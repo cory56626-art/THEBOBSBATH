@@ -16,6 +16,10 @@ for _, d in roblox.deserializeModel(fs.readFile("assets/pool_raw.rbxm"))[1]:GetD
 		p.Size, p.CFrame, p.Anchored = want, roblox.CFrame.new(), true
 		p.Color, p.Material = roblox.Color3.fromRGB(255, 255, 255), E.Material.SmoothPlastic
 		p.TextureContent = roblox.Content.fromUri("rbxassetid://" .. ids.tile) -- not TextureID: lune does not write that into the file
+		-- and how the tiles stand and shine
+		local skin = roblox.Instance.new("SurfaceAppearance")
+		skin.ColorMapContent, skin.NormalMapContent, skin.RoughnessMapContent = p.TextureContent, roblox.Content.fromUri("rbxassetid://" .. ids.tile_n), roblox.Content.fromUri("rbxassetid://" .. ids.tile_r)
+		skin.Parent = p
 		p.CollisionFidelity, p.RenderFidelity = E.CollisionFidelity.Box, E.RenderFidelity.Precise
 		p.CanCollide, p.CanTouch, p.CanQuery = p.Name:sub(1, 6) == "Column", false, false
 		p.Parent = out

@@ -7,17 +7,18 @@
     },
     "Lighting": {
       "$properties": {
-        "LightingStyle": "Realistic", "PrioritizeLightingQuality": false, "GlobalShadows": true, "Brightness": 0,
-        "Ambient": [0.47, 0.37, 0.18], "OutdoorAmbient": [0.47, 0.37, 0.18], "ClockTime": 0,
-        "EnvironmentDiffuseScale": 0, "EnvironmentSpecularScale": 0, "ExposureCompensation": 0.15
+        "Technology": "Future", "LightingStyle": "Realistic", "PrioritizeLightingQuality": true, "GlobalShadows": true, "Brightness": 0,
+        "Ambient": [0.63, 0.6, 0.51], "OutdoorAmbient": [0.63, 0.6, 0.51], "ClockTime": 0,
+        "EnvironmentDiffuseScale": 0, "EnvironmentSpecularScale": 0, "ExposureCompensation": 0.1, "FogColor": [0.37, 0.335, 0.235], "FogStart": 30, "FogEnd": 330
       },
       "Bloom": { "$className": "BloomEffect", "$properties": { "Intensity": 0.25, "Size": 18, "Threshold": 1.6 } },
-      "Grade": { "$className": "ColorCorrectionEffect", "$properties": { "Contrast": 0.06, "Saturation": 0.04, "TintColor": [1.0, 0.985, 0.94] } }
+      "Grade": { "$className": "ColorCorrectionEffect", "$properties": { "Contrast": 0.05, "Saturation": 0, "TintColor": [1.0, 0.995, 0.975] } }
     },
     "SoundService": { "$properties": { "RespectFilteringEnabled": true, "AmbientReverb": "NoReverb" } },
     "Players": { "$properties": { "CharacterAutoLoads": false } },
     "ReplicatedStorage": {
       "Shared": { "$path": "src/shared" },
+      "Papers": { "$path": "assets/Papers.rbxm" },
       "Bodies": { "$className": "Folder", "Remainder": { "$path": "assets/Remainder.rbxm" }, "Pool": { "$path": "assets/Pool.rbxm" } }
     },
     "ServerScriptService": { "Server": { "$path": "src/server" } },

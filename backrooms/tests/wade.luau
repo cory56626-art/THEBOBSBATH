@@ -18,7 +18,7 @@ local kind, full = {}, {}
 for x = 1, 40 do kind[x], full[x] = { table.create(6, Enum.Material.Water) }, { table.create(6, 0.85) } end
 workspace.Terrain:WriteVoxels(Region3.new(Vector3.new(X - 20, -4, Z - 12), Vector3.new(X - 20, -4, Z - 12) + size), 4, kind, full)
 for _, how in { "wades", "with swimming left on" } do
-	local body = game:GetService("Players"):CreateHumanoidModelFromDescriptionAsync(Instance.new("HumanoidDescription"), Enum.HumanoidRigType.R15)
+	local body = game:GetService("Players"):CreateHumanoidModelFromDescriptionAsync(Instance.new("HumanoidDescription"), Enum.HumanoidRigType.R6)
 	local human = body:FindFirstChildOfClass("Humanoid") :: Humanoid
 	human.JumpHeight = 0
 	if how == "wades" then human:SetStateEnabled(Enum.HumanoidStateType.Swimming, false) end

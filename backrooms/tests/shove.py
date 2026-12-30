@@ -14,7 +14,7 @@ end)()
 local function body() BODY
 end
 local Players = game:GetService("Players")
-local proto = Players:CreateHumanoidModelFromDescriptionAsync(Players:GetHumanoidDescriptionFromUserIdAsync(game.CreatorId), Enum.HumanoidRigType.R15)
+local proto = Players:CreateHumanoidModelFromDescriptionAsync(Players:GetHumanoidDescriptionFromUserIdAsync(game.CreatorId), Enum.HumanoidRigType.R6)
 local id = proto.Animate.run:FindFirstChildOfClass("Animation").AnimationId
 local list = {}
 for i, w in { { 0, 1, 0, "forwards" }, { 40, 1, 0, "forwards" }, { 60, 1, 0, "forwards" }, { 70, 1, 0, "forwards" }, { 80, 1, 0, "forwards" }, { 80, -1, 0, "backwards" }, { 80, 0, 1, "sideways" }, { 80, 1, 1, "at a slant" }, { -1, 1, 0, "forwards" } } do
@@ -35,7 +35,7 @@ while t < 9 do
 		b.human:Move(t < 6 and Vector3.new(w[2], 0, w[3]) or Vector3.zero)
 		b.root.CFrame = CFrame.new(p) * CFrame.Angles(0, -math.pi / 2, 0)
 		-- Roblox holds the camera half a stud behind your eyes, along the way you look
-		if b.Body then b.Body.step(os.clock(), dt, { CFrame = CFrame.new(p.X, 4.55, p.Z) * CFrame.Angles(0, -math.pi / 2, 0) * CFrame.Angles(-math.rad(w[1]), 0, 0) * CFrame.new(0, 0, 0.5) }, b.c) end
+		if b.Body then b.Body.step(os.clock(), dt, { CFrame = CFrame.new(p.X, 4.55, p.Z) * CFrame.Angles(0, -math.pi / 2, 0) * CFrame.Angles(-math.rad(w[1]), 0, 0) * CFrame.new(0, 0, 0.5) }, b.c, 23) end
 		table.insert(b.trail, { t, p })
 		while t - b.trail[1][1] > 0.3 do table.remove(b.trail, 1) end
 		local v = ((p - b.trail[1][2]) * Vector3.new(1, 0, 1)).Magnitude / math.max(0.15, t - b.trail[1][1])

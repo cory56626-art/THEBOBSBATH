@@ -35,8 +35,8 @@ function Menu.show(on: boolean)
 	button.Modal = on -- gives you the pointer back, if you have one
 end
 
--- names: the places.  go: you picked this one
-function Menu.load(names: { string }, go: (number) -> ())
+-- names: the places.  go: you picked this one.  light: the lamps, darker or brighter
+function Menu.load(names: { string }, go: (number) -> (), light: (string) -> ())
 	if gui then return end
 	local g = Instance.new("ScreenGui")
 	g.Name = "Menu"
@@ -62,6 +62,12 @@ function Menu.load(names: { string }, go: (number) -> ())
 	for i, name in names do
 		local b = press(name, keys and i .. "  " .. name or name, UDim2.fromOffset(WIDE, HIGH), UDim2.fromOffset((i - 1) % 2 * (WIDE + GAP), (i - 1) // 2 * (HIGH + GAP)), list)
 		b.Activated:Connect(function() pick(i) end)
+	end
+	-- three small ones under the places
+	for i, name in { "Darker", "Normal", "Brighter" } do
+		local third = (WIDE * 2 + GAP - 2 * GAP) / 3
+		local b = press(name, name, UDim2.fromOffset(third, HIGH), UDim2.fromOffset((i - 1) * (third + GAP), math.ceil(#names / 2) * (HIGH + GAP) + 10), list)
+		b.Activated:Connect(function() light(name) end)
 	end
 	button.Activated:Connect(function() Menu.show(not Menu.open) end)
 	-- with a keyboard: T, and then the number

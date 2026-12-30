@@ -2,6 +2,7 @@
 -- Your side of the game, one frame at a time.
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
+local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ContentProvider = game:GetService("ContentProvider")
 local UserInputService = game:GetService("UserInputService")
@@ -87,12 +88,6 @@ local function wakeUp(tape: number)
 	Legs.stop()
 	local cam = workspace.CurrentCamera
 	cam.CameraType = Enum.CameraType.Custom
-	local _, human = parts()
-	if human then
-		cam.CameraSubject = human
-		-- people wade in here, they don't swim
-		human:SetStateEnabled(Enum.HumanoidStateType.Swimming, false)
-	end
 	Screen.blue(false)
 	Screen.play(true)
 	Menu.play(true)
@@ -137,6 +132,9 @@ if places then
 		if held then return end
 		fresh = os.clock() -- black, and it comes back up when you are there
 		go:FireServer(i)
+	end, function(name: string)
+		Lamps.turned = name == "Darker" and 0.55 or name == "Brighter" and 1.7 or 1
+		note:FireServer("lamps: " .. name)
 	end)
 	go.OnClientEvent:Connect(function(yaw: number?)
 		fresh = os.clock()
@@ -161,6 +159,12 @@ RunService:BindToRenderStep("Tape", Enum.RenderPriority.Camera.Value + 1, functi
 	local serverNow = workspace:GetServerTimeNow()
 	local root, human, character = parts()
 
+	-- Your body is made by us and not by Roblox (R6), so nobody else tells the camera whose eyes it is in, and it can get here later than the news about it
+	if human and not held and cam.CameraSubject ~= human then
+		cam.CameraSubject = human
+		-- people wade in here, they don't swim
+		human:SetStateEnabled(Enum.HumanoidStateType.Swimming, false)
+	end
 	-- how fast you go
 	if root and human then
 		local v = root.AssemblyLinearVelocity
@@ -168,8 +172,8 @@ RunService:BindToRenderStep("Tape", Enum.RenderPriority.Camera.Value + 1, functi
 		Legs.step(dt, human.MoveDirection.Magnitude > 0.1, root.Position.X, root.Position.Z)
 		local want = (Legs.running and Pace.run or Pace.walk) * Ears.drag(root.Position.X, root.Position.Z)
 		human.WalkSpeed += (want - human.WalkSpeed) * (1 - math.exp(-dt * 7))
-		-- the camera is held 1.5 metres up, whoever you are
-		human.CameraOffset = Vector3.new(0, 4.55 - (human.HipHeight + root.Size.Y + 0.5), 0)
+		-- the camera is held 1.5 metres up.  Without this it is where the middle of your head is
+		human.CameraOffset = Vector3.new(0, 4.55 - 4.5, 0)
 	end
 
 	-- him
@@ -249,7 +253,7 @@ RunService:BindToRenderStep("Tape", Enum.RenderPriority.Camera.Value + 1, functi
 				return
 			end
 		end
-		Body.step(os.clock(), dt, cam, character)
+		Body.step(os.clock(), dt, cam, character, speed)
 		Eyes.after(cam, dt, serverNow % 1000, speed, Him.playing, Him.age, at.X, at.Z, Him.from)
 		Screen.dim(1 - math.clamp((os.clock() - fresh - 0.15) / 0.7, 0, 1))
 		Screen.clock(serverNow - began)
@@ -281,6 +285,7 @@ RunService:BindToRenderStep("Tape", Enum.RenderPriority.Camera.Value + 1, functi
 	if os.clock() - clockAt > 15 then
 		note:FireServer(string.format("%d frames a second, %d slow, lamps %d (step %d), blocks %d, walls %d, %s, %s, quality %s, screen %dx%d", math.round(frames / (os.clock() - clockAt)), slow, Lamps.lit, Lamps.ease, Halls.up, Halls.parts, Mood.wet > 0.5 and "in the pools" or string.format("%.0f from the pools", Mood.near), touch and "touch" or "keys", tostring(UserSettings():GetService("UserGameSettings").SavedQualityLevel), cam.ViewportSize.X, cam.ViewportSize.Y))
 		note:FireServer(Legs.note())
+		note:FireServer(string.format("body %s%s, light %s, seen by %s", human and human.RigType.Name or "none", Body.statue and " (no animation of its own)" or "", Lighting.LightingStyle.Name, cam.CameraSubject == human and "it" or "something else"))
 		frames, slow, clockAt = 0, 0, os.clock()
 	end
 end)

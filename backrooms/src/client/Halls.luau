@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Rooms = require(Shared:WaitForChild("Rooms"))
 local Assets = require(Shared:WaitForChild("Assets"))
+local paper = require(Shared:WaitForChild("Paper"))
 local Place = require(Shared:WaitForChild("Place"))
 local Pools = require(Shared:WaitForChild("Pools"))
 local Glow = require(Shared:WaitForChild("Glow"))
@@ -48,13 +49,29 @@ local function part(name: string, size: Vector3, at: Vector3, color: Color3): Pa
 	p.TopSurface, p.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
 	return p
 end
-local function paper(p: BasePart, face: Enum.NormalId, id: number, u: number, v: number, layer: number)
-	local t = Instance.new("Texture")
-	t.Face = face
-	t.Texture = "rbxassetid://" .. id
-	t.StudsPerTileU, t.StudsPerTileV = u, v
-	t.ZIndex = layer
-	t.Parent = p
+-- the shade a wall throws on the floor all round its foot, without which it looks like cardboard
+local SHADE = 1.5 -- studs
+local function shade(cx: number, cz: number, sx: number, sz: number): Part
+	local p = part("Shade", Vector3.new(sx + 2 * SHADE, 0.05, sz + 2 * SHADE), Vector3.new(cx, 0, cz), TRIM)
+	p.Transparency = 1
+	p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = false, false, false, false
+	local g = Instance.new("SurfaceGui")
+	g.Face = Enum.NormalId.Top
+	g.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	g.PixelsPerStud = 16
+	g.LightInfluence = 0
+	g.MaxDistance = 120
+	g.Active = false
+	local l = Instance.new("ImageLabel")
+	l.BackgroundTransparency = 1
+	l.Image = "rbxassetid://" .. Assets.shade
+	l.ScaleType = Enum.ScaleType.Slice
+	l.SliceCenter = Rect.new(63, 63, 65, 65)
+	l.SliceScale = SHADE * 16 / 60
+	l.Size = UDim2.fromScale(1, 1)
+	l.Parent = g
+	g.Parent = p
+	return p
 end
 
 function Halls.wall(b: { number }): Model
@@ -63,13 +80,14 @@ function Halls.wall(b: { number }): Model
 	local cx, cz = (b[1] + b[3]) / 2, (b[2] + b[4]) / 2
 	local w = part("Wall", Vector3.new(sx, H, sz), Vector3.new(cx, H / 2, cz), YELLOW)
 	for _, f in { { Enum.NormalId.Front, sx }, { Enum.NormalId.Back, sx }, { Enum.NormalId.Left, sz }, { Enum.NormalId.Right, sz } } do
-		paper(w, f[1] :: Enum.NormalId, Assets.wall, 3, 3, 1)
-		if f[2] :: number > 1.2 then paper(w, f[1] :: Enum.NormalId, Assets.grime, 12, H, 2) end
+		paper(w, f[1] :: Enum.NormalId, "wall", 3, 3, 1)
+		if f[2] :: number > 1.2 then paper(w, f[1] :: Enum.NormalId, "grime", 12, H, 2) end
 	end
 	w.Parent = m
 	local s = part("Skirting", Vector3.new(sx + 0.072, 0.33, sz + 0.072), Vector3.new(cx, 0.165, cz), TRIM)
 	s.CanCollide, s.CanQuery, s.CanTouch, s.CastShadow = false, false, false, false
 	s.Parent = m
+	shade(cx, cz, sx, sz).Parent = m
 	return m
 end
 
@@ -79,7 +97,7 @@ local SIDES = { { 1, Enum.NormalId.Left }, { 2, Enum.NormalId.Right }, { 4, Enum
 local function block(b: any, color: Color3): Part
 	return part("Pool", Vector3.new(b[3] - b[1], b.y1 - b.y0, b[4] - b[2]), Vector3.new((b[1] + b[3]) / 2, (b.y0 + b.y1) / 2, (b[2] + b[4]) / 2), color)
 end
-local function tiles(p: BasePart, mask: number, id: number)
+local function tiles(p: BasePart, mask: number, id: string)
 	for _, s in SIDES do
 		if bit32.band(mask, s[1] :: number) ~= 0 then paper(p, s[2] :: Enum.NormalId, id, 3, 3, 1) end
 	end
@@ -115,28 +133,28 @@ for _, p in ReplicatedStorage:WaitForChild("Bodies"):WaitForChild("Pool"):GetChi
 local MAKE: { [string]: (any) -> Instance } = {
 	tile = function(b)
 		local p = block(b, TILE)
-		tiles(p, b.mask, Assets.tile)
+		tiles(p, b.mask, "tile")
 		return p
 	end,
 	floor = function(b)
 		local p = block(b, b.y1 == 0 and TILE or MOSAIC)
-		paper(p, Enum.NormalId.Top, b.y1 == 0 and Assets.tile or Assets.mosaic, 3, 3, 1)
-		tiles(p, b.mask, Assets.mosaic)
+		paper(p, Enum.NormalId.Top, b.y1 == 0 and "tile" or "mosaic", 3, 3, 1)
+		tiles(p, b.mask, "mosaic")
 		p.CastShadow = false
 		return p
 	end,
 	ceiling = function(b)
 		local p = block(b, TILE)
-		paper(p, Enum.NormalId.Bottom, Assets.tile, 3, 3, 1)
-		tiles(p, b.mask, Assets.tile)
+		paper(p, Enum.NormalId.Bottom, "tile", 3, 3, 1)
+		tiles(p, b.mask, "tile")
 		p.CastShadow = false
 		if b.wet then shimmer(p, b) end
 		return p
 	end,
 	rim = function(b)
 		local p = block(b, TILE)
-		paper(p, Enum.NormalId.Top, Assets.tile, 3, 3, 1)
-		tiles(p, 15, Assets.tile)
+		paper(p, Enum.NormalId.Top, "tile", 3, 3, 1)
+		tiles(p, 15, "tile")
 		-- nobody falls down a well
 		local guard = part("Guard", Vector3.new(b[3] - b[1], 9, b[4] - b[2]), Vector3.new((b[1] + b[3]) / 2, b.y1 + 4.5, (b[2] + b[4]) / 2), TILE)
 		guard.Transparency = 1
@@ -146,7 +164,7 @@ local MAKE: { [string]: (any) -> Instance } = {
 	end,
 	bottom = function(b)
 		local p = block(b, MOSAIC)
-		paper(p, Enum.NormalId.Top, Assets.mosaic, 3, 3, 1)
+		paper(p, Enum.NormalId.Top, "mosaic", 3, 3, 1)
 		return p
 	end,
 	-- the round ones are single shapes (tools/arches.py)
@@ -172,6 +190,8 @@ function Halls.samples(): { Instance }
 	local i = Instance.new("ImageLabel")
 	i.Image = "rbxassetid://" .. Assets.shimmer
 	table.insert(out, i)
+	table.insert(out, Halls.lamp({ 0, 0, 1 }))
+	table.insert(out, Halls.lamp({ 0, 0, 0 }))
 	for _, p in shapes do table.insert(out, p) end
 	return out
 end
@@ -198,10 +218,12 @@ local function poolLamp(l: any): Part
 	return p
 end
 
-local function lamp(l: any): Part
+-- one in the yellow rooms: a sheet of milky plastic with two tubes behind it, and its light on the panels round it (a lamp that shines down lights
+-- no ceiling, so that is a picture)
+function Halls.lamp(l: any): Part
 	if l.y then return poolLamp(l) end
 	local lit = l[3] > 0
-	local p = part(lit and (l[3] == 2 and "Flicker" or "Lit") or "Dead", Vector3.new(3.42, 0.12, 1.62), Vector3.new(l[1], H - 0.03, l[2]), lit and Color3.fromRGB(255, 244, 214) or Color3.fromRGB(128, 118, 92))
+	local p = part(lit and (l[3] == 2 and "Flicker" or "Lit") or "Dead", Vector3.new(3.42, 0.12, 1.62), Vector3.new(l[1], H - 0.02, l[2]), lit and Color3.fromRGB(255, 247, 226) or Color3.fromRGB(96, 92, 80))
 	p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = false, false, false, false
 	if lit then
 		p.Material = Enum.Material.Neon
@@ -212,6 +234,37 @@ local function lamp(l: any): Part
 		s.Color, s.Angle, s.Range, s.Brightness = Color3.new(how.color[1], how.color[2], how.color[3]), 160, how.range, how.power
 		s.Enabled, s.Shadows = false, false
 		s.Parent = p
+		local around = part("Halo", Vector3.new(12, 0.05, 10), Vector3.new(l[1], H - 0.08, l[2]), TRIM)
+		around.Transparency = 1
+		around.CanCollide, around.CanQuery, around.CanTouch, around.CastShadow = false, false, false, false
+		local g = Instance.new("SurfaceGui")
+		g.Name = "Face"
+		g.Face = Enum.NormalId.Bottom
+		g.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+		g.PixelsPerStud = 20
+		g.LightInfluence = 0
+		g.Brightness = 1.5
+		g.MaxDistance = 0
+		g.Active = false
+		for _, q in { { "Glow", Assets.halo, 1, 1 }, { "Lens", Assets.lens, 3.6 / 12, 1.8 / 10 } } do
+			local i = Instance.new("ImageLabel")
+			i.Name = q[1] :: string
+			i.BackgroundTransparency = 1
+			local id = q[2] :: number
+			i.Image = "rbxassetid://" .. id
+			i.AnchorPoint, i.Position = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5)
+			i.Size = UDim2.fromScale(q[3] :: number, q[4] :: number)
+			i.ZIndex = q[1] == "Lens" and 2 or 1
+			i.Parent = g
+		end
+		g.Parent = around
+		around.Parent = p
+	else
+		local d = Instance.new("Decal")
+		d.Face = Enum.NormalId.Bottom
+		d.Texture = "rbxassetid://" .. Assets.lens
+		d.Color3 = Color3.new(0.36, 0.35, 0.31)
+		d.Parent = p
 	end
 	return p
 end
@@ -264,7 +317,7 @@ local function raise(k: number, now: number)
 		end
 	end
 	for _, l in p.lamps do
-		local q = lamp(l)
+		local q = Halls.lamp(l)
 		q.Parent = parent
 		table.insert(b.lamps, q)
 		Lamps.add(q)

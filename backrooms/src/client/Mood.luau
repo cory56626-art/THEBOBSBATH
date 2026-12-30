@@ -19,8 +19,9 @@ local DRIPS = { -- "Water Drips into Filled Bowl, Cave, Reverberant": which reco
 	{ 9126190654, 1.55, 2.15, 0.35 }, { 9126190654, 3.80, 4.44, 0.5 }, { 9126190654, 4.44, 5.15, 1.1 }, { 9126190654, 5.75, 7.3, 1.0 },
 	{ 9126190860, 3.23, 3.85, 0.5 }, { 9126190860, 4.17, 4.98, 0.8 }, { 9126190860, 5.73, 6.45, 0.8 }, { 9126190860, 7.74, 8.34, 0.7 }, { 9126190860, 10.79, 11.36, 1.0 },
 }
-local DRY = { ambient = Color3.new(0.47, 0.37, 0.18), tint = Color3.new(1, 0.985, 0.94), sat = 0.04, contrast = 0.06, bloom = 0.25, over = 0.15 }
-local WET = { ambient = Color3.new(Glow.ambient[1], Glow.ambient[2], Glow.ambient[3]), tint = Color3.new(0.985, 1, 1), sat = 0, contrast = 0.05, over = 0 }
+local DRY = { ambient = Color3.new(0.63, 0.6, 0.51), tint = Color3.new(1, 0.995, 0.975), sat = 0, contrast = 0.05, bloom = 0.25, over = 0.1, fog = Color3.new(0.37, 0.335, 0.235), gone = 330, shine = 0 }
+local WET = { ambient = Color3.new(Glow.ambient[1], Glow.ambient[2], Glow.ambient[3]), tint = Color3.new(0.985, 1, 1), sat = 0, contrast = 0.05, over = 0, fog = Color3.new(0.3, 0.37, 0.37), gone = 520, shine = 0.35 }
+-- fog: what the far end of a hallway fades into, and gone: how far off that is, in studs.  shine: how much of the sky the wet tiles mirror
 -- The bloom is off wherever you can see the pool rooms: white tiles right under a lamp are nearly as bright as the lamp, and it would smear them
 local CLEAR, FULL = 220, 300 -- studs from a doorway: nearer than this none at all, further than that as always
 
@@ -47,6 +48,9 @@ local function sound(name: string, id: number, parent: Instance, group: SoundGro
 end
 
 function Mood.load(): { Instance }
+	-- The light has to be Realistic: the other one (Soft) shows no bumps, no shine and no shadows, goes through walls, and lights whatever faces away from it.
+	-- The place ran on that until the 30th of December, because a file without a Technology in it is loaded as Soft whatever its LightingStyle says.
+	-- A script may not change it, so it is in default.project.json
 	bloom, grade = Lighting:WaitForChild("Bloom") :: BloomEffect, Lighting:WaitForChild("Grade") :: ColorCorrectionEffect
 	-- Water only ever mirrors the sky.  There is none in here, so the sky is a picture of a tiled ceiling with rows of lamps (tools/pool_textures.py):
 	-- no brighter than the real one, so the water can never outshine the room
@@ -103,6 +107,9 @@ local function light(v: number)
 	grade.Saturation = DRY.sat + (WET.sat - DRY.sat) * v
 	grade.Contrast = DRY.contrast + (WET.contrast - DRY.contrast) * v
 	Lighting.ExposureCompensation = DRY.over + (WET.over - DRY.over) * v
+	Lighting.FogColor = DRY.fog:Lerp(WET.fog, v)
+	Lighting.FogEnd = DRY.gone + (WET.gone - DRY.gone) * v
+	Lighting.EnvironmentSpecularScale = DRY.shine + (WET.shine - DRY.shine) * v
 end
 
 -- jump: you are suddenly somewhere else.  quiet: the tape has ended

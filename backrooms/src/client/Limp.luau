@@ -6,13 +6,12 @@ local Kill = require(Shared:WaitForChild("Kill"))
 
 local Limp = {}
 Limp.__index = Limp
--- part, the part it hangs on, the joint's name on both
-local TREE = {
-	{ "LowerTorso", "HumanoidRootPart", "Root" }, { "UpperTorso", "LowerTorso", "Waist" }, { "Head", "UpperTorso", "Neck" },
-	{ "LeftUpperArm", "UpperTorso", "LeftShoulder" }, { "LeftLowerArm", "LeftUpperArm", "LeftElbow" }, { "LeftHand", "LeftLowerArm", "LeftWrist" },
-	{ "RightUpperArm", "UpperTorso", "RightShoulder" }, { "RightLowerArm", "RightUpperArm", "RightElbow" }, { "RightHand", "RightLowerArm", "RightWrist" },
-	{ "LeftUpperLeg", "LowerTorso", "LeftHip" }, { "LeftLowerLeg", "LeftUpperLeg", "LeftKnee" }, { "LeftFoot", "LeftLowerLeg", "LeftAnkle" },
-	{ "RightUpperLeg", "LowerTorso", "RightHip" }, { "RightLowerLeg", "RightUpperLeg", "RightKnee" }, { "RightFoot", "RightLowerLeg", "RightAnkle" },
+-- part, the part it hangs on, what we call the joint, where that is on the one and on the other
+local V = Vector3.new
+local TREE: { { any } } = {
+	{ "Torso", "HumanoidRootPart", "Root", V(0, 0, 0), V(0, 0, 0) }, { "Head", "Torso", "Neck", V(0, 1, 0), V(0, -0.5, 0) },
+	{ "Left Arm", "Torso", "LeftShoulder", V(-1.5, 0.5, 0), V(0, 0.5, 0) }, { "Right Arm", "Torso", "RightShoulder", V(1.5, 0.5, 0), V(0, 0.5, 0) },
+	{ "Left Leg", "Torso", "LeftHip", V(-0.5, -1, 0), V(0, 1, 0) }, { "Right Leg", "Torso", "RightHip", V(0.5, -1, 0), V(0, 1, 0) },
 }
 local rad = math.rad
 local function ss(x: number): number
@@ -67,21 +66,9 @@ function Limp.new(character: Model): any
 	for _, j in TREE do
 		local p, on = at[j[1]], at[j[2]]
 		if p and on then
-			local a, b = on:FindFirstChild(j[3] .. "RigAttachment") :: Attachment?, p:FindFirstChild(j[3] .. "RigAttachment") :: Attachment?
-			if a and b then table.insert(self.joints, { part = p, on = on, a = CFrame.new(a.Position), b = CFrame.new(-b.Position), name = j[3], start = CFrame.new() }) end
-		end
-	end
-	-- each arm and leg from its first joint on
-	for _, j in self.joints do
-		local side, what = j.name:match("^(%a-)(Shoulder)$")
-		if not side then side, what = j.name:match("^(%a-)(Hip)$") end
-		if side then
-			local list = {}
-			for _, n in what == "Hip" and { "UpperLeg", "LowerLeg", "Foot" } or { "UpperArm", "LowerArm", "Hand" } do
-				local p = at[side .. n]
-				if p then table.insert(list, p) end
-			end
-			table.insert(self.limbs, { on = j.on, a = j.a, parts = list, held = j.name == "RightHip" })
+			local joint = { part = p, on = on, a = CFrame.new(j[4]), b = CFrame.new(-j[5]), name = j[3], start = CFrame.new() }
+			table.insert(self.joints, joint)
+			if j[3]:find("Hip") or j[3]:find("Shoulder") then table.insert(self.limbs, { on = on, a = joint.a, parts = { p }, held = j[3] == "RightHip" }) end
 		end
 	end
 	local known = { [self.root] = true }
@@ -109,20 +96,7 @@ function Limp.new(character: Model): any
 		end
 	end
 	self.from = self.root.CFrame
-	-- how long the leg is that he holds you by
-	local hip, foot = nil, nil
-	for _, j in self.joints do
-		if j.name == "RightHip" then hip = j elseif j.name == "RightAnkle" then foot = j end
-	end
-	self.leg, self.across = 2.75, 0.5
-	if hip and foot then
-		local c = self.root.CFrame
-		for _, j in self.joints do
-			if j.name == "Root" or j.name == "RightHip" or j.name == "RightKnee" then c = c * j.a * j.b end
-		end
-		local at = self.root.CFrame:ToObjectSpace(c * foot.a)
-		self.leg, self.across = -at.Y, at.X
-	end
+	self.leg, self.across = 2.75, 0.5 -- from the middle of you to the ankle he holds you by
 	copy.Name = "Body"
 	copy.Parent = workspace
 	return self
@@ -205,6 +179,12 @@ function Limp:step(plan: Kill.Plan, u: number, dt: number, hand: CFrame, held: C
 		pose.RightKnee = CFrame.Angles(rad(-24 * (1 - taken)), 0, 0)
 		pose.LeftHip = CFrame.Angles(rad(-4 + (18 + 16 * wave(6, 8)) * claw), 0, rad(-14 - 14 * claw - 10 * wave(5, 11) * claw))
 		pose.LeftKnee = CFrame.Angles(rad(-14 - (34 + 26 * wave(6, 12)) * claw), 0, 0)
+	end
+	-- your arms and legs are one piece each: they point to where the hand or the foot would be if they bent
+	for _, side in { "Left", "Right" } do
+		local e, k = pose[side .. "Elbow"], pose[side .. "Knee"]
+		if e then pose[side .. "Shoulder"] *= CFrame.new():Lerp(e, 0.5) end
+		if k then pose[side .. "Hip"] *= CFrame.new():Lerp(k, 0.5) end
 	end
 	self.root.CFrame = cf
 	local settle = ss(u / 0.28)

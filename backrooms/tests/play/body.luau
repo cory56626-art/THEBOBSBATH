@@ -15,7 +15,7 @@ local function copies() local n = 0 for _, d in e.workspace:GetChildren() do if 
 local function seen(part, tall)
 	local cam = e.camera.CFrame
 	local low, high, left, right, any = 9, -9, 9, -9, false
-	for x = -3, 3 do for y = -3, 3 do for z = -3, 3 do
+	for x = -3, 3, 1.5 do for y = -3, 3, 1.5 do for z = -3, 3, 1.5 do
 		if math.max(math.abs(x), math.abs(y), math.abs(z)) == 3 then
 			local p = cam:Inverse() * (part.CFrame * V.new(x / 6 * part.Size.X, y / 6 * part.Size.Y, z / 6 * part.Size.Z))
 			if p.Z < -0.05 then
@@ -27,8 +27,9 @@ local function seen(part, tall)
 	end end end
 	return any and (high - low) * (right - left) / 4 or 0
 end
-local function look(what, pitch)
-	e.me.pitch = math.rad(pitch) run(0.4)
+local function look(what, pitch, now)
+	e.me.pitch = math.rad(pitch)
+	if not now then run(0.4) end
 	local out, n = {}, 0
 	for _, b in Body.you.bits do
 		if b.part.LocalTransparencyModifier < 1 and b.part.Transparency < 1 then local k = seen(b.part, e.camera.FieldOfView) if k > 0 then n += 1 out[b.of.Name] = k end end
@@ -40,29 +41,80 @@ local function look(what, pitch)
 end
 run(1.5)
 check(copies() == 1 and Body.you, "you have a body, once")
-check(#Body.you.bits == 16, "%d pieces", #Body.you.bits)
+check(#Body.you.bits == 7, "%d pieces: six blocks and the middle, R6", #Body.you.bits)
 local alright = true for _, p in Body.you.parts do if p.CanCollide or p.CanQuery or p.CanTouch or not p.Anchored then alright = false end end
 check(alright, "it touches nothing")
 -- in the open, so there is room behind you
 local function open() for _, s in Place.around(e.player.Character.HumanoidRootPart.Position.X, e.player.Character.HumanoidRootPart.Position.Z, 0, 200) do local ok = true for k = 0, 7 do if Place.reach(s[1], s[2], math.cos(k * math.pi / 4), math.sin(k * math.pi / 4), 9) < 8 then ok = false end end if ok then return s end end end
 local s = open()
 e.player.Character.HumanoidRootPart.CFrame = CF.new(s[1], 3, s[2]) run(0.5)
-for _, how in { "standing", "leaning into a run" } do
-	if how ~= "standing" then
-		-- what a running animation does: everything above the hips tips forward
-		local c = e.player.Character
-		local r = c.HumanoidRootPart
-		local tip = CF.new(0, -1, 0) * CF.Angles(math.rad(-20), 0, 0) * CF.new(0, 1, 0)
-		local f = e.bound.Body.f
-		e.bound.Body.f = function(...) f(...) if c.Parent then for _, n in { "UpperTorso", "Head", "LeftUpperArm", "LeftLowerArm", "LeftHand", "RightUpperArm", "RightLowerArm", "RightHand" } do local p = c[n] p.CFrame = r.CFrame * tip * r.CFrame:Inverse() * p.CFrame end end end
-	end
-	for _, pitch in { 0, -30, -45, -60, -80, 80 } do
-		local n, out = look(how, pitch)
-		local names = {} for k, v in out do table.insert(names, string.format("%s %.0f%%", k, v * 100)) end table.sort(names)
-		local ok = not out.Head and not (pitch > -40 and n > 0) and not (pitch < -44 and not (out.LeftHand and out.RightHand)) and not (pitch == -80 and not (out.LeftFoot and out.UpperTorso and out.LeftUpperLeg))
-		check(ok, "%s, looking %d: %d pieces in the picture  %s", how, pitch, n, table.concat(names, ", "))
+-- the camera looks straight ahead almost all the time.  Then: nothing of you in the picture while you stand, both fists one after the other while you run,
+-- and from a normal look down (25 to 30 degrees) hands, then chest and legs
+local function names(out) local l = {} for k, v in out do table.insert(l, string.format("%s %.0f%%", k, v * 100)) end table.sort(l) return table.concat(l, ", ") end
+for _, pitch in { 0, -10, -20, -30, -40, -60, -80, 80 } do
+	local n, out = look("standing", pitch)
+	local ok = not out.Head
+	if pitch >= -5 and n > 0 then ok = false end
+	if pitch <= -30 and pitch > -80 and not (out["Left Arm"] and out["Right Arm"]) then ok = false end
+	if pitch <= -30 and pitch > -80 and not (out.Torso or out["Left Leg"]) then ok = false end
+	if pitch == -80 and not (out.Torso and out["Left Leg"] and out["Right Leg"]) then ok = false end
+	check(ok, "standing, looking %d: %d pieces  %s", pitch, n, names(out))
+end
+for _, how in { "walking", "running" } do
+	for _, pitch in { 5, 0, -10, -25, -45, -70 } do
+		e.me.pitch = math.rad(pitch)
+		e.me.move = V.new(0, 0, -1)
+		e.player.Character.Humanoid.WalkSpeed = how == "running" and 23 or 12
+		local most, on, n, ran, room, any = {}, { 0, 0 }, 0, 0, 0, 0
+		for i = 1, 150 do
+			-- never run out of hallway
+			if i % 6 == 1 then e.player.Character.HumanoidRootPart.CFrame = CF.new(s[1], 3, s[2]) end
+			ran += Body.run / 150 room += Body.room / 150
+			e.player.Character.Humanoid.WalkSpeed = how == "running" and 23 or 12
+			e:frame(1 / 60)
+			if i % 7 == 0 and i > 60 and i < 90 then look(how .. i, pitch, true) end
+			if i > 40 and i % 2 == 0 then
+				n += 1
+				local before = on[1] + on[2]
+				for _, b in Body.you.bits do
+					if b.part.LocalTransparencyModifier < 1 and b.part.Transparency < 1 then
+						local k = seen(b.part, e.camera.FieldOfView)
+						most[b.of.Name] = math.max(most[b.of.Name] or 0, k)
+						if k > 0.01 then if b.on == "Left Arm" then on[1] += 1 elseif b.on == "Right Arm" then on[2] += 1 end end
+					end
+				end
+				if on[1] + on[2] > before then any += 1 end
+			end
+		end
+		for k, v in most do if v == 0 then most[k] = nil end end
+		local l, r = on[1] / n, on[2] / n
+		local ok = not most.Head
+		if how == "running" and (l < 0.4 or r < 0.4 or any / n < 0.8) then ok = false end
+		if pitch == 0 and (most.Torso or 0) > 0 then ok = false end
+		if how == "running" and pitch >= 0 and math.max(most["Left Arm"] or 0, most["Right Arm"] or 0) > 0.3 then ok = false end
+		check(ok, "%s, looking %d: a hand in the picture %.0f%% of the time, left %.0f%%, right %.0f%% (running %.2f, room %.2f); at most %s", how, pitch, any / n * 100, l * 100, r * 100, ran, room, names(most))
 	end
 end
+check(not Body.statue, "your avatar's own animation is what you see")
+-- an avatar whose own animation doesn't play
+do
+	e.me.pitch = 0 e.me.move = V.new(0, 0, -1) e.still = true
+	local on, n = 0, 0
+	for i = 1, 240 do
+		if i % 6 == 1 then e.player.Character.HumanoidRootPart.CFrame = CF.new(s[1], 3, s[2]) end
+		e.player.Character.Humanoid.WalkSpeed = 23
+		e:frame(1 / 60)
+		if i > 120 and i % 2 == 0 then
+			n += 1
+			for _, b in Body.you.bits do if b.on == "Left Arm" and seen(b.part, e.camera.FieldOfView) > 0.01 then on += 1 end end
+		end
+	end
+	check(Body.statue and on / n > 0.4 and on / n < 0.95, "no animation of its own: your left hand still pumps, in the picture %.0f%% of the time", on / n * 100)
+	e.still = false
+end
+e.me.move = nil e.player.Character.Humanoid.WalkSpeed = 12
+run(0.3)
+check(e.unwrap(e.workspace.CurrentCamera.CameraSubject) == e.unwrap(e.player.Character.Humanoid), "the camera is in your body")
 -- all over the place, turning, with walls behind: never inside it
 local worst, frames, name = math.huge, 0, ""
 for trip = 1, 40 do
@@ -103,12 +155,13 @@ local limp = false for _, d in e.workspace:GetChildren() do if d.Name == "Body" 
 check(limp and copies() == 0, "that one is there")
 run(12)
 check(copies() == 1 and Body.you and Body.you.of == e.player.Character, "next tape: you have a body again, once")
+check(e.unwrap(e.workspace.CurrentCamera.CameraSubject) == e.unwrap(e.player.Character.Humanoid), "and the camera is in the new one")
 -- something you wear comes in late
 local c = e.player.Character
 local a = roblox.Instance.new("Accessory") a.Name = "Late"
-local h = roblox.Instance.new("Part") h.Name = "Handle" h.Size = V.new(1, 1, 0.5) h.CFrame = c.UpperTorso.CFrame * CF.new(0, 0, 0.8) h.Parent = a a.Parent = e.unwrap(c)
+local h = roblox.Instance.new("Part") h.Name = "Handle" h.Size = V.new(1, 1, 0.5) h.CFrame = c.Torso.CFrame * CF.new(0, 0, 0.8) h.Parent = a a.Parent = e.unwrap(c)
 run(2.2)
-check(copies() == 1 and #Body.you.bits == 17, "a backpack that loads late is on you too: %d pieces", #Body.you.bits)
+check(copies() == 1 and #Body.you.bits == 8, "a backpack that loads late is on you too: %d pieces", #Body.you.bits)
 local solid = 0 for _, p in Body.you.parts do if e.store(e.unwrap(p)).group ~= "Ghost" then solid += 1 end end
 check(solid == 0 and #Body.you.parts > 0, "all of it goes through everything: %d pieces could push you", solid)
 local n = 0 for _ in e.faults do n += 1 end
