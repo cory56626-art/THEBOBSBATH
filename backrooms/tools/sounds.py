@@ -1,5 +1,6 @@
 # Remainder's approved sounds as files Roblox can loop without a gap, plus the lamps' hum and your own soft steps.  python sounds.py OUTDIR
 import sys, os, subprocess, numpy as np, soundfile as sf
+from deep import bass
 from scipy.ndimage import minimum_filter1d, uniform_filter1d
 from scipy.signal import butter, sosfiltfilt
 out = sys.argv[1]; SR = 48000; src = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../remainder/sounds/'); r = np.random.default_rng(4)
@@ -7,13 +8,6 @@ bp = lambda x, a, b: sosfiltfilt(butter(2, [a, b], 'band', fs=SR, output='sos'),
 def ogg(wav, name): subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', wav, '-c:a', 'libvorbis', '-q:a', '8', f'{out}/{name}.ogg'], check=True)
 for a, b in (('remainder_scream_v3_loop', 'scream'), ('camera_drop', 'drop')): ogg(src + a + '.wav', b)
 BASS = True                                                      # approved by the user.  False gives the steps back as they were; the volumes in Ears.luau (LOUD, LAST) go with it
-def bass(x, T, L, much, drive, warm, mid, cut, top, hold, fall): # every step gets its boom, then the boom lets go before the next one lands: BOOM, BOOM, not one long rumble
-    f = lambda y, k, c, o=2: sosfiltfilt(butter(o, c, k, fs=SR, output='sos'), y); n = len(x); y = np.r_[x, x, x]; low = f(y, 'low', cut, 3); rest = y - low; low = low / np.abs(low).max(); e = np.zeros(3 * n)
-    for a in np.sort(np.r_[[np.asarray(T) + k * L for k in range(-1, 4)]].ravel()):
-        i, j = max(0, int((a - .03) * SR)), min(3 * n, int((a + 1.6) * SR)); q = np.arange(i, j) / SR - a
-        if j > i: e[i:j] = np.maximum(e[i:j], np.clip((q + .03) / .02, 0, 1) * np.exp(-np.maximum(q - hold, 0) / fall))
-    boom = much * f(.95 * np.tanh(low * drive) * e, 'low', 170); h = f(f(np.maximum(np.tanh(low * 3.2), 0) ** 2 * e, 'high', 110), 'low', 340)   # h: the same bass an octave up, about as deep as a tablet goes
-    return (boom + h / np.abs(h).max() * warm + rest * mid + f(y, 'high', 1200) * top)[n:2 * n]                                                 # the top of the step stays, or it would sound far off
 # in the game he is quicker than in the videos: every step is the approved recording, untouched, only sooner; its tail hands over to the next one
 from pace import RUN_X, WALK_X, PROWL_X; sys.path.insert(0, os.path.join(src, '../source')); from shots5 import RUN_T, RUN_L; from wshots import WT, WL
 def closer(x, T, L, X, pre=.008, over=.045):
