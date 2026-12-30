@@ -2,6 +2,7 @@
 import cloud, glob, json, os, re, sys
 ours = set(map(str, json.load(open(os.path.join(cloud.HERE, 'assets/ids.json'))).values())); used = set(ours)
 for f in glob.glob(os.path.join(cloud.HERE, 'src/**/*.luau'), recursive=True): used |= set(re.findall(r'\b\d{9,16}\b', open(f).read()))
+used.discard('4294967296')                                       # 2 to the 32nd, for the dice in Rooms.luau: a sum, not a picture
 bad = outside = 0
 for i in sorted(used):
     a = cloud.call('GET', '/assets/v1/assets/' + i); state = (a.get('moderationResult') or {}).get('moderationState')
