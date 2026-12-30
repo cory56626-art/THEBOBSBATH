@@ -1,4 +1,4 @@
-# the pool rooms' white tiles, the small blue ones under the water and the light that dances on the ceiling.  python pool_textures.py OUTDIR
+# the pool rooms' white tiles, the small blue ones under the water and the light that dances on the ceiling, and what the water mirrors.  python pool_textures.py OUTDIR
 import sys, numpy as np
 from scipy.ndimage import gaussian_filter as gf
 from PIL import Image
@@ -25,3 +25,14 @@ for _ in range(46):
 h /= h.std(); q = 2600000; px, py = r.uniform(0, m, (2, q)); gx, gy = [(np.roll(h, -1, k) - np.roll(h, 1, k)) / 2 for k in (1, 0)]; ix, iy = px.astype(int), py.astype(int); F = 420
 light = np.histogram2d((py + F * gy[iy, ix]) % m, (px + F * gx[iy, ix]) % m, m, ((0, m), (0, m)))[0]; light = gf(light, 2.4, mode='wrap'); light /= light.mean(); a = np.clip((light - .8) / 2.6, 0, 1) ** .85
 Image.fromarray(np.dstack([np.full((m, m), 235), np.full((m, m), 255), np.full((m, m), 250), a * 255]).astype(np.uint8)).save(f'{out}/shimmer.png')
+# what the water mirrors: a tiled ceiling with rows of lamps, seen from the water, as a sky.  The same on all four sides
+def ceiling(d):                                                  # d: which way you look, one row each
+    up = np.maximum(d[..., 1], 1e-4); t = 17 / up; x, z = d[..., 0] * t, d[..., 2] * t; far = np.hypot(x, z)
+    cell = lambda v, s: np.abs((v / s) % 1 - .5) * s             # how far from the middle of a square
+    gap = np.maximum(cell(x, 24), cell(z, 24)); lamp = 1 / (1 + np.exp((gap - 2.3) * 9)); halo = np.exp(-np.maximum(gap - 2.2, 0) / 2.6)
+    joint = np.exp(-((1.5 - np.maximum(cell(x, 3), cell(z, 3))) / .10) ** 2) * np.exp(-far / 30)
+    see = np.exp(-(far / 95) ** 2); v = (.26 * (1 - .35 * joint) + .20 * halo) * (1 - lamp) + 1.0 * lamp
+    v = (v * see + .24 * (1 - see)) * np.where(d[..., 1] > 0, 1, .5); return np.clip(enc(np.clip(v[..., None] * np.array([.90, 1, .985]), 0, 1)), 0, 1)
+s = 2; m = 512; q = ((np.mgrid[0:m * s, 0:m * s] + .5) / (m * s) * 2 - 1); one = np.ones((m * s, m * s))
+for name, d in dict(skyside=np.dstack([q[1], -q[0], -one]), skytop=np.dstack([q[1], one, q[0]])).items():
+    c = ceiling(d / np.linalg.norm(d, axis=2)[..., None]).reshape(m, s, m, s, 3).mean((1, 3)); Image.fromarray((c * 255 + .5).astype(np.uint8)).save(f'{out}/{name}.png')

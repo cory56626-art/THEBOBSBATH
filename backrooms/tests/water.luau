@@ -76,6 +76,7 @@ end
 local body2 = RS.Bodies.Remainder:Clone()
 local need = Halls.samples()
 for _, s in Ears.load(body2:FindFirstChild("RootPart", true)) do table.insert(need, s) end
+table.insert(need, Mood.state().sky)
 for _, s in Mood.state().laps do table.insert(need, s) end
 for _, s in Mood.state().drips do table.insert(need, s) end
 local bad = {}

@@ -25,6 +25,7 @@ local Lamps = require(Client:WaitForChild("Lamps"))
 local Halls = require(Client:WaitForChild("Halls"))
 local Limp = require(Client:WaitForChild("Limp"))
 local Body = require(Client:WaitForChild("Body"))
+local Legs = require(Client:WaitForChild("Legs"))
 local Mood = require(Client:WaitForChild("Mood"))
 local Menu = require(Client:WaitForChild("Menu"))
 local net = ReplicatedStorage:WaitForChild("Net")
@@ -62,26 +63,12 @@ do
 end
 
 local began = workspace:GetServerTimeNow()
-local speed, running, still = 0, false, 0
+local speed = 0
 local held: { at: any, from: CFrame, since: number, sure: boolean, off: boolean }? = nil
 local limp: any = nil -- the body he has, yours or somebody else's
 local fresh = 0 -- when this tape began, for the fade in
 
-local function setRunning(on: boolean)
-	running = on
-	Screen.running(on)
-end
-if Screen.button then
-	Screen.button.InputBegan:Connect(function(i)
-		if i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseButton1 then setRunning(not running) end
-	end)
-end
-UserInputService.InputBegan:Connect(function(i, used)
-	if not used and (i.KeyCode == Enum.KeyCode.LeftShift or i.KeyCode == Enum.KeyCode.ButtonL3) then setRunning(true) end
-end)
-UserInputService.InputEnded:Connect(function(i)
-	if i.KeyCode == Enum.KeyCode.LeftShift then setRunning(false) end
-end)
+Legs.load(Screen.button, Screen.running)
 
 local function parts(): (BasePart?, Humanoid?, Model?)
 	local c = me.Character
@@ -97,7 +84,7 @@ local function wakeUp(tape: number)
 		limp = nil
 	end
 	Eyes.forget()
-	setRunning(false)
+	Legs.stop()
 	local cam = workspace.CurrentCamera
 	cam.CameraType = Enum.CameraType.Custom
 	local _, human = parts()
@@ -178,13 +165,8 @@ RunService:BindToRenderStep("Tape", Enum.RenderPriority.Camera.Value + 1, functi
 	if root and human then
 		local v = root.AssemblyLinearVelocity
 		speed = math.sqrt(v.X * v.X + v.Z * v.Z)
-		if running and human.MoveDirection.Magnitude < 0.1 then
-			still += dt
-			if still > 0.35 and touch then setRunning(false) end
-		else
-			still = 0
-		end
-		local want = (running and Pace.run or Pace.walk) * Ears.drag(root.Position.X, root.Position.Z)
+		Legs.step(dt, human.MoveDirection.Magnitude > 0.1, root.Position.X, root.Position.Z)
+		local want = (Legs.running and Pace.run or Pace.walk) * Ears.drag(root.Position.X, root.Position.Z)
 		human.WalkSpeed += (want - human.WalkSpeed) * (1 - math.exp(-dt * 7))
 		-- the camera is held 1.5 metres up, whoever you are
 		human.CameraOffset = Vector3.new(0, 4.55 - (human.HipHeight + root.Size.Y + 0.5), 0)
@@ -298,6 +280,7 @@ RunService:BindToRenderStep("Tape", Enum.RenderPriority.Camera.Value + 1, functi
 	if dt > 1 / 40 then slow += 1 end
 	if os.clock() - clockAt > 15 then
 		note:FireServer(string.format("%d frames a second, %d slow, lamps %d (step %d), blocks %d, walls %d, %s, %s, quality %s, screen %dx%d", math.round(frames / (os.clock() - clockAt)), slow, Lamps.lit, Lamps.ease, Halls.up, Halls.parts, Mood.wet > 0.5 and "in the pools" or string.format("%.0f from the pools", Mood.near), touch and "touch" or "keys", tostring(UserSettings():GetService("UserGameSettings").SavedQualityLevel), cam.ViewportSize.X, cam.ViewportSize.Y))
+		note:FireServer(Legs.note())
 		frames, slow, clockAt = 0, 0, os.clock()
 	end
 end)

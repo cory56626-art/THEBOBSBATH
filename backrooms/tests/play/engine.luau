@@ -258,7 +258,7 @@ function Engine.open(placeFile: string, options: any)
 	local EVENTS = {}
 	for class, names in {
 		Instance = "Changed ChildAdded ChildRemoved DescendantAdded DescendantRemoving AncestryChanged Destroying AttributeChanged", BasePart = "Touched TouchEnded", RemoteEvent = "OnServerEvent OnClientEvent", UnreliableRemoteEvent = "OnServerEvent OnClientEvent", BindableEvent = "Event",
-		RunService = "Heartbeat RenderStepped PreRender PreSimulation PostSimulation PreAnimation Stepped", UserInputService = "InputBegan InputChanged InputEnded TouchStarted TouchMoved TouchEnded WindowFocusReleased WindowFocused LastInputTypeChanged GamepadConnected GamepadDisconnected JumpRequest TouchTap",
+		RunService = "Heartbeat RenderStepped PreRender PreSimulation PostSimulation PreAnimation Stepped", UserInputService = "InputBegan InputChanged InputEnded TouchStarted TouchMoved TouchEnded WindowFocusReleased WindowFocused LastInputTypeChanged GamepadConnected GamepadDisconnected JumpRequest TextBoxFocused TextBoxFocusReleased TouchTap",
 		Players = "PlayerAdded PlayerRemoving", TextChatCommand = "Triggered", ScriptContext = "Error", Humanoid = "Died StateChanged HealthChanged Running FreeFalling Landed Jumping", GuiButton = "Activated MouseButton1Click MouseButton1Down MouseButton1Up", GuiObject = "InputBegan InputEnded InputChanged MouseEnter MouseLeave", AudioPlayer = "Ended Looped", HapticEffect = "Ended", AudioTextToSpeech = "Ended Looped",
 		Player = "CharacterAdded CharacterRemoving Chatted Idled", TextBox = "FocusLost Focused", GuiService = "MenuOpened MenuClosed",
 	} do EVENTS[class] = {} for n in string.gmatch(names, "%S+") do EVENTS[class][n] = true end end

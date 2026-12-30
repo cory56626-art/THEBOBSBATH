@@ -1,0 +1,98 @@
+--!strict
+-- Walking or running?  Shift (held down), the Run button and a gamepad's left stick (a press, until you stand still) all end up here.
+-- Roblox also tells a button about a finger that only slides over it while you look around, and that used to switch the running on or off by
+-- itself.  A finger counts here only if it came down on the button.
+local UserInputService = game:GetService("UserInputService")
+local STILL = 0.35 -- seconds of standing still that end a run started with a press
+local Legs = { running = false }
+local shown: (boolean) -> () = function() end
+local shift, press = false, false -- the two ways to run
+local still = 0
+local down: { [InputObject]: number } = {} -- since when each finger is on the screen
+local count = { shift = 0, press = 0, slid = 0 }
+local ran, whole, most, clock = 0, 0, 0, 0
+local trail: { { at: number, x: number, z: number } } = {}
+
+local function settle()
+	local on = shift or press
+	if on ~= Legs.running then
+		Legs.running = on
+		shown(on)
+	end
+end
+function Legs.stop()
+	shift, press, still = false, false, 0
+	settle()
+end
+
+function Legs.load(button: GuiButton?, show: (boolean) -> ())
+	shown = show
+	if button then
+		button.InputBegan:Connect(function(i)
+			if i.UserInputType == Enum.UserInputType.Touch then
+				-- (by the time this runs a quick finger may already be marked as moving, so go by when it came down)
+				local since = down[i]
+				if since and os.clock() - since > 0.03 or not since and i.UserInputState ~= Enum.UserInputState.Begin then
+					count.slid += 1
+					return
+				end
+			elseif i.UserInputType ~= Enum.UserInputType.MouseButton1 then
+				return
+			end
+			count.press += 1
+			press, shift, still = not Legs.running, false, 0
+			settle()
+		end)
+	end
+	UserInputService.InputBegan:Connect(function(i, used)
+		if i.UserInputType == Enum.UserInputType.Touch then
+			down[i] = os.clock()
+		elseif not used and i.KeyCode == Enum.KeyCode.LeftShift then
+			count.shift += 1
+			shift = true
+			settle()
+		elseif not used and i.KeyCode == Enum.KeyCode.ButtonL3 then
+			count.press += 1
+			press, still = true, 0
+			settle()
+		end
+	end)
+	UserInputService.InputEnded:Connect(function(i)
+		if i.UserInputType == Enum.UserInputType.Touch then
+			down[i] = nil
+		elseif i.KeyCode == Enum.KeyCode.LeftShift then
+			Legs.stop()
+		end
+	end)
+	-- a key let go of while you type or while the game isn't in front is never heard of
+	UserInputService.TextBoxFocused:Connect(Legs.stop)
+	UserInputService.WindowFocusReleased:Connect(Legs.stop)
+end
+
+-- once a frame.  going: you are pushing the stick or a key
+function Legs.step(dt: number, going: boolean, x: number, z: number)
+	still = going and 0 or still + dt
+	if press and still > STILL then
+		press = false
+		settle()
+	end
+	whole += dt
+	clock += dt
+	if Legs.running and going then ran += dt end
+	-- how fast you really move over the floor, over a quarter of a second; being put somewhere else doesn't count
+	local last = trail[#trail]
+	if last and (x - last.x) ^ 2 + (z - last.z) ^ 2 > 36 then table.clear(trail) end
+	table.insert(trail, { at = clock, x = x, z = z })
+	while clock - trail[1].at > 0.3 do table.remove(trail, 1) end
+	local first = trail[1]
+	if clock - first.at > 0.2 then most = math.max(most, math.sqrt((x - first.x) ^ 2 + (z - first.z) ^ 2) / (clock - first.at)) end
+end
+
+-- for the notes: what happened since the last time
+function Legs.note(): string
+	local s = string.format("ran %.0f%%, fastest %.1f, shift %d, button %d, slid over the button %d", whole > 0 and ran / whole * 100 or 0, most, count.shift, count.press, count.slid)
+	ran, whole, most = 0, 0, 0
+	count.shift, count.press, count.slid = 0, 0, 0
+	return s
+end
+return Legs

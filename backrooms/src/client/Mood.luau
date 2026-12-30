@@ -5,6 +5,7 @@ local Lighting = game:GetService("Lighting")
 local SoundService = game:GetService("SoundService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Assets = require(Shared:WaitForChild("Assets"))
 local Glow = require(Shared:WaitForChild("Glow"))
 local Place = require(Shared:WaitForChild("Place"))
 local Pools = require(Shared:WaitForChild("Pools"))
@@ -24,6 +25,7 @@ local WET = { ambient = Color3.new(Glow.ambient[1], Glow.ambient[2], Glow.ambien
 local CLEAR, FULL = 220, 300 -- studs from a doorway: nearer than this none at all, further than that as always
 
 local bloom, grade
+local sky: Sky
 local laps: { Sound } = {}
 local drips: { Sound } = {}
 local at: Attachment
@@ -46,6 +48,12 @@ end
 
 function Mood.load(): { Instance }
 	bloom, grade = Lighting:WaitForChild("Bloom") :: BloomEffect, Lighting:WaitForChild("Grade") :: ColorCorrectionEffect
+	-- Water only ever mirrors the sky.  There is none in here, so the sky is a picture of a tiled ceiling with rows of lamps (tools/pool_textures.py):
+	-- no brighter than the real one, so the water can never outshine the room
+	sky = Instance.new("Sky")
+	local side, top = "rbxassetid://" .. Assets.skyside, "rbxassetid://" .. Assets.skytop
+	sky.SkyboxBk, sky.SkyboxFt, sky.SkyboxLf, sky.SkyboxRt, sky.SkyboxUp, sky.SkyboxDn = side, side, side, side, top, top
+	sky.StarCount, sky.CelestialBodiesShown = 0, false
 
 	local group = Instance.new("SoundGroup")
 	group.Name = "Water"
@@ -73,7 +81,7 @@ function Mood.load(): { Instance }
 		s.PlaybackRegion = NumberRange.new(d[2], d[3])
 		drips[i] = s
 	end
-	return { laps[1], drips[1], drips[#drips] }
+	return { sky, laps[1], drips[1], drips[#drips] }
 end
 
 -- the nearest way in
@@ -114,6 +122,8 @@ function Mood.step(now: number, dt: number, eye: Vector3, jump: boolean?, quiet:
 		local glow = inside and 0 or math.clamp((d - CLEAR) / (FULL - CLEAR), 0, 1)
 		bloom.Enabled = glow > 0
 		bloom.Intensity = DRY.bloom * glow
+		local want = (inside or d < 170) and Lighting or nil
+		if sky.Parent ~= want then sky.Parent = want end
 	end
 	local out = way and not inside and math.clamp(1 - math.sqrt((way[1] - eye.X) ^ 2 + (way[2] - eye.Z) ^ 2) / FAR, 0, 1) or 0
 	local loud = quiet and 0 or math.max(v, out ^ 1.6 * 0.8)
@@ -145,5 +155,5 @@ function Mood.step(now: number, dt: number, eye: Vector3, jump: boolean?, quiet:
 	end
 end
 
-Mood.state = function() return { laps = laps, drips = drips, dull = dull, bloom = bloom } end
+Mood.state = function() return { laps = laps, drips = drips, dull = dull, bloom = bloom, sky = sky } end
 return Mood

@@ -34,7 +34,7 @@ end
 local function water()
 	local terrain = workspace.Terrain
 	terrain.WaterColor = Color3.fromRGB(98, 188, 186)
-	terrain.WaterTransparency, terrain.WaterReflectance = 0.86, 0 -- nothing to mirror, and no glints (Mood)
+	terrain.WaterTransparency, terrain.WaterReflectance = 0.86, 0.22 -- it mirrors a tiled ceiling with lamps (Mood)
 	terrain.WaterWaveSize, terrain.WaterWaveSpeed = 0.035, 6
 	for _, b in Pools.fill() do
 		local lo = Vector3.new(b[1] // 4 * 4, b[2] // 4 * 4, b[3] // 4 * 4)
