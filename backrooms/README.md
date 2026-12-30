@@ -58,6 +58,7 @@ Four areas inside the big building: white tiles, still water, archways, wells th
 - The chase is loud. His footsteps are muffled only when there's a wall between you
 - He is all black, no face
 - No entities in places that have none
+- Nothing from outside (Roblox's marketplace or anywhere else) goes in without checking it first and telling the user: who made it, has Roblox approved it, no scripts hidden in it. Before every publish `python tools/safe.py` and `lune run tools/safe.luau GAME.rbxl`
 
 ## Checks (Lune 0.10.5 or newer; run from this folder)
 - `tests/play/lives.luau run|stand MINUTES SEED` plays whole lives with both halves of the game in a pretend Roblox (`PLACE=file.rbxl`)
