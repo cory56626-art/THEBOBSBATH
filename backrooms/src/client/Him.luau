@@ -49,7 +49,8 @@ local standing = 1
 local gaze = 0 -- how far round he looks while he searches
 local grabbing = 0 -- how far the long hand is out for you: 0 the way he always runs, 1 at your face
 local FAR, CLOSE = 26, 9 -- studs from you where that begins, and where it is all the way
-local GRAB = { { "RightUpperArm", 34 }, { "RightForearm", 14 }, { "RightPalm", -2 } } -- degrees further up, each of them in all
+local face = Vector3.zero -- where your face is, or was
+local SHOULDER, ELBOW = { { "RightUpperArm", 1 } }, { { "RightForearm", 1 } }
 -- which parts turn with his head, and how much of the way they have gone by then
 local ALONE = { { "Head", 1 } }
 local MOVING = { { "Chest", 0.2 }, { "Neck", 0.55 }, { "Head", 1 } }
@@ -237,9 +238,9 @@ function Him.step(serverNow: number, dt: number, target: Vector3?)
 	for i = 1, N do shown[i] = a[i] end
 
 	-- his head stays on you; and while he has nobody, it goes round looking, and where it points is what he can see
-	local function upTo(last: number): CFrame
+	local function upTo(last: number, line: { number }?): CFrame
 		local at = cf * Him.base
-		for _, i in chain do
+		for _, i in line or chain do
 			at = at * rest[i] * a[i]
 			if i == last then break end
 		end
@@ -268,11 +269,11 @@ function Him.step(serverNow: number, dt: number, target: Vector3?)
 	if not target and mode ~= "catch" and mode ~= "run" then round = Look.at(mode, age, now.count) end
 	gaze += (round - gaze) * (1 - math.exp(-dt * (round ~= 0 and 16 or 7)))
 	-- the rest of him goes some of the way: it is his whole top that turns, not a head on a stick
-	local function swing(axis: Vector3, angle: number, with: { any })
+	local function swing(axis: Vector3, angle: number, with: { any }, line: { number }?)
 		local done = 0
 		for _, s in with do
 			local i = INDEX[s[1]]
-			local r = upTo(i).Rotation
+			local r = upTo(i, line).Rotation
 			a[i] = a[i] * (r:Inverse() * CFrame.fromAxisAngle(axis, angle * (s[2] - done)) * r)
 			done = s[2]
 		end
@@ -286,11 +287,22 @@ function Him.step(serverNow: number, dt: number, target: Vector3?)
 	local angle = look.Magnitude
 	if angle > 1e-3 then swing(cf:VectorToWorldSpace(look / angle), angle, mode == "catch" and ALONE or MOVING) end
 
-	-- the closer he gets, the further he reaches
+	-- the closer he gets, the more that long hand comes for your face
 	local out = 0
-	if target and mode == "run" then out = ease((FAR - (Vector3.new(target.X, 0, target.Z) - Vector3.new(cf.X, 0, cf.Z)).Magnitude) / (FAR - CLOSE)) end
+	if target and mode == "run" then
+		out = ease((FAR - (Vector3.new(target.X, 0, target.Z) - Vector3.new(cf.X, 0, cf.Z)).Magnitude) / (FAR - CLOSE))
+		face = target + cf.RightVector * 0.8 - Vector3.yAxis * 0.4 -- just past your cheek: right in front of the camera you would see nothing but black
+	end
 	grabbing += (out - grabbing) * (1 - math.exp(-dt * 6))
-	if grabbing > 1e-3 and mode ~= "catch" then swing(cf.RightVector, math.rad(1) * grabbing, GRAB) end
+	if grabbing > 1e-3 and mode ~= "catch" then
+		for _, joint in { { SHOULDER, 0.85 }, { ELBOW, 0.6 } } do
+			local with = joint[1] :: any
+			local at = upTo(INDEX[with[1][1]], arm).Position
+			local from, to = (upTo(INDEX.RightPalm, arm).Position - at).Unit, (face - at).Unit
+			local axis = from:Cross(to)
+			if axis.Magnitude > 1e-3 then swing(axis.Unit, math.min(math.acos(math.clamp(from:Dot(to), -1, 1)), 1.4) * grabbing * (joint[2] :: number), with, arm) end
+		end
+	end
 
 	Loose.step(dt, cf, a, mode == "catch", mode == "catch" and clip == "drag")
 	Him.head = upTo(HEAD).Position

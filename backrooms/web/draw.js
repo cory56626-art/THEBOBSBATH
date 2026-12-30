@@ -1,0 +1,113 @@
+// Everything you see: three.js, our own shaders, the light worked out by baker.js
+'use strict'
+const Draw = canvas => {
+	const T = THREE, gl = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
+	gl.outputColorSpace = T.LinearSRGBColorSpace; T.ColorManagement.enabled = false; gl.autoClear = true
+	const scene = new T.Scene(), cam = new T.PerspectiveCamera(66, 1, .08, 560); cam.matrixAutoUpdate = false
+	const U = { fog: { value: new T.Color() }, gone: { value: 330 }, amb: { value: new T.Color() }, over: { value: 1.07 }, eye: { value: new T.Vector3() }, time: { value: 0 }, lamps: { value: 1 }, wet: { value: 0 } }
+	const pics = {}, pic = (n, o = {}) => pics[n] || (pics[n] = (() => { const t = new T.TextureLoader().load('t/' + n, () => { t.ready = true }); t.flipY = false; t.wrapS = t.wrapT = o.clamp ? T.ClampToEdgeWrapping : T.RepeatWrapping; t.anisotropy = o.clamp ? 1 : 8; t.colorSpace = T.NoColorSpace; return t })())
+	const COMMON = `
+precision highp float; uniform vec3 fog, amb, eye; uniform float gone, over, time, lamps, wet;
+vec3 lin(vec3 c) { return c * (c * (c * .305306011 + .682171111) + .012522878); }
+vec3 show(vec3 c, float d) { c *= over; c = mix(c, fog, clamp((d - 20.) / (gone - 20.), 0., 1.)); c = max(c, 0.); vec3 s = 1.055 * pow(c, vec3(.41666)) - .055; s = mix(c * 12.92, s, step(.0031308, c)); return clamp((s - .5) * 1.05 + .5, 0., 1.); }
+`
+	const ROOM_V = `
+attribute vec4 l; attribute vec4 d; varying vec2 t; varying vec3 n, w, dir; varying vec4 e;
+void main() { t = uv; n = normal; dir = d.xyz; e = l; vec4 p = modelMatrix * vec4(position, 1.); w = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }`
+	const ROOM_F = COMMON + `
+uniform sampler2D map, bump, dirt, waves; uniform vec2 much; uniform float flick, shine, wide; uniform vec3 tint; varying vec2 t; varying vec3 n, w, dir; varying vec4 e;
+float caustic(vec2 p) { float a = texture2D(waves, p / 21. + vec2(time * .013, time * .009)).a, b = texture2D(waves, p / 21. * 1.13 + vec2(-time * .011, time * .015)).a; return a * b * 2.6; }
+void main() {
+	vec3 N = normalize(n), V = eye - w; float far = length(V); V /= far;
+	vec3 a = lin(texture2D(map, t).rgb) * tint;
+	#ifdef DIRT
+	vec4 g = texture2D(dirt, t * much); a = mix(a, lin(g.rgb), g.a);
+	#endif
+	bool lying = abs(N.y) > .5; vec3 X = lying ? vec3(1., 0., 0.) : normalize(vec3(N.z, 0., -N.x)), Y = lying ? vec3(0., 0., -sign(N.y)) : cross(N, X);
+	vec3 q = texture2D(bump, t).xyz * 2. - 1.; float fade = clamp(1.6 - far / 60., .25, 1.); vec3 M = normalize(N * max(q.z, .1) + (X * q.x + Y * q.y) * fade * 1.25);
+	vec3 E = e.rgb * e.rgb * 4. + e.a * e.a * 4. * flick * vec3(1., .904, .682); E *= lamps;
+	vec3 L = length(dir) > .1 ? normalize(dir) : N; float bend = clamp(max(dot(M, L), 0.) / max(dot(N, L), .22), 0., 2.2);
+	vec3 A = amb * (1. + .35 * (dot(M, N) - 1.) * 4.);
+	vec3 c = a * (A + E * bend);
+	vec3 h = normalize(L + V); float sp = pow(max(dot(M, h), 0.), shine > .5 ? 90. : 14.) * (shine > .5 ? 1.1 : .05); c += E * sp * (.25 + .75 * pow(1. - max(dot(M, V), 0.), 3.));
+	#ifdef POOL
+	float fr = pow(1. - max(dot(M, V), 0.), 4.); c += (amb * .35 + E * .25) * fr * .5 * step(-.55, w.y);
+	if (w.y < -.55) { float down = -.55 - w.y, way = down + down / max(.12, V.y); c += a * caustic(w.xz) * vec3(.75, 1., .95) * .55 * step(.5, N.y); c *= exp(-way * vec3(.13, .028, .03)); c += vec3(.0, .05, .05) * (1. - exp(-way * .05)); }
+	#ifdef WETCEIL
+	c += a * caustic(w.xz) * vec3(.8, 1., .95) * .32;
+	#endif
+	#endif
+	gl_FragColor = vec4(show(c, far), 1.);
+}`
+	const uni = o => ({ ...U, ...o })
+	const room = (map, bump, tint, o = {}) => new T.ShaderMaterial({ vertexShader: ROOM_V, fragmentShader: ROOM_F, uniforms: uni({ map: { value: pic(map) }, bump: { value: pic(bump) }, dirt: { value: o.dirt ? pic(o.dirt) : null }, waves: { value: o.pool ? pic('shimmer.png') : null }, much: { value: new T.Vector2(...(o.much || [1, 1])) }, flick: { value: 1 }, shine: { value: o.shine || 0 }, wide: { value: 3 }, tint: { value: new T.Color(...tint) } }), defines: { ...(o.dirt ? { DIRT: 1 } : {}), ...(o.pool ? { POOL: 1 } : {}), ...(o.wet ? { WETCEIL: 1 } : {}) } })
+	const flat = (frag, o = {}) => new T.ShaderMaterial({ vertexShader: 'varying vec2 t; varying vec3 w; attribute float kind; varying float k; void main() { t = uv; k = kind; vec4 p = modelMatrix * vec4(position, 1.); w = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }', fragmentShader: COMMON + frag, uniforms: uni(o.u || {}), transparent: true, depthWrite: false, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: o.off || -1, polygonOffsetUnits: -2 })
+	const LOOK = {
+		wall: room('wall.jpg', 'wall_n.jpg', [1, 1, 1], { dirt: 'grime.png', much: [.25, 3 / 9.15] }), trim: room('white.png', 'flat.png', [.5, .43, .25]),
+		carpet: room('carpet.jpg', 'carpet_n.jpg', [1, 1, 1], { dirt: 'stains.png', much: [4 / 36, 4 / 36] }), ceiling: room('ceiling.jpg', 'ceiling_n.jpg', [1, 1, 1], { dirt: 'damp.png', much: [14.4 / 48, 14.4 / 48] }),
+		tile: room('tile.jpg', 'tile_n.jpg', [1, 1, 1], { pool: 1, shine: 1 }), mosaic: room('mosaic.jpg', 'mosaic_n.jpg', [1, 1, 1], { pool: 1, shine: 1 }), wetceiling: room('tile.jpg', 'tile_n.jpg', [1, 1, 1], { pool: 1, shine: 1, wet: 1 }),
+		shade: flat('varying vec2 t; varying vec3 w; void main() { vec2 d = abs(t - .5) * 2.; float r = clamp(1. - length(d), 0., 1.); gl_FragColor = vec4(0., 0., 0., .6 * pow(r, 2.2)); }', { off: -2 }),
+	}
+	const lampU = { lens: { value: pic('lens.png', { clamp: 1 }) }, flick: { value: 1 } }
+	const LAMP = new T.ShaderMaterial({ vertexShader: 'attribute float kind; varying float k; varying vec2 t; varying vec3 w; void main() { t = uv; k = kind; vec4 p = modelMatrix * vec4(position, 1.); w = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }', fragmentShader: COMMON + 'uniform sampler2D lens; uniform float flick; varying float k; varying vec2 t; varying vec3 w; void main() { float on = k > 1.5 && k < 2.5 ? flick : k > .5 ? 1. : 0.; on *= mix(1., min(lamps, 1.2), .6); vec3 c; if (k > 2.5) { vec2 e = min(t, 1. - t); float rim = smoothstep(.0, .02, min(e.x, e.y)); c = (k > 3.5 ? vec3(.2, .8, .74) : vec3(.95, 1.02, 1.)) * (.4 + .6 * rim) * on; } else c = lin(texture2D(lens, t).rgb) * mix(vec3(.22, .21, .17), vec3(1.9, 1.85, 1.7), on); gl_FragColor = vec4(show(c, distance(eye, w) * .7), 1.); }', uniforms: uni(lampU), side: T.DoubleSide })
+	const HALO = flat('uniform float flick; varying vec2 t; varying vec3 w; varying float k; void main() { float on = k > 1.5 ? flick : 1.; float r = length((t - .5) * 2.); float a = .8 * pow(clamp(1. - r, 0., 1.), 2.) * on * min(lamps, 1.2) * clamp(1. - distance(eye, w) / 220., 0., 1.); gl_FragColor = vec4(1., .955, .8, a); }', { u: { flick: lampU.flick } })
+	const WATER = flat(`varying vec2 t; varying vec3 w; varying float k;
+vec2 hill(vec2 p) { vec2 g = vec2(0.); g += .010 * vec2(1., .35) * cos(dot(p, vec2(1., .35)) * 1.3 + time * 1.1); g += .008 * vec2(-.5, 1.) * cos(dot(p, vec2(-.5, 1.)) * 2.1 + time * 1.4); g += .007 * vec2(.8, -.9) * cos(dot(p, vec2(.8, -.9)) * 3.3 - time * 1.9); return g; }
+void main() { vec3 V = eye - w; float far = length(V); V /= far; vec2 g = hill(w.xz) * clamp(40. / far, .15, 1.); vec3 N = normalize(vec3(-g.x, 1., -g.y)); float c = max(dot(N, V), 0.), f = .02 + .98 * pow(1. - c, 5.); vec3 R = reflect(-V, N);
+	vec2 q = w.xz + R.xz / max(R.y, .06) * 18.; vec2 s = abs(fract(q / 24.) - .5) * 24.; float soft = .25 + length(q - w.xz) * .02; float lamp = smoothstep(2.6 + soft, 2.6 - soft, max(s.x, s.y)) * exp(-length(q - w.xz) / 160.); vec2 j = abs(fract(q / 1.5) - .5); float line = smoothstep(.46, .5, max(j.x, j.y)) * exp(-length(q - w.xz) / 40.);
+	vec3 sky = amb * (.75 - .18 * line) + lamp * 1.1; gl_FragColor = vec4(show(mix(vec3(.02, .10, .10), sky, clamp(f * 1.6, 0., 1.)), far * .6), clamp(.10 + f * 1.25, 0., .93)); }`, { off: 0 })
+	WATER.depthTest = true; WATER.polygonOffset = false
+	const pieces = new Map()
+	const geo = s => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(s.p, 3)); g.setAttribute('normal', new T.BufferAttribute(s.n, 4, true)); g.setAttribute('uv', new T.BufferAttribute(s.t, 2)); g.setAttribute('l', new T.BufferAttribute(s.l, 4, true)); g.setAttribute('d', new T.BufferAttribute(s.d, 4, true)); g.setIndex(new T.BufferAttribute(s.i, 1)); g.computeBoundingSphere(); return g }
+	const quads = (list, up) => { // x, y, z, half wide, half deep, kind
+		const p = [], t = [], k = [], i = []
+		for (const [x, y, z, w, d, c] of list) { const n = p.length / 3; p.push(x - w, y, z - d, x + w, y, z - d, x - w, y, z + d, x + w, y, z + d); t.push(0, 0, 1, 0, 0, 1, 1, 1); k.push(c, c, c, c); i.push(n, n + 1, n + 2, n + 1, n + 3, n + 2) }
+		const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(t, 2)); g.setAttribute('kind', new T.Float32BufferAttribute(k, 1)); g.setIndex(i); g.computeBoundingSphere(); return g
+	}
+	const flicks = seed => { const t = U.time.value, n = R.noise(t * 1.3, seed) + .6 * R.noise(t * 11, seed + 9); return n > .42 ? .08 : n > .3 ? .55 : 1 }
+	const add = m => {
+		const g = new T.Group(), seed = m.px * 7.13 + m.pz * 3.77 + .5; g.position.set(m.px * 144, 0, m.pz * 144)
+		const put = (geom, mat, order) => { const q = new T.Mesh(geom, mat); q.renderOrder = order || 0; if (mat.uniforms.flick) q.onBeforeRender = () => { mat.uniforms.flick.value = flicks(seed); mat.uniformsNeedUpdate = true }; g.add(q); return q }
+		for (const k in m.sheets) put(geo(m.sheets[k]), LOOK[k], k === 'shade' ? 1 : 0)
+		if (m.lamps.length) { put(quads(m.lamps), LAMP); const h = m.lamps.filter(l => l[5] === 1 || l[5] === 2).map(l => [l[0], l[1] - .03, l[2], 6, 5, l[5]]); if (h.length) put(quads(h), HALO, 2) }
+		if (m.water) { const [a, b, c, d, y] = m.water; put(quads([[(a + c) / 2, y, (b + d) / 2, (c - a) / 2, (d - b) / 2, 0]]), WATER, 3) }
+		g.updateMatrixWorld(true); g.traverse(o => { o.matrixAutoUpdate = false }); scene.add(g); pieces.set(m.px * 10 + m.pz, g)
+	}
+	const drop = k => { const g = pieces.get(k); scene.remove(g); g.traverse(o => { if (o.geometry) o.geometry.dispose() }); pieces.delete(k) }
+
+	// Remainder: black all over.  Only the edges of him ever catch a little light
+	let him, bones = new Float32Array(21 * 16)
+	const skin = raw => {
+		const dv = new DataView(raw), n = dv.getUint32(0, true), m = dv.getUint32(4, true), lo = [8, 12, 16].map(i => dv.getFloat32(i, true)), hi = [20, 24, 28].map(i => dv.getFloat32(i, true)); let at = 32
+		const q = new Uint16Array(raw, at, n * 3), p = new Float32Array(n * 3); for (let i = 0; i < n * 3; i++) p[i] = lo[i % 3] + q[i] / 65535 * (hi[i % 3] - lo[i % 3]); at += n * 6; at += -(n * 6) & 3
+		const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(p, 3)); g.setAttribute('normal', new T.BufferAttribute(new Int8Array(raw, at, n * 4), 4, true)); at += n * 4
+		g.setAttribute('j', new T.BufferAttribute(new Uint8Array(raw, at, n * 4), 4)); at += n * 4; g.setAttribute('b', new T.BufferAttribute(new Uint8Array(raw, at, n * 4), 4, true)); at += n * 4; g.setIndex(new T.BufferAttribute(new Uint16Array(raw, at, m * 3), 1))
+		him = new T.Mesh(g, new T.ShaderMaterial({ uniforms: uni({ bones: { value: bones } }), vertexShader: 'attribute vec4 j, b; uniform mat4 bones[21]; varying vec3 n, w; void main() { mat4 m = bones[int(j.x)] * b.x + bones[int(j.y)] * b.y + bones[int(j.z)] * b.z + bones[int(j.w)] * b.w; vec4 p = m * vec4(position, 1.); w = p.xyz; n = mat3(m) * normal; gl_Position = projectionMatrix * viewMatrix * p; }',
+			fragmentShader: COMMON + 'varying vec3 n, w; void main() { vec3 N = normalize(n), V = eye - w; float d = length(V); V /= d; float top = max(N.y, 0.), rim = pow(1. - max(dot(N, V), 0.), 4.); vec3 c = vec3(.0045) + vec3(.012, .011, .009) * top * lamps + vec3(.03, .027, .019) * rim * (.4 + .6 * top); gl_FragColor = vec4(show(c, d), 1.); }' }))
+		him.frustumCulled = false; scene.add(him)
+		foot = new T.Mesh(quads([[0, 0, 0, 1, 1, 0]]), flat('varying vec2 t; varying vec3 w; void main() { float r = length((t - .5) * 2.); gl_FragColor = vec4(0., 0., 0., .5 * pow(clamp(1. - r, 0., 1.), 1.3)); }', { off: -3 })); foot.renderOrder = 1; foot.frustumCulled = false; scene.add(foot)
+	}
+	let foot
+	// every block of your own body
+	const box = new T.BoxGeometry(1, 1, 1), bodies = new Map()
+	const BODY = c => new T.ShaderMaterial({ uniforms: uni({ tint: { value: new T.Color(...c) } }), vertexShader: 'varying vec3 n, w, q; void main() { q = position; vec4 p = modelMatrix * vec4(position, 1.); w = p.xyz; n = normalize(mat3(modelMatrix) * (normal / vec3(dot(modelMatrix[0].xyz, modelMatrix[0].xyz), dot(modelMatrix[1].xyz, modelMatrix[1].xyz), dot(modelMatrix[2].xyz, modelMatrix[2].xyz)))); gl_Position = projectionMatrix * viewMatrix * p; }',
+		fragmentShader: COMMON + 'uniform vec3 tint; varying vec3 n, w, q; void main() { vec3 tint = mix(tint, vec3(.42, .37, .32), step(.5, tint.b * 100. - floor(tint.b * 100.)) * step(q.y, -.27)); vec3 N = normalize(n); float d = distance(eye, w); vec3 e = .5 - abs(q); float edge = smoothstep(0., .03, min(max(e.x, e.y), min(max(e.y, e.z), max(e.x, e.z)))); vec3 c = tint * (amb * (.72 + .28 * N.y) + vec3(.62, .57, .45) * max(N.y, 0.) * lamps + vec3(.10, .09, .07) * max(N.z * .6 + N.x * .4, 0.)) * mix(.78, 1., edge); gl_FragColor = vec4(show(c, d), 1.); }' })
+	const SKIN = {}, colour = p => { const c = p.$Color || [.35, .35, .36], k = c.join(); return SKIN[k] || (SKIN[k] = BODY(c)) }
+	const mat = new T.Matrix4(), size = new T.Vector3(), set = (m, c) => m.set(c.a, c.b, c.c, c.x, c.d, c.e, c.f, c.y, c.g, c.h, c.i, c.z, 0, 0, 0, 1)
+	const showBodies = () => {
+		for (const [p, m] of bodies) if (p.dead) { scene.remove(m); bodies.delete(p) }
+		for (const model of workspace.kids) if (model.$Name === 'You' || model.$Name === 'Body') for (const p of model.kids) {
+			if (!p.$Size) continue
+			let m = bodies.get(p); if (!m) { m = new T.Mesh(box, colour(p)); m.matrixAutoUpdate = false; m.frustumCulled = false; bodies.set(p, m); scene.add(m) }
+			m.visible = p.$LocalTransparencyModifier !== 1 && p.$Transparency !== 1; set(m.matrix, p.$CFrame); m.matrix.scale(size.set(p.$Size.$X, p.$Size.$Y, p.$Size.$Z))
+		}
+		for (const [p, m] of bodies) if (!p.up || !p.up.up) { scene.remove(m); bodies.delete(p) }
+	}
+	return {
+		gl, scene, cam, U, pieces, add, drop, skin, pics, bones,
+		pose(i, c) { const o = i * 16, b = bones; b[o] = c.a; b[o + 1] = c.d; b[o + 2] = c.g; b[o + 3] = 0; b[o + 4] = c.b; b[o + 5] = c.e; b[o + 6] = c.h; b[o + 7] = 0; b[o + 8] = c.c; b[o + 9] = c.f; b[o + 10] = c.i; b[o + 11] = 0; b[o + 12] = c.x; b[o + 13] = c.y; b[o + 14] = c.z; b[o + 15] = 1 },
+		him(on, x, z) { if (!him) return; him.visible = foot.visible = on; foot.matrix.identity(); foot.position.set(x, .03, z); foot.scale.set(2.6, 1, 2.6) },
+		size(w, h, q) { gl.setPixelRatio(q); gl.setSize(w, h, false); cam.aspect = w / h },
+		frame(view, fov) { cam.fov = fov; cam.updateProjectionMatrix(); set(cam.matrixWorld, view); cam.matrixWorldInverse.copy(cam.matrixWorld).invert(); cam.matrixWorldAutoUpdate = false; U.eye.value.set(view.x, view.y, view.z); showBodies(); gl.setClearColor(new T.Color(...U.fog.value.toArray().map(v => v <= .0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - .055))); gl.render(scene, cam) },
+	}
+}

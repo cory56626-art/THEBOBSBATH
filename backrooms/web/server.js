@@ -1,0 +1,62 @@
+// What Main.server.luau does on Roblox, for one person: moves Remainder with the game's own Brain, Roam, Ways and Mind, wakes you up, and ends a tape
+'use strict'
+const Server = post => {
+	const Place = load('shared/Place'), Kill = load('shared/Kill'), Brain = load('server/Brain'), Roam = load('server/Roam'), Ways = load('server/Ways'), Spots = load('server/Spots')
+	const random = new Random(), num = (a, b) => random.$NextNumber(0, a, b), int = (a, b) => random.$NextInteger(0, a, b), now = () => workspace.$GetServerTimeNow(), ME = 1, SQ = Place.$squares
+	let first; do first = Place.$spot(int(12, SQ - 13), int(12, SQ - 13)); while (Place.$wet(first[1], first[2]))
+	const him = Brain.$new(first[1], first[2], num(-3, 3), now(), random), roam = Roam.$new(random)
+	const life = { tape: 0, awake: false, since: 0 }, me = { x: 0, z: 0, vx: 0, vz: 0 }
+	let away = true, count = him.$count, sent = 0, studied = false, ready = false
+	const dist = (ax, az, bx, bz) => Math.hypot(ax - bx, az - bz)
+	const hide = people => {
+		let far = -1, x = him.$x, z = him.$z
+		for (const i of [13, SQ - 14]) for (const j of [13, SQ - 14]) {
+			let s = Place.$spot(i, j)
+			while (Place.$wet(s[1], s[2])) s = Place.$spot(int(Math.max(0, i - 9), Math.min(SQ - 1, i + 9)), int(Math.max(0, j - 9), Math.min(SQ - 1, j + 9)))
+			let d = Infinity; for (const p of people) d = Math.min(d, dist(p.x, p.z, s[1], s[2])); if (d > far) { far = d; x = s[1]; z = s[2] }
+		}
+		him.$x = x; him.$z = z
+	}
+	const told = () => { const at = him.$mode === 'catch' && him.$at || him; return { mode: him.$mode, since: him.$since, who: him.$who, from: him.$from, x: at.$x, z: at.$z, yaw: at.$yaw, count: him.$count, after: him.$why === 'done with you' || undefined } }
+	const best = (pick, score) => { let b = -Infinity, at = first; for (let i = 0; i < 40; i++) { const s = pick(); if (!s || Place.$wet(s[1], s[2])) continue; const v = score(s) + num(0, 20); if (v > b) { b = v; at = s } } return at }
+	const seen = s => Place.$clear(s[1], s[2], him.$x, him.$z) ? -100 : 0
+	const bed = () => { const l = Place.$around(him.$x, him.$z, 34, 90); return best(() => l[int(1, R.len(l))], s => -Math.abs(dist(s[1], s[2], him.$x, him.$z) - 58) + seen(s)) }
+	const start = () => { const at = best(() => Place.$spot(int(12, SQ - 13), int(12, SQ - 13)), s => (away ? 0 : Math.min(dist(s[1], s[2], him.$x, him.$z), 190)) + seen(s)); if (away) hide([{ x: at[1], z: at[2] }]); return at }
+	const wake = () => {
+		const s = life.tape === 0 ? start() : bed(); life.tape++; life.since = now(); life.awake = true; me.x = s[1]; me.z = s[2]
+		if (life.tape === 1) roam.$spare(roam, ME, life.since + num(30, 50))
+		post({ t: 'woke', n: life.tape, x: s[1], z: s[2], yaw: num(-3, 3) })
+	}
+	const taken = () => {
+		life.awake = false; const since = him.$since, plan = Kill.$plan(him.$at.$x, him.$at.$z, him.$at.$yaw, () => { })
+		if (him.$mode === 'catch' && him.$since === since && !him.$plan_) him.$plan_ = plan
+		setTimeout(wake, Math.max(0, since + plan.$done - now()) * 1000)
+	}
+	setInterval(() => {
+		if (!ready) return
+		const t = now(), people = [undefined]
+		if (life.awake && t - life.since > 4) people.push(lua({ id: ME, x: me.x, z: me.z, speed: Math.hypot(me.vx, me.vz), vx: me.vx, vz: me.vz, wet: Place.$wet(me.x, me.z) }))
+		if (!studied) studied = Ways.$study(0.004)
+		if (away) { him.$last = t; if (people.length > 1 && dist(me.x, me.z, him.$x, him.$z) < 260) hide([me]) } else him.$update(him, t, people)
+		roam.$step(roam, him, t, people, 0.0015)
+		if (him.$count !== count) {
+			count = him.$count
+			if (away && him.$mode !== 'stand') away = false
+			if (him.$mode === 'catch' && him.$who === ME) taken()
+			post({ t: 'mode', info: told(), why: him.$why })
+		}
+		if (t - sent > 0.045) { sent = t; post({ t: 'where', p: [t, him.$x, him.$z, him.$yaw] }) }
+	}, 1000 / 60)
+	return m => {
+		if (m.t === 'me') { me.x = m.x; me.z = m.z; me.vx = m.vx; me.vz = m.vz }
+		else if (m.t === 'hello') { while (!Ways.$warm(him.$x, him.$z, 0.1)); ready = true; post({ t: 'hello', info: told(), places: Spots.$list.slice(1).map(s => s.$name) }); wake() }
+		else if (m.t === 'plan') post({ t: 'plan', key: m.key, plan: Kill.$plan(m.x, m.z, m.yaw, () => { }) })
+		else if (m.t === 'go') { const s = Spots.$list[m.i], at = s.$x ? [0, s.$x, s.$z] : start(); if (life.awake) { me.x = at[1]; me.z = at[2]; post({ t: 'go', x: at[1], z: at[2], yaw: s.$yaw }) } }
+		else if (m.t === 'touch') {
+			if (!life.awake || him.$mode !== 'run' || Place.$wet(me.x, me.z) || dist(me.x, me.z, him.$x, him.$z) > 11) return
+			him.$catch(him, ME, m.x, m.z, m.yaw, now())
+		}
+		// for tests: put him somewhere, looking at you
+		else if (m.t === 'here') { away = false; him.$elsewhere(him, m.x, m.z, now(), me.x, me.z) }
+	}
+}
