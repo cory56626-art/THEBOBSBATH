@@ -19,8 +19,8 @@ local run, walk, prowl, scream, hum
 local kill, drag, stomp -- the end: up to the drag in one piece, the carpet under you, the lens
 local slam, tread -- the last step before he stands still, with room to ring out
 local VOICE = 2 -- the lid below lets only so much through at once: what his voice gives up, his feet get
-local LOUD: { [string]: number } = { run = 2.6, prowl = 0.38, walk = 0.36, drag = 0.8 } -- well past the top when he runs; the lid keeps it clean.  The creeping stays under it, so near and far really sound near and far
-local LAST: { [string]: number } = { run = 2.6, prowl = 0.38, walk = 0.65, drag = 0.45 }
+local LOUD: { [string]: number } = { run = 3.6, prowl = 0.6, walk = 0.6, drag = 1.1 } -- (2.6, .38, .36, .8 without BASS in tools/sounds.py) well past the top when he runs; the lid keeps it clean.  The creeping stays under it, so near and far really sound near and far
+local LAST: { [string]: number } = { run = 3.5, prowl = 0.6, walk = 0.7, drag = 0.6 } -- (2.6, .38, .65, .45)
 local WEIGHT = 5 -- dB more of the part of a step that a phone or a tablet can play.  The deepest part of it they can't
 local steps: { Sound } = {}
 local wall = 0 -- 0 same room, 1 a wall between you
