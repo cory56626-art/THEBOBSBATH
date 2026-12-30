@@ -2,7 +2,7 @@
 """Everything this game needs from Roblox's Open Cloud.
 
   cloud.py upload FILE KIND NAME       upload a Model, Image or Audio, print its asset id
-  cloud.py publish FILE.rbxl [--save]  put a place file live (--save: keep it as a version nobody plays)
+  cloud.py publish FILE.rbxl [--save]  put a place file live (--save: keep it as a version nobody plays), once safe.py finds nothing wrong
   cloud.py run SCRIPT.luau [VERSION]   run a script inside the place on Roblox's servers, game scripts off
   cloud.py live SCRIPT.luau [VERSION]  the same inside a real private test server, game scripts on
   cloud.py versions                    the newest versions of the place
@@ -80,7 +80,19 @@ def upload(path, kind, name, about=""):
 
 
 def publish(path, live=True):
-    r = done(call("PATCH", f"/assets/v1/assets/{PLACE}", {"assetId": PLACE, "assetType": "Place", "published": live}, form=(os.path.basename(path), open(path, "rb").read(), "application/octet-stream"), timeout=900))
+    import safe
+    if not safe.check(path):
+        raise SystemExit("not published")
+    sent = open(path, "rb").read()
+    r = done(call("PATCH", f"/assets/v1/assets/{PLACE}", {"assetId": PLACE, "assetType": "Place", "published": live}, form=(os.path.basename(path), sent, "application/octet-stream"), timeout=900))
+    if live:
+        for k in range(12):                           # is what people get really the file that was checked?
+            if safe.now() == sent:
+                print("what's live is exactly the file that was checked")
+                break
+            time.sleep(5)
+        else:
+            print("WRONG: what's live on Roblox is not the file that was sent. Look at it now")
     return int(r["revisionId"]), bool(r.get("isPublished"))
 
 

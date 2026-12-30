@@ -58,7 +58,8 @@ Four areas inside the big building: white tiles, still water, archways, wells th
 - The chase is loud. His footsteps are muffled only when there's a wall between you
 - He is all black, no face
 - No entities in places that have none
-- Nothing from outside (Roblox's marketplace or anywhere else) goes in without checking it first and telling the user: who made it, has Roblox approved it, no scripts hidden in it. Before every publish `python tools/safe.py` and `lune run tools/safe.luau GAME.rbxl`
+- Nothing from outside (Roblox's marketplace or anywhere else) goes in before the user has said yes to it; then it is written down in `assets/outside.json`. `tools/safe.py` checks every file before `cloud.py publish` lets it go to Roblox: every script is ours word for word and where it belongs, nothing in there is of a kind we don't use, our own code doesn't fetch, sell or send anything, and everything it uses is approved by Roblox and either ours or said yes to. What it can't check counts as wrong. `python tools/safe.py live` checks what is live right now. After changing it: `python tests/safe.py` (80 ways to sneak something in, all have to be caught)
+- When the game gets scarier, bloodier or anything else the content ratings ask about, tell the user to answer them again (Creator Dashboard, Content ratings). Only they can
 
 ## Checks (Lune 0.10.5 or newer; run from this folder)
 - `tests/play/lives.luau run|stand MINUTES SEED` plays whole lives with both halves of the game in a pretend Roblox (`PLACE=file.rbxl`)
