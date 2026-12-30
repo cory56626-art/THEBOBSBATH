@@ -35,7 +35,7 @@ Build(rooms)
 rooms.Parent = workspace
 net.Parent = ReplicatedStorage
 
-type Life = { tape: number, awake: boolean, since: number, moved: number }
+type Life = { tape: number, awake: boolean, since: number, far: number }
 local lives: { [Player]: Life } = {}
 local random = Random.new()
 local first
@@ -43,6 +43,24 @@ repeat first = Place.spot(random:NextInteger(12, Place.squares - 13), random:Nex
 local him = Brain.new(first[1], first[2], random:NextNumber(-3, 3), workspace:GetServerTimeNow(), random)
 local roam = Roam.new(random)
 repeat until Ways.warm(him.x, him.z, 0.1) -- he knows his way about where he stands before anybody is here
+
+-- Somebody who comes in has the place to themselves for a while.  Until then he isn't here: he stands in the corner of the building
+-- farthest from everybody, without a sound, and nobody can get to him.  Then he turns up near them, out of sight (Roam)
+local QUIET, QUIETEST = 50, 30 -- seconds
+local away = true
+local function hide(people: { { x: number, z: number } })
+	local far, x, z = -1, him.x, him.z
+	for _, i in { 13, Place.squares - 14 } do
+		for _, j in { 13, Place.squares - 14 } do
+			local s = Place.spot(i, j)
+			while Place.wet(s[1], s[2]) do s = Place.spot(random:NextInteger(math.max(0, i - 9), math.min(Place.squares - 1, i + 9)), random:NextInteger(math.max(0, j - 9), math.min(Place.squares - 1, j + 9))) end
+			local d = math.huge
+			for _, p in people do d = math.min(d, (p.x - s[1]) ^ 2 + (p.z - s[2]) ^ 2) end
+			if d > far then far, x, z = d, s[1], s[2] end
+		end
+	end
+	him.x, him.z = x, z
+end
 
 local function told()
 	local at = him.mode == "catch" and him.at or him
@@ -62,6 +80,31 @@ local function bed(): Vector3
 	return Vector3.new(at[1], 3.2, at[2])
 end
 
+-- the first place you ever wake up: far from him, and not far from somebody else if there is anybody
+local function start(player: Player): Vector3
+	local others = {}
+	for p, life in lives do
+		local root = p ~= player and life.awake and p.Character and p.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if root then table.insert(others, root.Position) end
+	end
+	local best, at = -math.huge, first
+	local by = #others > 0 and others[random:NextInteger(1, #others)] or nil
+	local list = by and Place.around(by.X, by.Z, 60, 200) or nil
+	for _ = 1, 40 do
+		local s = list and list[random:NextInteger(1, #list)] or Place.spot(random:NextInteger(12, Place.squares - 13), random:NextInteger(12, Place.squares - 13))
+		if Place.wet(s[1], s[2]) then continue end
+		local d = math.sqrt((s[1] - him.x) ^ 2 + (s[2] - him.z) ^ 2)
+		local score = (away and 0 or math.min(d, 190)) + (Place.clear(s[1], s[2], him.x, him.z) and -100 or 0) + random:NextNumber(0, 20)
+		if score > best then best, at = score, s end
+	end
+	if away then
+		local people = { { x = at[1], z = at[2] } }
+		for _, o in others do table.insert(people, { x = o.X, z = o.Z }) end
+		hide(people)
+	end
+	return Vector3.new(at[1], 3.2, at[2])
+end
+
 local function wake(player: Player)
 	local life = lives[player]
 	if not life then return end
@@ -77,23 +120,30 @@ local function wake(player: Player)
 	human.BreakJointsOnDeath = false
 	human.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
 	human.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
-	local spot = bed()
+	local spot = if life.tape == 0 then start(player) else bed()
 	body:PivotTo(CFrame.new(spot) * CFrame.Angles(0, random:NextNumber(-3, 3), 0))
 	life.tape += 1
 	life.since = workspace:GetServerTimeNow()
 	life.awake = true
+	if life.tape == 1 then
+		local quiet = random:NextNumber(QUIETEST, QUIET)
+		roam:spare(player.UserId, life.since + quiet)
+		Tapes.write(player, string.format("woke up, %s; nothing comes for %.0f s", away and "he isn't here" or string.format("he is %.0f studs away", math.sqrt((spot.X - him.x) ^ 2 + (spot.Z - him.z) ^ 2)), quiet))
+	end
 	woke:FireClient(player, life.tape, spot)
 end
 
 local function joined(player: Player)
 	if lives[player] then return end
-	lives[player] = { tape = 0, awake = false, since = 0, moved = 0 }
+	lives[player] = { tape = 0, awake = false, since = 0, far = 0 }
 	Tapes.open(player)
 	wake(player)
 end
 Players.PlayerAdded:Connect(joined)
 for _, p in Players:GetPlayers() do task.spawn(joined, p) end
 Players.PlayerRemoving:Connect(function(p)
+	local life = lives[p]
+	if life then Tapes.write(p, away and "left before he was here" or string.format("left, he was %.0f studs away (%s)", life.far, him.mode)) end
 	lives[p] = nil
 	Tapes.close(p)
 end)
@@ -162,17 +212,35 @@ RunService.Heartbeat:Connect(function()
 			local p, v = root.Position, root.AssemblyLinearVelocity
 			table.insert(people, { id = player.UserId, x = p.X, z = p.Z, speed = math.sqrt(v.X * v.X + v.Z * v.Z), vx = v.X, vz = v.Z, wet = Place.wet(p.X, p.Z) })
 			by[player.UserId] = player
+			life.far = math.sqrt((p.X - him.x) ^ 2 + (p.Z - him.z) ^ 2)
 		end
 	end
 	if not studied then studied = Ways.study(0.004) end
 	if next(lives) == nil then
+		if not away then
+			-- everybody has gone, and so has he
+			local was = him.count
+			him = Brain.new(him.x, him.z, him.yaw, now, random)
+			him.count, away = was + 1, true
+		end
 		him.last = now
 		return
 	end
-	him:update(now, people)
+	if away then
+		him.last = now
+		for _, p in people do
+			if (p.x - him.x) ^ 2 + (p.z - him.z) ^ 2 < 260 * 260 then hide(people) break end
+		end
+	else
+		him:update(now, people)
+	end
 	roam:step(him, now, people, 0.0015)
 	if him.count ~= count then
 		count = him.count
+		if away and him.mode ~= "stand" then
+			away = false
+			for _, p in people do Tapes.write(by[p.id], string.format("he is here now, %.0f studs away", math.sqrt((p.x - him.x) ^ 2 + (p.z - him.z) ^ 2))) end
+		end
 		if him.mode == "catch" and by[him.who] then taken(by[him.who]) end
 		mode:FireAllClients(told())
 		Tapes.all(string.format("he: %s%s", him.mode, him.why ~= "" and " (" .. him.why .. ")" or ""))

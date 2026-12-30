@@ -91,7 +91,9 @@ function Him.where(packet: buffer)
 	local t = buffer.readf64(packet, 0)
 	local last = trail[#trail]
 	if last and t <= last[1] then return end
-	table.insert(trail, { t, buffer.readf32(packet, 8), buffer.readf32(packet, 12), buffer.readf32(packet, 16) })
+	local x, z = buffer.readf32(packet, 8), buffer.readf32(packet, 12)
+	if last and (x - last[2]) ^ 2 + (z - last[3]) ^ 2 > 20 * 20 then table.clear(trail) end -- he is somewhere else now (Roam): no flying there
+	table.insert(trail, { t, x, z, buffer.readf32(packet, 16) })
 	if #trail > 40 then table.remove(trail, 1) end
 end
 

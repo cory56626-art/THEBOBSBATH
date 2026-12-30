@@ -18,7 +18,7 @@ end
 function Tapes.close(p: Player)
 	local t = open[p]
 	open[p] = nil
-	if not t or not store or #t.lines < 3 then return end
+	if not t or not store then return end
 	local key = os.date("!%m-%d/%H%M%S") :: string
 	pcall(function() store:SetAsync(key, { lines = t.lines, seconds = os.clock() - t.began }) end)
 end

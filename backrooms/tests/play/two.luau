@@ -16,7 +16,7 @@ for i = 1, 60 * 170 do
 	-- the friend stands right by him all the time
 	if e.mate and e.mate.Character and i % 6 == 0 then
 		local r = e.mate.Character:FindFirstChild("HumanoidRootPart")
-		if r and not r.Anchored and Him.now.mode ~= "catch" then local h = Him.root.Position local x, z = P.push(h.X + 12, h.Z, 1) r.CFrame = require("@lune/roblox").CFrame.new(x, 3, z) end
+		if r and not r.Anchored and Him.now.mode ~= "catch" and Him.now.mode ~= "stand" then local h = Him.root.Position local x, z = P.push(h.X + 12, h.Z, 1) r.CFrame = require("@lune/roblox").CFrame.new(x, 3, z) end
 	end
 	local m = Him.now.mode
 	if m ~= last then last = m if m == "catch" then print(string.format("%.0f s caught %s", t, Him.now.who == 1 and "you" or "somebody else")) end end

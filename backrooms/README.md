@@ -33,6 +33,9 @@ Four areas inside the big building: white tiles, still water, archways, wells th
 - `src/client/Mood.luau` the pale light, the light off the water, the water you hear through the doorway from 70 studs. `Ears.walk` your feet on tiles, ankle deep, waist deep. The recordings of water are real ones from the library Roblox gives every game (Pro Sound Effects), played by their numbers
 - Run in there while he is after you and he comes as far as the doorway: stops dead, walks the last bit, stands and looks in after you for 5 to 9 seconds, and goes away again (`prey.wet` and `door` in `Brain.luau`). He doesn't see people who are in there, he never turns up near them, and no camera ever lands in there
 
+## When he comes
+He isn't there when you join. He turns up 30 to 50 seconds after you first wake up, 92 to 128 studs off and out of sight (`QUIET` in `Main.server.luau`, `FIRST` in `Roam.luau`); until then he stands in the corner of the building farthest from everybody, without a sound. Join while he is after somebody else and you wake up near them but far from him, and he doesn't come for you before your time is up. After he has caught you there is no such wait. When everybody has left he is gone again.
+
 ## How he moves
 - `remainder/source/gait7.py` the approved run and walk, loosened: same legs, same steps, but every part of him is later than the one before it, both arms sweep and no two strides are the same size. The creep is its own movement now, not the run in slow motion
 - `src/client/Loose.luau` adds what no clip can know: arms, hands and fingers trail when he turns and swing on when he stops, he leans into corners, planted feet stay where they are, hands brush the carpet and never go under it. Off while he has somebody in his hands, except the arm that hangs free
@@ -63,7 +66,7 @@ Four areas inside the big building: white tiles, still water, archways, wells th
 
 ## Checks (Lune 0.10.5 or newer; run from this folder)
 - `tests/play/lives.luau run|stand MINUTES SEED` plays whole lives with both halves of the game in a pretend Roblox (`PLACE=file.rbxl`)
-- `tests/play/two.luau` a second person joins, gets caught, leaves. `tests/play/lamps.luau` how many lamps burn and walls are up. `tests/play/holes.luau` (`PART=1` to `3`) sprints about and looks for walls that aren't up yet. `tests/play/film.luau SEED OUT.json` what the camera saw
+- `tests/play/late.luau SEED` somebody joins: is it really quiet until he is here, and does he never turn up in plain sight? `tests/play/two.luau` a second person joins, gets caught, leaves. `tests/play/lamps.luau` how many lamps burn and walls are up. `tests/play/holes.luau` (`PART=1` to `3`) sprints about and looks for walls that aren't up yet. `tests/play/film.luau SEED OUT.json` what the camera saw
 - `tests/play/stage.luau OUT.json` five shots for a video (walk, creep, sprint, corner, stop) with his real movement and sound, frame by frame
 - `tests/kill.luau` kills people all over the place and checks every one of them. `tests/play/film.luau SEED OUT.json 10 [other]` writes down what the camera sees of one, ten times a second
 - `tests/chase.luau 23 hide|runner|loop` an hour of games against a so-so runner or a good one (`PART=1` to `4`: a quarter each, to run four at once). `tests/circle.luau` nobody he sees beats him by running in circles. `tests/find.luau` how long he takes to find somebody. `tests/ways.luau`, `place.luau`, `clips.luau` the map in his head, finding the way, his movement against the approved videos

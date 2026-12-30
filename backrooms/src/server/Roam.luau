@@ -11,10 +11,16 @@ local AWAY, LONELY = 120, 86 -- studs: nobody closer than this; and when they ha
 local PEACE = 14 -- seconds
 local CALM = 9 -- seconds since he last saw anybody
 local FROM, TO = 60, 86 -- how far from them he turns up
+local FIRST, LAST = 92, 128 -- the same when he hasn't been here yet: you hear him coming before he has seen you
 local QUIET: { [string]: boolean } = { walk = true, rest = true, stand = true, prowl = true }
 
 function Roam.new(random: any)
 	return setmetatable({ random = random, met = {} :: { [number]: number }, look = 0, alone = nil :: number?, to = nil :: any }, Roam)
+end
+
+-- somebody new: he doesn't come for them before then
+function Roam:spare(id: number, till: number)
+	self.met[id] = till
 end
 
 local function hidden(x: number, z: number, people: { any }): boolean
@@ -40,6 +46,7 @@ function Roam:step(him: any, now: number, people: { any }, time: number)
 		nearest = math.min(nearest, d)
 		if p.wet then continue end -- nobody is after you in there
 		if not self.met[p.id] or d < 62 or him.who == p.id then self.met[p.id] = now end
+		if self.met[p.id] > now then continue end -- just got here: not yet
 		if not who or self.met[p.id] < self.met[who.id] then who = p end
 	end
 	if not who or not QUIET[him.mode] or now - him.clue < CALM or nearest < (who and now - self.met[who.id] > PEACE and LONELY or AWAY) or not hidden(him.x, him.z, people) then
@@ -51,7 +58,7 @@ function Roam:step(him: any, now: number, people: { any }, time: number)
 	if to and ready then
 		self.to = nil
 		local d = (who.x - to.x) ^ 2 + (who.z - to.z) ^ 2
-		if d < 110 * 110 and hidden(to.x, to.z, people) then
+		if d < (LAST + 24) ^ 2 and hidden(to.x, to.z, people) then
 			-- he has a feeling, not a clue: up to 24 studs wrong, and then he still thinks of everything within 30 studs of that
 			local a, off = self.random:NextNumber(0, 2 * math.pi), self.random:NextNumber(0, 24)
 			him:elsewhere(to.x, to.z, now, who.x + (who.vx or 0) * 2 + math.cos(a) * off, who.z + (who.vz or 0) * 2 + math.sin(a) * off)
@@ -60,7 +67,8 @@ function Roam:step(him: any, now: number, people: { any }, time: number)
 		end
 	end
 	if self.to then return end
-	local list = Place.around(who.x, who.z, FROM, TO)
+	local new = him.mode == "stand" -- he only ever stands before he is here (Main)
+	local list = Place.around(who.x, who.z, new and FIRST or FROM, new and LAST or TO)
 	local best, pick = -math.huge, nil
 	local v = math.sqrt((who.vx or 0) ^ 2 + (who.vz or 0) ^ 2)
 	for _ = 1, 24 do
