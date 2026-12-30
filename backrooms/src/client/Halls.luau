@@ -8,6 +8,7 @@ local Rooms = require(Shared:WaitForChild("Rooms"))
 local Assets = require(Shared:WaitForChild("Assets"))
 local Place = require(Shared:WaitForChild("Place"))
 local Pools = require(Shared:WaitForChild("Pools"))
+local Glow = require(Shared:WaitForChild("Glow"))
 local Lamps = require(script.Parent:WaitForChild("Lamps"))
 
 local Halls = { up = 0, parts = 0 }
@@ -99,7 +100,7 @@ local function shimmer(p: BasePart, b: any)
 		local l = Instance.new("ImageLabel")
 		l.BackgroundTransparency = 1
 		l.Image = "rbxassetid://" .. Assets.shimmer
-		l.ImageTransparency = 0.62
+		l.ImageTransparency = 0.8
 		l.ScaleType = Enum.ScaleType.Tile
 		l.TileSize = UDim2.fromOffset(WIDTH * DOTS, WIDTH * DOTS)
 		l.Size = UDim2.new(1, WIDTH * DOTS, 1, WIDTH * DOTS)
@@ -183,17 +184,17 @@ local function poolLamp(l: any): Part
 	local g: any
 	if deep then
 		g = Instance.new("PointLight")
-		g.Color, g.Range, g.Brightness = Color3.fromRGB(96, 226, 214), 44, 2.2
 	else
 		g = Instance.new("SurfaceLight")
 		g.Face = Enum.NormalId.Bottom
-		g.Color = Color3.fromRGB(230, 244, 240)
-		g.Angle, g.Range, g.Brightness = 160, math.min(60, l.y + 19), 0.24 + l.y * 0.05
+		g.Angle = 160
 	end
+	local how = Glow(l)
+	g.Color, g.Range, g.Brightness = Color3.new(how.color[1], how.color[2], how.color[3]), how.range, how.power
 	g.Name = "Glow"
 	g.Enabled, g.Shadows = false, false
 	g.Parent = p
-	p:SetAttribute("Far", l.y > 20 and 1.5 or 1)
+	p:SetAttribute("Far", how.far)
 	return p
 end
 
@@ -207,8 +208,8 @@ local function lamp(l: any): Part
 		local s = Instance.new("SurfaceLight")
 		s.Name = "Glow"
 		s.Face = Enum.NormalId.Bottom
-		s.Color = Color3.fromRGB(255, 229, 146)
-		s.Angle, s.Range, s.Brightness = 160, 30, 0.6
+		local how = Glow(l)
+		s.Color, s.Angle, s.Range, s.Brightness = Color3.new(how.color[1], how.color[2], how.color[3]), 160, how.range, how.power
 		s.Enabled, s.Shadows = false, false
 		s.Parent = p
 	end

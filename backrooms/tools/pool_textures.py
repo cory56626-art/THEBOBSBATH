@@ -1,4 +1,4 @@
-# the pool rooms' white tiles, the small blue ones under the water, the light that dances on the ceiling, and a plain bright sky for the water to mirror.  python pool_textures.py OUTDIR
+# the pool rooms' white tiles, the small blue ones under the water and the light that dances on the ceiling.  python pool_textures.py OUTDIR
 import sys, numpy as np
 from scipy.ndimage import gaussian_filter as gf
 from PIL import Image
@@ -25,4 +25,3 @@ for _ in range(46):
 h /= h.std(); q = 2600000; px, py = r.uniform(0, m, (2, q)); gx, gy = [(np.roll(h, -1, k) - np.roll(h, 1, k)) / 2 for k in (1, 0)]; ix, iy = px.astype(int), py.astype(int); F = 420
 light = np.histogram2d((py + F * gy[iy, ix]) % m, (px + F * gx[iy, ix]) % m, m, ((0, m), (0, m)))[0]; light = gf(light, 2.4, mode='wrap'); light /= light.mean(); a = np.clip((light - .8) / 2.6, 0, 1) ** .85
 Image.fromarray(np.dstack([np.full((m, m), 235), np.full((m, m), 255), np.full((m, m), 250), a * 255]).astype(np.uint8)).save(f'{out}/shimmer.png')
-Image.new('RGB', (64, 64), (196, 214, 210)).save(f'{out}/sky.png')

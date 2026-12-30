@@ -65,7 +65,7 @@ do
 		all += c worst = math.max(worst, c) frames += 1 if c > 0.004 then late += 1 end
 	end
 	say("sprinting %.0f studs through the big one: building %.2f ms a frame, %.1f at most, over 4 ms in %d of %d; lamps %.2f ms (%d lit), light and water sounds %.3f ms", frames * 23 / 60, all / frames * 1000, worst * 1000, late, frames, lampsCost / frames * 1000, Lamps.lit, moodCost / frames * 1000)
-	say("light in there: ambient %s, tint %s, sky %s", tostring(game.Lighting.Ambient), tostring((game.Lighting :: any).Grade.TintColor), tostring(Mood.state().sky.Parent))
+	say("light in there: ambient %s, tint %s, bloom %s, brightest lamp %.2f", tostring(game.Lighting.Ambient), tostring((game.Lighting :: any).Grade.TintColor), tostring(Mood.state().bloom.Enabled), (function() local b = 0 for _, d in walls:GetDescendants() do if d:IsA("Light") then b = math.max(b, d.Brightness) end end return b end)())
 end
 -- pictures and recordings
 local body2 = RS.Bodies.Remainder:Clone()
@@ -73,7 +73,6 @@ local need = Halls.samples()
 for _, s in Ears.load(body2:FindFirstChild("RootPart", true)) do table.insert(need, s) end
 for _, s in Mood.state().laps do table.insert(need, s) end
 for _, s in Mood.state().drips do table.insert(need, s) end
-table.insert(need, Mood.state().sky)
 local bad = {}
 pcall(function() game:GetService("ContentProvider"):PreloadAsync(need, function(id, status) if status ~= Enum.AssetFetchStatus.Success then table.insert(bad, id .. " " .. status.Name) end end) end)
 task.wait(2)

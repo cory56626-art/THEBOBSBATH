@@ -5,7 +5,7 @@ local Lighting = game:GetService("Lighting")
 local SoundService = game:GetService("SoundService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
-local Assets = require(Shared:WaitForChild("Assets"))
+local Glow = require(Shared:WaitForChild("Glow"))
 local Place = require(Shared:WaitForChild("Place"))
 local Pools = require(Shared:WaitForChild("Pools"))
 
@@ -18,10 +18,12 @@ local DRIPS = { -- "Water Drips into Filled Bowl, Cave, Reverberant": which reco
 	{ 9126190654, 1.55, 2.15, 0.35 }, { 9126190654, 3.80, 4.44, 0.5 }, { 9126190654, 4.44, 5.15, 1.1 }, { 9126190654, 5.75, 7.3, 1.0 },
 	{ 9126190860, 3.23, 3.85, 0.5 }, { 9126190860, 4.17, 4.98, 0.8 }, { 9126190860, 5.73, 6.45, 0.8 }, { 9126190860, 7.74, 8.34, 0.7 }, { 9126190860, 10.79, 11.36, 1.0 },
 }
-local DRY = { ambient = Color3.new(0.47, 0.37, 0.18), tint = Color3.new(1, 0.985, 0.94), sat = 0.04, contrast = 0.06, bloom = 0.25, size = 18, over = 1.6 }
-local WET = { ambient = Color3.new(0.46, 0.53, 0.53), tint = Color3.new(0.985, 1, 1), sat = 0, contrast = 0.05, bloom = 0.42, size = 26, over = 1.35 }
+local DRY = { ambient = Color3.new(0.47, 0.37, 0.18), tint = Color3.new(1, 0.985, 0.94), sat = 0.04, contrast = 0.06, bloom = 0.25, over = 0.15 }
+local WET = { ambient = Color3.new(Glow.ambient[1], Glow.ambient[2], Glow.ambient[3]), tint = Color3.new(0.985, 1, 1), sat = 0, contrast = 0.05, over = 0 }
+-- The bloom is off wherever you can see the water.  On an iPad the whole picture was pure white in there (30 December), far more than the lamps
+-- can do: most likely a glint on the water too bright to be a number, which the bloom then smears over everything.  Leave it off
+local CLEAR, FULL = 220, 300 -- studs from a doorway: nearer than this none at all, further than that as always
 
-local sky: Sky
 local bloom, grade
 local laps: { Sound } = {}
 local drips: { Sound } = {}
@@ -45,11 +47,6 @@ end
 
 function Mood.load(): { Instance }
 	bloom, grade = Lighting:WaitForChild("Bloom") :: BloomEffect, Lighting:WaitForChild("Grade") :: ColorCorrectionEffect
-	-- what the water mirrors.  There is no sky in here, only pale nothing
-	sky = Instance.new("Sky")
-	local id = "rbxassetid://" .. Assets.sky
-	sky.SkyboxBk, sky.SkyboxDn, sky.SkyboxFt, sky.SkyboxLf, sky.SkyboxRt, sky.SkyboxUp = id, id, id, id, id, id
-	sky.StarCount, sky.CelestialBodiesShown = 0, false
 
 	local group = Instance.new("SoundGroup")
 	group.Name = "Water"
@@ -77,7 +74,7 @@ function Mood.load(): { Instance }
 		s.PlaybackRegion = NumberRange.new(d[2], d[3])
 		drips[i] = s
 	end
-	return { sky, laps[1], drips[1], drips[#drips] }
+	return { laps[1], drips[1], drips[#drips] }
 end
 
 -- the nearest way in
@@ -98,9 +95,7 @@ local function light(v: number)
 	grade.TintColor = DRY.tint:Lerp(WET.tint, v)
 	grade.Saturation = DRY.sat + (WET.sat - DRY.sat) * v
 	grade.Contrast = DRY.contrast + (WET.contrast - DRY.contrast) * v
-	bloom.Intensity = DRY.bloom + (WET.bloom - DRY.bloom) * v
-	bloom.Size = DRY.size + (WET.size - DRY.size) * v
-	bloom.Threshold = DRY.over + (WET.over - DRY.over) * v
+	Lighting.ExposureCompensation = DRY.over + (WET.over - DRY.over) * v
 end
 
 -- jump: you are suddenly somewhere else.  quiet: the tape has ended
@@ -117,8 +112,9 @@ function Mood.step(now: number, dt: number, eye: Vector3, jump: boolean?, quiet:
 		Mood.near = d
 		-- round a corner it sounds duller
 		blocked = way and not inside and not Place.clear(eye.X, eye.Z, way[1], way[2]) and 1 or 0
-		local want = (inside or d < 170) and Lighting or nil
-		if sky.Parent ~= want then sky.Parent = want end
+		local glow = inside and 0 or math.clamp((d - CLEAR) / (FULL - CLEAR), 0, 1)
+		bloom.Enabled = glow > 0
+		bloom.Intensity = DRY.bloom * glow
 	end
 	local out = way and not inside and math.clamp(1 - math.sqrt((way[1] - eye.X) ^ 2 + (way[2] - eye.Z) ^ 2) / FAR, 0, 1) or 0
 	local loud = quiet and 0 or math.max(v, out ^ 1.6 * 0.8)
@@ -150,5 +146,5 @@ function Mood.step(now: number, dt: number, eye: Vector3, jump: boolean?, quiet:
 	end
 end
 
-Mood.state = function() return { laps = laps, drips = drips, dull = dull, sky = sky } end
+Mood.state = function() return { laps = laps, drips = drips, dull = dull, bloom = bloom } end
 return Mood

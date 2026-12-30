@@ -278,7 +278,7 @@ RunService:BindToRenderStep("Tape", Enum.RenderPriority.Camera.Value + 1, functi
 	frames += 1
 	if dt > 1 / 40 then slow += 1 end
 	if os.clock() - clockAt > 15 then
-		note:FireServer(string.format("%d frames a second, %d slow, lamps %d (step %d), blocks %d, walls %d, %s, quality %s, screen %dx%d", math.round(frames / (os.clock() - clockAt)), slow, Lamps.lit, Lamps.ease, Halls.up, Halls.parts, touch and "touch" or "keys", tostring(UserSettings():GetService("UserGameSettings").SavedQualityLevel), cam.ViewportSize.X, cam.ViewportSize.Y))
+		note:FireServer(string.format("%d frames a second, %d slow, lamps %d (step %d), blocks %d, walls %d, %s, %s, quality %s, screen %dx%d", math.round(frames / (os.clock() - clockAt)), slow, Lamps.lit, Lamps.ease, Halls.up, Halls.parts, Mood.wet > 0.5 and "in the pools" or string.format("%.0f from the pools", Mood.near), touch and "touch" or "keys", tostring(UserSettings():GetService("UserGameSettings").SavedQualityLevel), cam.ViewportSize.X, cam.ViewportSize.Y))
 		frames, slow, clockAt = 0, 0, os.clock()
 	end
 end)
