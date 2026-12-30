@@ -59,7 +59,6 @@ repeat until Ways.warm(him.x, him.z, 0.1) -- he knows his way about where he sta
 
 -- Somebody who comes in has the place to themselves for a while.  Until then he isn't here: he stands in the corner of the building
 -- farthest from everybody, without a sound, and nobody can get to him.  Then he turns up near them, out of sight (Roam)
-local QUIET, QUIETEST = 50, 30 -- seconds
 local away = true
 local function hide(people: { { x: number, z: number } })
 	local far, x, z = -1, him.x, him.z
@@ -167,7 +166,7 @@ local function wake(player: Player)
 	life.since = workspace:GetServerTimeNow()
 	life.awake = true
 	if life.tape == 1 then
-		local quiet = random:NextNumber(QUIETEST, QUIET)
+		local quiet = random:NextNumber(Roam.QUIETEST, Roam.QUIET)
 		roam:spare(player.UserId, life.since + quiet)
 		Tapes.write(player, string.format("woke up, %s; nothing comes for %.0f s", away and "he isn't here" or string.format("he is %.0f studs away", math.sqrt((spot.X - him.x) ^ 2 + (spot.Z - him.z) ^ 2)), quiet))
 	end

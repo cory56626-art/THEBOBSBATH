@@ -47,8 +47,8 @@ while t < 150 and not hunted do
 				here = t
 				print(string.format("  he is here after %.1f s, %.0f studs away%s", t, d, Place.clear(p.X, p.Z, h.X, h.Z) and " IN PLAIN SIGHT" or ""))
 				if Place.clear(p.X, p.Z, h.X, h.Z) then wrong("he turned up in plain sight") end
-				if t < 30 then wrong("too soon") end
-				if t > 60 then wrong("too late") end
+				if t < 11 then wrong("too soon") end
+				if t > 40 then wrong("too late") end
 			elseif close > 0.25 then wrong("got within %.0f studs of where he waits", d) end
 		elseif not seen and Place.clear(p.X, p.Z, h.X, h.Z) then seen = t end
 		if n.mode == "run" then hunted = t end

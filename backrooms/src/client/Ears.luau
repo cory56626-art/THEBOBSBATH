@@ -1,6 +1,6 @@
 --!strict
--- What you hear.  When he chases you he is EXTREMELY loud, and his feet are louder than his voice: he has no mouth, so his scream only comes out through his skin.
--- His steps are never muffled in the same room.  With a wall between you all of him is.
+-- What you hear.  In the same room as you he is EXTREMELY loud: a raw scream and his feet, nothing muffled.  With a wall between you all of him is far
+-- quieter, so the moment he comes round the corner it hits you.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -15,14 +15,14 @@ local METRE = 3
 local db = function(v: number): number return 10 ^ (v / 20) end
 
 local group, eq, room
-local floor -- everything his feet do goes through here first
 local run, walk, prowl, scream, hum
 local kill, drag, stomp -- the end: up to the drag in one piece, the carpet under you, the lens
 local slam, tread -- the last step before he stands still, with room to ring out
-local VOICE = 2 -- the lid below lets only so much through at once: what his voice gives up, his feet get
-local LOUD: { [string]: number } = { run = 3.6, prowl = 0.6, walk = 0.6, drag = 1.1 } -- (2.6, .38, .36, .8 without BASS in tools/sounds.py) well past the top when he runs; the lid keeps it clean.  The creeping stays under it, so near and far really sound near and far
-local LAST: { [string]: number } = { run = 3.5, prowl = 0.6, walk = 0.7, drag = 0.6 } -- (2.6, .38, .65, .45)
-local WEIGHT = 5 -- dB more of the part of a step that a phone or a tablet can play.  The deepest part of it they can't
+local VOICE = 2 -- the lid below lets only so much through at once, and he shares it with his feet
+local LOUD: { [string]: number } = { run = 1.6, prowl = 1.7, walk = 2.2, drag = 0.5 } -- all past the top when he is close; the lid keeps it clean.  More than this only squashes the steps flat
+local LAST: { [string]: number } = { run = 1.6, prowl = 1.7, walk = 2.2, drag = 0.4 }
+local KILL = 4
+local WALL = 23 -- dB a wall takes off him.  Before the lid, which would only turn him up again
 local steps: { Sound } = {}
 local hard: { Sound } = {} -- the same shoes on wet tiles, with the hall answering
 -- your legs in the water.  Real ones: "Water Wading, Walking Through Shallow Pool", from the sound library Roblox gives every game (Pro Sound Effects)
@@ -73,12 +73,6 @@ function Ears.load(root: BasePart): { Instance }
 	lid.Priority = 2
 	lid.Parent = group
 	group.Parent = SoundService
-	floor = Instance.new("SoundGroup")
-	floor.Name = "Feet"
-	local press = Instance.new("EqualizerSoundEffect")
-	press.LowGain, press.MidGain, press.HighGain = 0, WEIGHT, 0
-	press.Parent = floor
-	floor.Parent = group
 	room = Instance.new("SoundGroup")
 	room.Name = "Room"
 	room.Parent = SoundService
@@ -86,11 +80,11 @@ function Ears.load(root: BasePart): { Instance }
 	local feet, mouth = Instance.new("Attachment"), Instance.new("Attachment")
 	feet.Position, mouth.Position = Vector3.new(0, 1.2, 0), Vector3.new(0, 7, 0)
 	feet.Parent, mouth.Parent = root, root
-	run = sound("Run", Assets.run, feet, true, floor)
-	walk = sound("Walk", Assets.walk, feet, true, floor)
-	prowl = sound("Prowl", Assets.prowl, feet, true, floor)
-	slam = sound("Slam", Assets.slam, feet, false, floor)
-	tread = sound("Tread", Assets.tread, feet, false, floor)
+	run = sound("Run", Assets.run, feet, true, group)
+	walk = sound("Walk", Assets.walk, feet, true, group)
+	prowl = sound("Prowl", Assets.prowl, feet, true, group)
+	slam = sound("Slam", Assets.slam, feet, false, group)
+	tread = sound("Tread", Assets.tread, feet, false, group)
 	scream = sound("Scream", Assets.scream, mouth, true, group)
 	kill = sound("Kill", Assets.kill, feet, false, group)
 	drag = sound("Drag", Assets.drag, feet, true, group)
@@ -195,18 +189,17 @@ function Ears.step(dt: number, ear: Vector3, hx: number, hz: number, mode: strin
 	local d = math.sqrt(dx * dx + dz * dz) / METRE
 	local want = (mode == "kill" and having) and 0 or between(ear.X, ear.Z, hx, hz)
 	wall += (want - wall) * (1 - math.exp(-dt * (want < wall and 14 or 7)))
-	-- creeping behind a wall keeps a little more of itself, or there would be nothing left to hear
+	-- a wall makes him quiet more than it makes him dull
 	local creeping = mode ~= "run" and mode ~= "kill" and mode ~= "drag" and playing ~= "run"
-	eq.HighGain = (creeping and -30 or -52) * wall
-	eq.MidGain = (creeping and -9 or -20) * wall
-	eq.LowGain = -1 * wall
-	local far = creeping and -math.clamp((d - 2) * 0.8, 0, 36) - 2 * wall or -math.clamp((d - 3) * 0.3, 0, 4.5) - math.clamp((d - 20) * 0.32, 0, 20) - 4 * wall
+	eq.HighGain, eq.MidGain, eq.LowGain = -24 * wall, -9 * wall, -3 * wall
+	local hush = -WALL * wall ^ 1.3
+	local far = hush + (creeping and -math.clamp((d - 3) * 0.75, 0, 30) or -math.clamp((d - 3) * 0.3, 0, 4.5) - math.clamp((d - 20) * 0.32, 0, 20))
 
 	-- the end
 	if mode == "kill" then
 		if not kill.IsPlaying and age < 3.4 then kill:Play() kill.TimePosition = age end
 		if kill.IsPlaying and math.abs(kill.TimePosition - age) > 0.12 then kill.TimePosition = age end
-		kill.Volume = 2.4 * db(having and 0 or far)
+		kill.Volume = KILL * db(having and 0 or far)
 		run:Stop()
 		walk:Stop()
 		prowl:Stop()
@@ -214,11 +207,11 @@ function Ears.step(dt: number, ear: Vector3, hx: number, hz: number, mode: strin
 		tread:Stop()
 		playing, ringing = "", nil
 	elseif kill.IsPlaying then
-		kill.Volume = 2.4 * db(far)
+		kill.Volume = KILL * db(far)
 	end
 	if mode == "drag" then
 		if not drag.IsPlaying then drag:Play() end
-		drag.Volume = 1.5 * db(-math.clamp((d - 3) * 0.7, 0, 24) - 5 * wall) * math.clamp(age / 0.08, 0, 1)
+		drag.Volume = 1.5 * db(-math.clamp((d - 3) * 0.7, 0, 24) + hush) * math.clamp(age / 0.08, 0, 1)
 	elseif drag.IsPlaying then
 		drag.Volume *= math.exp(-dt / 0.05)
 		if drag.Volume < 0.01 then drag:Stop() end
@@ -256,7 +249,7 @@ function Ears.step(dt: number, ear: Vector3, hx: number, hz: number, mode: strin
 			scream:Play()
 			scream.TimePosition = 1.7
 		end
-		scream.Volume = VOICE * db(-math.clamp((d - 3) * 0.33, 0, 5.5) - math.clamp((d - 20) * 0.32, 0, 20) - 4 * wall) * math.clamp(age / 0.06, 0, 1)
+		scream.Volume = VOICE * db(-math.clamp((d - 3) * 0.33, 0, 5.5) - math.clamp((d - 20) * 0.32, 0, 20) + hush) * math.clamp(age / 0.06, 0, 1)
 	elseif scream.IsPlaying then
 		cut = math.max(0, cut - dt / 0.02)
 		scream.Volume *= cut

@@ -102,13 +102,19 @@ function Brain:go(kind: string, now: number, dt: number, rate: number, low: numb
 end
 
 -- nobody is anywhere near and nobody can see him: he is somewhere else now, walking about.  tx, tz: the part of the building where he has a feeling somebody could be
-function Brain:elsewhere(x: number, z: number, now: number, tx: number, tz: number)
-	self.x, self.z, self.yaw = x, z, self.random:NextNumber(-3, 3)
+function Brain:elsewhere(x: number, z: number, now: number, tx: number, tz: number, waits: boolean?)
+	self.x, self.z, self.yaw = x, z, toward(tx - x, tz - z)
 	self.way, self.goal, self.plan, self.stopAt, self.door = nil, 0, 0, nil, nil
 	self.who, self.clue, self.look = 0, -99, now + 0.1
-	self.wait = now + self.random:NextNumber(1, 4)
 	self.mind:blank(Ways.at(tx, tz), 5)
-	self:enter("walk", now, "is somewhere else")
+	if waits then
+		-- he just stands there, looking your way
+		self.wait = now + self.random:NextNumber(6, 11)
+		self:enter("rest", now, "is just there")
+	else
+		self.wait = now + self.random:NextNumber(10, 16)
+		self:enter("prowl", now, "comes looking")
+	end
 end
 
 function Brain:left(): number

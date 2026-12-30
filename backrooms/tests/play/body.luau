@@ -5,6 +5,10 @@ local roblox = require("@lune/roblox")
 local V, CF = roblox.Vector3, roblox.CFrame
 local e = require("./world")(process.env.PLACE or "game.rbxl")
 math.randomseed(6)
+-- he sees nobody until it is his turn
+local Brain = e:require(e.game:GetService("ServerScriptService").Server.Brain, "server")
+local sees = Brain.sees
+Brain.sees = function() return false end
 local Him, Body = e:require(e.client.Him, "client"), e:require(e.client.Body, "client")
 local Place = e:require(e.game:GetService("ReplicatedStorage").Shared.Place, "client")
 local bad, shots = 0, {}
@@ -141,6 +145,7 @@ for trip = 1, 40 do
 end
 check(worst > 0.12, "with your back to walls and turning, %d frames: the camera never got closer than %.2f studs to a piece of you (%s)", frames, worst, name)
 -- he has you
+Brain.sees = sees
 e.me.pitch = 0
 local t = 0
 while Him.now.mode ~= "catch" and t < 900 do

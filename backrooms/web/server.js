@@ -25,7 +25,7 @@ const Server = post => {
 	const start = () => { const at = best(() => Place.$spot(int(12, SQ - 13), int(12, SQ - 13)), s => (away ? 0 : Math.min(dist(s[1], s[2], him.$x, him.$z), 190)) + seen(s)); if (away) hide([{ x: at[1], z: at[2] }]); return at }
 	const wake = () => {
 		const s = life.tape === 0 ? start() : bed(); life.tape++; life.since = now(); life.awake = true; feet = Wet.$new(); me.x = s[1]; me.z = s[2]
-		if (life.tape === 1) roam.$spare(roam, ME, life.since + num(30, 50))
+		if (life.tape === 1) roam.$spare(roam, ME, life.since + num(Roam.$QUIETEST, Roam.$QUIET))
 		post({ t: 'woke', n: life.tape, x: s[1], z: s[2], yaw: num(-3, 3) })
 	}
 	const taken = () => {

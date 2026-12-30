@@ -2,11 +2,11 @@
 
 Everything in here is new: nothing comes from any older game. All rights reserved.
 
-You wake up in the yellow rooms holding a camera. Remainder is in there. He can't hear you and he can't smell you. He can only see, with eyes nobody can see. The instant he sees you he runs, screaming through a face with no mouth. Touch = caught.
+You wake up in the yellow rooms holding a camera. Remainder is in there. He can't hear you and he can't smell you. He can only see, with eyes nobody can see. The instant he sees you he runs, screaming. Touch = caught.
 
 - `src/shared` rooms, his movement (baked from the approved run and walk in `../remainder`), the one clock his feet, sound and position share
 - `src/server` puts the rooms up, runs his brain, wakes people up, writes play notes to the DataStore `BackroomsTapes` (no names)
-- `src/client` his body (`Him.luau`) and the weight in it (`Loose.luau`), the sound (muffled only behind a wall), the camera in your hands, the lamps, the screen
+- `src/client` his body (`Him.luau`) and the weight in it (`Loose.luau`), the sound (far quieter behind a wall), the camera in your hands, the lamps, the screen
 - `tools/build.sh OUT.rbxl` builds it. `tools/cloud.py publish OUT.rbxl` puts it live, `--save` keeps it as a version nobody plays
 - `assets/ids.json` everything uploaded to Roblox
 
@@ -57,20 +57,20 @@ Under NO SIGNAL it says how long this tape was and your longest one. `src/server
 A small "Test" button at the top (or the T key, then a number) that takes the owner straight to a place: `src/server/Spots.luau` has the list, `src/client/Menu.luau` draws it. **Only whoever owns the game on Roblox has it**: nobody else is sent the list, so nobody else has a button, and the server asks who you are at every tap. `tests/play/menu.luau` (`PART=1` to `4`) presses everything, and has somebody else try
 
 ## When he comes
-He isn't there when you join. He turns up 30 to 50 seconds after you first wake up, 92 to 128 studs off and out of sight (`QUIET` in `Main.server.luau`, `FIRST` in `Roam.luau`); until then he stands in the corner of the building farthest from everybody, without a sound. Join while he is after somebody else and you wake up near them but far from him, and he doesn't come for you before your time is up. After he has caught you there is no such wait. When everybody has left he is gone again.
+He isn't there when you join. He turns up 12 to 18 seconds after you first wake up, 72 to 104 studs off and out of sight, more often than not ahead of you, and comes looking (`QUIET`, `FIRST` in `Roam.luau`). It was 30 to 50, and the user found the first minute empty. If you still haven't met him after a while he gets impatient and tries another spot (`BORED`). The first chase usually starts 24 to 34 seconds in, against 55; until then he stands in the corner of the building farthest from everybody, without a sound. Join while he is after somebody else and you wake up near them but far from him, and he doesn't come for you before your time is up. After he has caught you there is no such wait. When everybody has left he is gone again.
 
 ## How he moves
-- `remainder/source/gait7.py` the approved run and walk, loosened: same legs, same steps, but every part of him is later than the one before it, both arms sweep and no two strides are the same size. The creep is its own movement now, not the run in slow motion
+- `remainder/source/gait8.py` the run and the creep, made to stand next to Misprint and Bacterium: his head drops 16% of his height on every landing (it was 9), the chest folds over it, the free arm goes from above his shoulder to his knee, the right hand still rakes at you, and no two strides are the same. The creep is nearly on all fours. The steps land when they always did. `gait7.py` is the walk, and what gait8 is built on
 - `src/client/Loose.luau` adds what no clip can know: arms, hands and fingers trail when he turns and swing on when he stops, he leans into corners, planted feet stay where they are, hands brush the carpet and never go under it. Off while he has somebody in his hands, except the arm that hangs free
 - `tests/play/moves.luau` + `moves.py` measure it: sliding feet, hands in the floor, jerks
 
 ## Loudness
-- Chase about -6.6 LUFS at any distance in the room, his feet about 7 dB over his voice. Creeping and walking about -10 next to you, fading to nothing at 40 metres
-- The footsteps are bass boosted (`BASS` in `tools/sounds.py`). The user tried it and approved it on 2026-12-30, so keep it. Only if they ask to go back: `BASS = False`, the old volumes noted next to `LOUD` and `LAST` in `Ears.luau`, and the old sounds in `ids.json`: run 106213395332188, walk 83126532935188, prowl 95600249489411, slam 103324827800510, tread 130698909257275
-- The kill has the same boom (`tools/deep.py`, used by `sounds.py` and `ending.py`). Before: kill 73287714775879, stomp 135443158019571
-- The user likes the scream as it is now, don't change it
-- His feet have their own path (`Feet` in `Ears.luau`) with 5 dB more of the part a phone can play
-- The scream is the approved one with a shut face over it (`remainder/source/sealed.py`). That is the only thing ever muffled in the same room
+- On 2026-12-30 the user asked for a raw scream, everything of his way louder, and way quieter behind walls. Same room, as a tablet plays it: the chase 5 dB louder than it was, his walk 5 dB (4 m) to 14 dB (20 m) louder. Behind a wall he is 18 to 25 dB quieter than in the same room; it used to be 3 to 7. Measured on what `Ears.luau` really plays, recorded from the web page
+- The chase is at the top of what a game can play. Turning `LOUD` or `VOICE` up only squashes the steps flat. The way it got louder: `louder()` in `tools/deep.py` takes room from the lowest two octaves, which a tablet can't play, and gives it to the same boom an octave or two up
+- A wall works before the lid (`WALL` in `Ears.luau`). After it the lid would turn him straight back up, which is what used to happen
+- The scream is the approved one, `remainder_scream_v2_loop`, with nothing over it. The muffled one (v3, `remainder/source/sealed.py`) was 72448219616574
+- The steps before `louder()`: run 71544236823883, walk 100128985303093, prowl 100856155211224, slam 81644974704391, tread 87217509599235; their volumes were 3.6, .6, .6 with 5 dB of mids on top
+- The footsteps are bass boosted (`BASS` in `tools/sounds.py`), approved by the user, so keep it. The walk keeps more of its bass than the run: with less it sounded like gunshots, which the user hates. The kill has the same boom (`tools/ending.py`)
 
 ## Speed and loudness
 - You: `src/shared/Pace.luau` (walk 12, run 23 studs a second). The moment he comes for you, adrenaline: 28 for 3.5 seconds, gone after 6.5, and not again for 25. Before that a so-so runner got away 10 times out of 73, and a chase usually lasted 6 seconds (`RUSH=0` with `tests/chase.luau 23 hide` shows it); now 23 out of 80 and about 11 seconds. He himself is as fast and as smart as he was. Him: `tools/pace.py` (run 25.2, hunting 14.1, walk 3), then `tools/bake.py` and `tools/sounds.py`
@@ -79,9 +79,9 @@ He isn't there when you join. He turns up 30 to 50 seconds after you first wake 
 
 ## Rules
 - Approved, don't change: his footsteps and when they land, the voice under the scream, the instant chase
-- He can't hear or smell. He has no mouth, so the scream is muffled. His eyes can't be seen
+- He can't hear or smell. He has no mouth. The scream is raw all the same: the user wants it that way. His eyes can't be seen
 - The kill (`src/shared/Kill.luau`): off the floor and up to his face, silence, the floor, dragged off by one leg, an empty hall, and then he comes back for the camera. It is worked out from where he touched you, the same on the server and on every screen. `src/client/Limp.luau` moves the body, `tools/ending.py` makes its sounds, `remainder/source/kill6.py` is his movement
-- The chase is loud. His footsteps are muffled only when there's a wall between you
+- Everything of his is as loud as it goes in the same room, and far quieter with a wall between you
 - He is all black, no face
 - The closer he gets while he runs, the more his long right hand comes for your face (`Him.luau`, from 26 studs). The user missed it when it was gone: keep it
 - No entities in places that have none
@@ -90,7 +90,7 @@ He isn't there when you join. He turns up 30 to 50 seconds after you first wake 
 
 ## Checks (Lune 0.10.5 or newer; run from this folder)
 - `tests/play/lives.luau run|stand MINUTES SEED` plays whole lives with both halves of the game in a pretend Roblox (`PLACE=file.rbxl`)
-- `tests/play/late.luau SEED` somebody joins: is it really quiet until he is here, and does he never turn up in plain sight? `tests/play/two.luau` a second person joins, gets caught, leaves. `tests/play/lamps.luau` how many lamps burn and walls are up. `tests/play/holes.luau` (`PART=1` to `3`) sprints about and looks for walls that aren't up yet. `tests/play/film.luau SEED OUT.json` what the camera saw
+- `tests/pace.luau GAMES RUNS` (`PART=1` to `4`) how long until something happens, how much of the time nothing does. `tests/play/late.luau SEED` somebody joins: is it really quiet until he is here, and does he never turn up in plain sight? `tests/play/two.luau` a second person joins, gets caught, leaves. `tests/play/lamps.luau` how many lamps burn and walls are up. `tests/play/holes.luau` (`PART=1` to `3`) sprints about and looks for walls that aren't up yet. `tests/play/film.luau SEED OUT.json` what the camera saw
 - `tests/play/stage.luau OUT.json` five shots for a video (walk, creep, sprint, corner, stop) with his real movement and sound, frame by frame
 - `tests/play/legs.luau` (`PART=1` to `4`) fingers, keys and a gamepad: do you run when you ask for it, only then, and never too fast?
 - `tests/kill.luau` kills people all over the place and checks every one of them. `tests/play/film.luau SEED OUT.json 10 [other]` writes down what the camera sees of one, ten times a second

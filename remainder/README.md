@@ -18,19 +18,19 @@ An entity for a Roblox Backrooms game that is still being planned. This folder i
 ## Status
 | Part | File | |
 |---|---|---|
-| Run | `source/gait5.py`, loosened in `source/gait7.py` | legs and steps approved, the rest of him now moves much more |
+| Run | `source/gait5.py`, then `source/gait7.py`, then `source/gait8.py` | the steps are approved; gait8 is the wild one, in the game |
 | Run footsteps | `sounds/remainder_sprint_v8.mp3` and `_loop.wav` | approved |
 | Walk footsteps | `sounds/remainder_walk_v6.mp3` and `_loop.wav` | approved |
-| Voice | `sounds/remainder_scream_v2_loop.wav` | in the approved run video |
-| Scream | `sounds/remainder_scream_v3.mp3` and `_loop.wav`, made by `source/sealed.py` | the same voice, muffled: he has no mouth |
+| Voice | `sounds/remainder_scream_v2_loop.wav` | the scream in the game, raw, asked for on 2026-12-30 |
+| Scream | `sounds/remainder_scream_v3.mp3` and `_loop.wav`, made by `source/sealed.py` | the same voice, muffled. Not used any more |
 | Walk, and the twist to face you | `source/walk5.py`, loosened in `source/gait7.py` | legs and steps approved |
-| Creep (looking for you) | `source/gait7.py`, `Lope7` | low, long, knuckles near the carpet |
+| Creep (looking for you) | `source/gait8.py`, `Lope8` | nearly on all fours, hands dragging |
 | Body in parts for Roblox | `roblox/remainder.fbx` | in the game |
 
 Don't change an approved part without asking first.
 
 ## Rules for the game
-- Footsteps are EXTREMELY loud, and clear when he is in the same room, louder than his voice. Muffled only when there is a wall between you. The scream is always muffled, by his own skin.
+- Footsteps are EXTREMELY loud, and so is the scream, raw, when he is in the same room. Far quieter when there is a wall between you.
 - One voice that never stops for breath. It cuts off the moment he touches you.
 - Every step lands exactly on its footstep sound. The landing times are `RUN_T` in `source/shots5.py` and `WT` in `source/wshots.py`.
 - Both legs are good. No limp.
