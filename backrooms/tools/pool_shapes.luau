@@ -15,7 +15,7 @@ for _, d in roblox.deserializeModel(fs.readFile("assets/pool_raw.rbxm"))[1]:GetD
 		for _, c in p:GetChildren() do c:Destroy() end
 		p.Size, p.CFrame, p.Anchored = want, roblox.CFrame.new(), true
 		p.Color, p.Material = roblox.Color3.fromRGB(255, 255, 255), E.Material.SmoothPlastic
-		p.TextureID = "rbxassetid://" .. ids.tile
+		p.TextureContent = roblox.Content.fromUri("rbxassetid://" .. ids.tile) -- not TextureID: lune does not write that into the file
 		p.CollisionFidelity, p.RenderFidelity = E.CollisionFidelity.Box, E.RenderFidelity.Precise
 		p.CanCollide, p.CanTouch, p.CanQuery = p.Name:sub(1, 6) == "Column", false, false
 		p.Parent = out
@@ -24,3 +24,4 @@ for _, d in roblox.deserializeModel(fs.readFile("assets/pool_raw.rbxm"))[1]:GetD
 end
 assert(#out:GetChildren() == 7, "some are missing")
 fs.writeFile("assets/Pool.rbxm", roblox.serializeModel({ out }))
+for _, p in roblox.deserializeModel(fs.readFile("assets/Pool.rbxm"))[1]:GetChildren() do assert(p.TextureContent.Uri == "rbxassetid://" .. ids.tile, p.Name .. " has no tiles on it") end

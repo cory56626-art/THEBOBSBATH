@@ -28,6 +28,11 @@ Halls.step(1, x, z, 0, 0, true)
 local function count(what: string): number local n = 0 for _, d in walls:GetDescendants() do if d:IsA(what) then n += 1 end end return n end
 say("the big hall at once: %.0f ms, pieces %d, parts %d, textures %d, ceilings with light on them %d", (os.clock() - t0) * 1000, Halls.parts, count("BasePart"), count("Texture"), count("SurfaceGui"))
 task.wait(0.5)
+do
+	local n, bare = 0, 0
+	for _, d in walls:GetDescendants() do if d:IsA("MeshPart") then n += 1 if (d :: MeshPart).TextureID == "" then bare += 1 end end end
+	say("columns and arches up: %d, without tiles on them: %d (%s)", n, bare, tostring((RS.Bodies.Pool:FindFirstChild("Column27") :: MeshPart).TextureID))
+end
 -- the water, looked at from above in a good many places
 local rp = RaycastParams.new()
 rp.FilterDescendantsInstances, rp.FilterType, rp.IgnoreWater = { workspace.Terrain }, Enum.RaycastFilterType.Include, false

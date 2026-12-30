@@ -20,8 +20,7 @@ local DRIPS = { -- "Water Drips into Filled Bowl, Cave, Reverberant": which reco
 }
 local DRY = { ambient = Color3.new(0.47, 0.37, 0.18), tint = Color3.new(1, 0.985, 0.94), sat = 0.04, contrast = 0.06, bloom = 0.25, over = 0.15 }
 local WET = { ambient = Color3.new(Glow.ambient[1], Glow.ambient[2], Glow.ambient[3]), tint = Color3.new(0.985, 1, 1), sat = 0, contrast = 0.05, over = 0 }
--- The bloom is off wherever you can see the water.  On an iPad the whole picture was pure white in there (30 December), far more than the lamps
--- can do: most likely a glint on the water too bright to be a number, which the bloom then smears over everything.  Leave it off
+-- The bloom is off wherever you can see the pool rooms: white tiles right under a lamp are nearly as bright as the lamp, and it would smear them
 local CLEAR, FULL = 220, 300 -- studs from a doorway: nearer than this none at all, further than that as always
 
 local bloom, grade
