@@ -9,8 +9,10 @@ local Assets = require(Shared:WaitForChild("Assets"))
 local paper = require(Shared:WaitForChild("Paper"))
 local Place = require(Shared:WaitForChild("Place"))
 local Pools = require(Shared:WaitForChild("Pools"))
+local Street = require(Shared:WaitForChild("Street"))
 local Glow = require(Shared:WaitForChild("Glow"))
 local Lamps = require(script.Parent:WaitForChild("Lamps"))
+local Glass = require(script.Parent:WaitForChild("Glass"))
 
 local Halls = { up = 0, parts = 0 }
 local BLOCK = 48 -- walls go up and come down in blocks of four squares by four
@@ -74,14 +76,19 @@ local function shade(cx: number, cz: number, sx: number, sz: number): Part
 	return p
 end
 
-function Halls.wall(b: { number }): Model
+local function rgb(c: { number }): Color3 return Color3.fromRGB(math.round(c[1]), math.round(c[2]), math.round(c[3])) end
+-- a wall of the yellow rooms, or one of the big room round the street: those go up and up (y1), into the dark
+function Halls.wall(b: any): Model
+	local high = b.y1 or H
 	local m = Instance.new("Model")
 	local sx, sz = b[3] - b[1], b[4] - b[2]
 	local cx, cz = (b[1] + b[3]) / 2, (b[2] + b[4]) / 2
-	local w = part("Wall", Vector3.new(sx, H, sz), Vector3.new(cx, H / 2, cz), YELLOW)
-	for _, f in { { Enum.NormalId.Front, sx }, { Enum.NormalId.Back, sx }, { Enum.NormalId.Left, sz }, { Enum.NormalId.Right, sz } } do
+	local w = part("Wall", Vector3.new(sx, high, sz), Vector3.new(cx, high / 2, cz), YELLOW)
+	for _, f in { { Enum.NormalId.Front, sx, 4 }, { Enum.NormalId.Back, sx, 8 }, { Enum.NormalId.Left, sz, 1 }, { Enum.NormalId.Right, sz, 2 } } do
+		if bit32.band(b.mask or 15, f[3] :: number) == 0 then continue end
 		paper(w, f[1] :: Enum.NormalId, "wall", 3, 3, 1)
-		if f[2] :: number > 1.2 then paper(w, f[1] :: Enum.NormalId, "grime", 12, H, 2) end
+		if f[2] :: number > 1.2 then paper(w, f[1] :: Enum.NormalId, "grime", 12, high, 2) end
+		if b.y1 then paper(w, f[1] :: Enum.NormalId, "gloom", 12, high, 3) end
 	end
 	w.Parent = m
 	local s = part("Skirting", Vector3.new(sx + 0.072, 0.33, sz + 0.072), Vector3.new(cx, 0.165, cz), TRIM)
@@ -129,7 +136,9 @@ local function shimmer(p: BasePart, b: any)
 	shine[b] = { gui = g, one = out[1], two = out[2], x = (b[1] + b[3]) / 2, z = (b[2] + b[4]) / 2 }
 end
 local shapes: { [string]: MeshPart } = {}
-for _, p in ReplicatedStorage:WaitForChild("Bodies"):WaitForChild("Pool"):GetChildren() do shapes[p.Name] = p :: MeshPart end
+for _, f in { "Pool", "Street" } do
+	for _, p in ReplicatedStorage:WaitForChild("Bodies"):WaitForChild(f):GetChildren() do shapes[p.Name] = p :: MeshPart end
+end
 local MAKE: { [string]: (any) -> Instance } = {
 	tile = function(b)
 		local p = block(b, TILE)
@@ -179,6 +188,76 @@ local MAKE: { [string]: (any) -> Instance } = {
 		return p
 	end,
 }
+-- THE STREET AND THE HOUSE (Street)
+local TOP = Street.top
+local function papers(p: BasePart, mask: number, id: string, u: number, v: number, layer: number)
+	for _, s in SIDES do
+		if bit32.band(mask, s[1] :: number) ~= 0 then paper(p, s[2] :: Enum.NormalId, id, u, v, layer) end
+	end
+end
+local function ghost(p: BasePart)
+	p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = false, false, false, false
+end
+MAKE.tall = function(b) return Halls.wall(b) end
+-- the wall over a way in
+MAKE.head = function(b)
+	local p = block(b, YELLOW)
+	papers(p, b.mask, "wall", 3, 3, 1)
+	papers(p, b.mask, "grime", 12, TOP, 2)
+	papers(p, b.mask, "gloom", 12, TOP, 3)
+	return p
+end
+MAKE.boards = function(b)
+	local p = block(b, Color3.fromRGB(214, 202, 178))
+	papers(p, b.mask, "boards", 4.4, 4.4, 1)
+	return p
+end
+MAKE.wood = function(b)
+	local p = block(b, rgb(b.color))
+	p.CanCollide = false
+	return p
+end
+MAKE.rail = MAKE.wood
+MAKE.slab = function(b)
+	local p = block(b, Color3.fromRGB(188, 176, 162))
+	paper(p, Enum.NormalId.Top, "concrete", 12, 12, 1)
+	return p
+end
+MAKE.wire = function(b)
+	local p = block(b, Color3.fromRGB(176, 174, 164))
+	p.Transparency = 1
+	ghost(p)
+	papers(p, b.mask, "wire", 0.5, 0.5, 1)
+	return p
+end
+MAKE.guard = function(b)
+	local p = block(b, YELLOW)
+	p.Name, p.Transparency = "Guard", 1
+	p.CanQuery, p.CanTouch, p.CastShadow = false, false, false
+	return p
+end
+MAKE.window = function(b)
+	local p = block(b, Color3.fromRGB(14, 14, 13))
+	papers(p, b.mask, "window", b[3] - b[1], b.y1 - b.y0, 1)
+	Glass.on(p, b)
+	return p
+end
+MAKE.thing = function(b)
+	local p = shapes[b.shape]:Clone()
+	local at = CFrame.new(b.x, b.y, b.z) * CFrame.Angles(0, b.yaw, 0)
+	p.CFrame = at * CFrame.Angles(b.tip, 0, b.roll)
+	p.Color = rgb(b.color)
+	p.CanCollide = b.solid ~= false
+	p.CastShadow = not (b.flat or b.glow)
+	if b.glow then p.Material = Enum.Material.Neon end
+	if b.foot then
+		-- the dark it stands in
+		local s = shade(0, 0, b.foot[1], b.foot[2])
+		s.CFrame = CFrame.new(b.x, 0, b.z) * CFrame.Angles(0, b.yaw, 0)
+		s.Parent = p
+	end
+	return p
+end
 local function put(b: any): Instance
 	local make = b.kind and MAKE[b.kind] or Halls.wall
 	return make(b)
@@ -193,7 +272,39 @@ function Halls.samples(): { Instance }
 	table.insert(out, Halls.lamp({ 0, 0, 1 }))
 	table.insert(out, Halls.lamp({ 0, 0, 0 }))
 	for _, p in shapes do table.insert(out, p) end
+	b.color, b.y1 = { 255, 255, 255 }, 3
+	for _, k in { "tall", "head", "boards", "slab", "wire" } do table.insert(out, MAKE[k](b)) end
+	for _, k in { "mustard", "asphalt" } do
+		local p = part("Floor", Vector3.one, Vector3.zero, YELLOW)
+		paper(p, Enum.NormalId.Top, k, 4, 4, 1)
+		table.insert(out, p)
+	end
+	local w = Instance.new("ImageLabel")
+	w.Image = "rbxassetid://" .. Assets.window
+	table.insert(out, w)
 	return out
+end
+
+-- the flat head of a street lamp, and the light in the lantern by the door
+local function streetLamp(l: any): Part
+	local how = Glow(l)
+	local p = part("Lit", l.post and Vector3.new(2.2, 0.1, 0.74) or Vector3.new(0.1, 0.1, 0.1), Vector3.new(l[1], l.y, l[2]), Color3.fromRGB(255, 248, 226))
+	ghost(p)
+	local g: any
+	if l.post then
+		p.Material = Enum.Material.Neon
+		g = Instance.new("SpotLight")
+		g.Face, g.Angle = Enum.NormalId.Bottom, 106
+	else
+		p.Transparency = 1
+		g = Instance.new("PointLight")
+	end
+	g.Name = "Glow"
+	g.Color, g.Range, g.Brightness = Color3.new(how.color[1], how.color[2], how.color[3]), how.range, how.power
+	g.Enabled, g.Shadows = false, false
+	g.Parent = p
+	p:SetAttribute("Far", how.far)
+	return p
 end
 
 local function poolLamp(l: any): Part
@@ -221,6 +332,7 @@ end
 -- one in the yellow rooms: a sheet of milky plastic with two tubes behind it, and its light on the panels round it (a lamp that shines down lights
 -- no ceiling, so that is a picture)
 function Halls.lamp(l: any): Part
+	if l.post or l.lantern then return streetLamp(l) end
 	if l.y then return poolLamp(l) end
 	local lit = l[3] > 0
 	local p = part(lit and (l[3] == 2 and "Flicker" or "Lit") or "Dead", Vector3.new(3.42, 0.12, 1.62), Vector3.new(l[1], H - 0.02, l[2]), lit and Color3.fromRGB(255, 247, 226) or Color3.fromRGB(96, 92, 80))
@@ -290,6 +402,7 @@ local function plan(px: number, pz: number): { [number]: { walls: { any }, lamps
 			table.insert(solids, b)
 		end
 	end
+	for _, b in Street.solids(px, pz) do table.insert(solids, b) end
 	local function in_(v: number): number return math.clamp(v // BLOCK, 0, PER - 1) end
 	for _, list in { piece.walls, piece.pillars, solids } do
 		for _, b in list do
@@ -394,7 +507,7 @@ end
 function Halls.study(pause: () -> ())
 	for px = 0, Rooms.pieces - 1 do
 		for pz = 0, Rooms.pieces - 1 do
-			if Pools.of(px, pz) then plan(px, pz) pause() end
+			if Pools.of(px, pz) or Street.of(px, pz) then plan(px, pz) pause() end
 		end
 	end
 end

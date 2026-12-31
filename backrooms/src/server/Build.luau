@@ -1,20 +1,23 @@
 --!strict
 -- Puts down the carpet and the ceiling of the whole place, one sheet of each for every piece.
--- Where there is a pool room instead there is neither, only its water.
+-- Where there is a pool room instead there is neither, only its water; the street has a floor in strips and its own ceiling, far up.
 -- The walls and lamps are far too many for one screen: every device puts up the ones around itself (client Halls).
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Rooms = require(Shared:WaitForChild("Rooms"))
 local paper = require(Shared:WaitForChild("Paper"))
 local Pools = require(Shared:WaitForChild("Pools"))
+local Street = require(Shared:WaitForChild("Street"))
 
 local H, S = Rooms.height, Rooms.piece
 
-local function sheet(parent: Instance, name: string, y: number, x: number, z: number, color: Color3): Part
+-- what they look like until their picture is here
+local COLOR: { [string]: Color3 } = { carpet = Color3.fromRGB(137, 119, 82), mustard = Color3.fromRGB(186, 163, 85), asphalt = Color3.fromRGB(56, 55, 54), concrete = Color3.fromRGB(188, 176, 162) }
+local function sheet(parent: Instance, name: string, y: number, x: number, z: number, color: Color3, w: number?, d: number?): Part
 	local p = Instance.new("Part")
 	p.Name = name
 	p.Anchored = true
-	p.Size = Vector3.new(S, 1, S)
-	p.Position = Vector3.new(x + S / 2, y, z + S / 2)
+	p.Size = Vector3.new(w or S, 1, d or S)
+	p.Position = Vector3.new(x + (w or S) / 2, y, z + (d or S) / 2)
 	p.Color = color
 	p.Material = Enum.Material.SmoothPlastic
 	p.TopSurface, p.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
@@ -49,9 +52,17 @@ return function(parent: Instance)
 		for pz = 0, Rooms.pieces - 1 do
 			if Pools.of(px, pz) then continue end
 			-- every pattern fits a piece a whole number of times, so it runs on from one sheet to the next
-			local floor = sheet(parent, "Carpet", -0.5, px * S, pz * S, Color3.fromRGB(137, 119, 82))
-			paper(floor, Enum.NormalId.Top, "carpet", 4, 4, 1)
-			paper(floor, Enum.NormalId.Top, "stains", 36, 36, 2)
+			for _, f in Street.floors(px, pz) or { { px * S, pz * S, (px + 1) * S, (pz + 1) * S, "carpet", 4 } } do
+				local floor = sheet(parent, "Carpet", -0.5, f[1], f[2], COLOR[f[5]], f[3] - f[1], f[4] - f[2])
+				paper(floor, Enum.NormalId.Top, f[5], f[6], f[6], 1)
+				if f[5] ~= "concrete" then paper(floor, Enum.NormalId.Top, "stains", 36, 36, 2) end
+			end
+			if Street.of(px, pz) == "hall" then
+				-- so high up that the lamps don't reach it
+				local roof = sheet(parent, "Ceiling", Street.top + 0.5, px * S, pz * S, Color3.fromRGB(46, 40, 24))
+				paper(roof, Enum.NormalId.Bottom, "ceiling", 14.4, 14.4, 1).Color3 = Color3.new(0.2, 0.18, 0.11)
+				continue
+			end
 			local ceiling = sheet(parent, "Ceiling", H + 0.5, px * S, pz * S, Color3.fromRGB(226, 220, 200))
 			paper(ceiling, Enum.NormalId.Bottom, "ceiling", 14.4, 14.4, 1)
 			paper(ceiling, Enum.NormalId.Bottom, "damp", 48, 48, 2)

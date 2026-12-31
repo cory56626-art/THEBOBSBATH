@@ -2,7 +2,8 @@
 # The game's own scripts may not put those on something, only copy a Texture that has them already.  Roblox writes the file, so nothing gets lost in it
 import cloud, json, os
 ids = json.load(open(os.path.join(cloud.HERE, 'assets/ids.json')))
-names = [k for k in ids if k + '_n' in ids]
+SAME = dict(mustard='carpet')                                     # a picture that has another one's bumps
+names = [k for k in ids if k + '_n' in ids or k in SAME]
 st, res, logs, err, out = cloud.run('''
 local f = Instance.new("Folder")
 f.Name = "Papers"
@@ -14,6 +15,6 @@ for _, q in { %s } do
 	t.Parent = f
 end
 return { BinaryOutput = game:GetService("SerializationService"):SerializeInstancesAsync({ f }) }
-''' % ', '.join('{ "%s", "%d", "%d", "%d" }' % (k, ids[k], ids[k + '_n'], ids[k + '_r']) for k in names), binary=True)
+''' % ', '.join('{ "%s", "%d", "%d", "%d" }' % (k, ids[k], ids[SAME.get(k, k) + '_n'], ids[SAME.get(k, k) + '_r']) for k in names), binary=True)
 print(st, err, *logs, names)
 open(os.path.join(cloud.HERE, 'assets/Papers.rbxm'), 'wb').write(out)

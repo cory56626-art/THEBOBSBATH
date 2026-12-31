@@ -12,16 +12,34 @@ vec3 lin(vec3 c) { return c * (c * (c * .305306011 + .682171111) + .012522878); 
 vec3 show(vec3 c, float d) { c *= over; c = mix(c, fog, clamp((d - 20.) / (gone - 20.), 0., 1.)); c = max(c, 0.); vec3 s = 1.055 * pow(c, vec3(.41666)) - .055; s = mix(c * 12.92, s, step(.0031308, c)); return clamp((s - .5) * 1.05 + .5, 0., 1.); }
 `
 	const ROOM_V = `
-attribute vec4 l; attribute vec4 d; varying vec2 t; varying vec3 n, w, dir; varying vec4 e;
-void main() { t = uv; n = normal; dir = d.xyz; e = l; vec4 p = modelMatrix * vec4(position, 1.); w = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }`
+attribute vec4 l; attribute vec4 d;
+#ifdef PAINT
+attribute vec3 c; varying vec3 col;
+#endif
+ varying vec2 t; varying vec3 n, w, dir; varying vec4 e;
+void main() {
+#ifdef PAINT
+	col = c;
+#endif
+	t = uv; n = normal; dir = d.xyz; e = l; vec4 p = modelMatrix * vec4(position, 1.); w = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }`
 	const ROOM_F = COMMON + `
 uniform sampler2D map, bump, dirt, waves; uniform vec2 much; uniform float flick, shine, wide; uniform vec3 tint; varying vec2 t; varying vec3 n, w, dir; varying vec4 e;
+#ifdef PAINT
+varying vec3 col;
+#endif
 float caustic(vec2 p) { float a = texture2D(waves, p / 21. + vec2(time * .013, time * .009)).a, b = texture2D(waves, p / 21. * 1.13 + vec2(-time * .011, time * .015)).a; return a * b * 2.6; }
 void main() {
 	vec3 N = normalize(n), V = eye - w; float far = length(V); V /= far;
-	vec3 a = lin(texture2D(map, t).rgb) * tint;
+	#ifdef PAINT
+	vec4 pic = texture2D(map, t); vec3 a = lin(col) * lin(pic.rgb);
+	#else
+	vec4 pic = texture2D(map, t); vec3 a = lin(pic.rgb) * tint;
+	#endif
 	#ifdef DIRT
 	vec4 g = texture2D(dirt, t * much); a = mix(a, lin(g.rgb), g.a);
+	#endif
+	#ifdef GLOOM
+	a = mix(a, vec3(.020, .015, .004), pow(clamp((w.y / 48.15 - .2) / .8, 0., 1.), 1.15) * .84);
 	#endif
 	bool lying = abs(N.y) > .5; vec3 X = lying ? vec3(1., 0., 0.) : normalize(vec3(N.z, 0., -N.x)), Y = lying ? vec3(0., 0., -sign(N.y)) : cross(N, X);
 	vec3 q = texture2D(bump, t).xyz * 2. - 1.; float fade = clamp(1.6 - far / 60., .25, 1.); vec3 M = normalize(N * max(q.z, .1) + (X * q.x + Y * q.y) * fade * 1.25);
@@ -29,7 +47,7 @@ void main() {
 	vec3 L = length(dir) > .1 ? normalize(dir) : N; float bend = clamp(max(dot(M, L), 0.) / max(dot(N, L), .22), 0., 2.2);
 	vec3 A = amb * (1. + .35 * (dot(M, N) - 1.) * 4.);
 	vec3 c = a * (A + E * bend);
-	vec3 h = normalize(L + V); float sp = pow(max(dot(M, h), 0.), shine > .5 ? 90. : 14.) * (shine > .5 ? 1.1 : .05); c += E * sp * (.25 + .75 * pow(1. - max(dot(M, V), 0.), 3.));
+	vec3 h = normalize(L + V); float sp = pow(max(dot(M, h), 0.), shine > .5 ? 90. : shine > .1 ? 34. : 14.) * (shine > .5 ? 1.1 : shine > .1 ? shine : .05); c += E * sp * (.25 + .75 * pow(1. - max(dot(M, V), 0.), 3.));
 	#ifdef POOL
 	float fr = pow(1. - max(dot(M, V), 0.), 4.); c += (amb * .35 + E * .25) * fr * .5 * step(-.55, w.y);
 	if (w.y < -.55) { float down = -.55 - w.y, way = down + down / max(.12, V.y); c += a * caustic(w.xz) * vec3(.75, 1., .95) * .55 * step(.5, N.y); c *= exp(-way * vec3(.13, .028, .03)); c += vec3(.0, .05, .05) * (1. - exp(-way * .05)); }
@@ -37,19 +55,29 @@ void main() {
 	c += a * caustic(w.xz) * vec3(.8, 1., .95) * .32;
 	#endif
 	#endif
+	#ifdef GLASS
+	vec3 R = reflect(-V, N); if (R.y > .001) { vec2 q = w.xz + R.xz * (9.15 - w.y) / R.y, m = (floor(q / 12.) + .5) * 12.; m = vec2((floor(m.x / 3.6) + .5) * 3.6, (floor(m.y / 1.8) + .5) * 1.8); vec2 d = abs(q - m) - vec2(1.71, .81); float f = .38 + .5 * pow(1. - max(dot(N, V), 0.), 2.); c += (max(d.x, d.y) < 0. ? vec3(1.5, 1.45, 1.3) : vec3(.05, .045, .03)) * f * step(1008., q.y); }
+	#endif
+	#ifdef WIRE
+	gl_FragColor = vec4(show(c, far), pic.a);
+	#else
 	gl_FragColor = vec4(show(c, far), 1.);
+	#endif
 }`
 	const uni = o => ({ ...U, ...o })
-	const room = (map, bump, tint, o = {}) => new T.ShaderMaterial({ vertexShader: ROOM_V, fragmentShader: ROOM_F, uniforms: uni({ map: { value: pic(map) }, bump: { value: pic(bump) }, dirt: { value: o.dirt ? pic(o.dirt) : null }, waves: { value: o.pool ? pic('shimmer.png') : null }, much: { value: new T.Vector2(...(o.much || [1, 1])) }, flick: { value: 1 }, shine: { value: o.shine || 0 }, wide: { value: 3 }, tint: { value: new T.Color(...tint) } }), defines: { ...(o.dirt ? { DIRT: 1 } : {}), ...(o.pool ? { POOL: 1 } : {}), ...(o.wet ? { WETCEIL: 1 } : {}) } })
+	const room = (map, bump, tint, o = {}) => new T.ShaderMaterial({ vertexShader: ROOM_V, fragmentShader: ROOM_F, uniforms: uni({ map: { value: pic(map) }, bump: { value: pic(bump) }, dirt: { value: o.dirt ? pic(o.dirt) : null }, waves: { value: o.pool ? pic('shimmer.png') : null }, much: { value: new T.Vector2(...(o.much || [1, 1])) }, flick: { value: 1 }, shine: { value: o.shine || 0 }, wide: { value: 3 }, tint: { value: new T.Color(...tint) } }), defines: { ...(o.dirt ? { DIRT: 1 } : {}), ...(o.pool ? { POOL: 1 } : {}), ...(o.wet ? { WETCEIL: 1 } : {}), ...(o.has ? { [o.has]: 1 } : {}) }, ...(o.has === 'WIRE' ? { transparent: true, side: T.DoubleSide } : {}) })
 	const flat = (frag, o = {}) => new T.ShaderMaterial({ vertexShader: 'varying vec2 t; varying vec3 w; attribute float kind; varying float k; void main() { t = uv; k = kind; vec4 p = modelMatrix * vec4(position, 1.); w = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }', fragmentShader: COMMON + frag, uniforms: uni(o.u || {}), transparent: true, depthWrite: false, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: o.off || -1, polygonOffsetUnits: -2 })
 	const LOOK = {
 		wall: room('wall.jpg', 'wall_n.jpg', [1, 1, 1], { dirt: 'grime.png', much: [.25, 3 / 9.15] }), trim: room('white.png', 'flat.png', [.5, .43, .25]),
 		carpet: room('carpet.jpg', 'carpet_n.jpg', [1, 1, 1], { dirt: 'stains.png', much: [4 / 36, 4 / 36] }), ceiling: room('ceiling.jpg', 'ceiling_n.jpg', [1, 1, 1], { dirt: 'damp.png', much: [14.4 / 48, 14.4 / 48] }),
+		tall: room('wall.jpg', 'wall_n.jpg', [1, 1, 1], { dirt: 'grime.png', much: [.25, 3 / 48.15], has: 'GLOOM' }), roof: room('ceiling.jpg', 'ceiling_n.jpg', [.035, .028, .010]), mustard: room('mustard.jpg', 'carpet_n.jpg', [1, 1, 1], { dirt: 'stains.png', much: [4 / 36, 4 / 36] }),
+		asphalt: room('asphalt.jpg', 'asphalt_n.jpg', [1, 1, 1], { dirt: 'stains.png', much: [8 / 36, 8 / 36] }), concrete: room('concrete.jpg', 'concrete_n.jpg', [1, 1, 1], { shine: .45 }), turf: room('turf.jpg', 'turf_n.jpg', [1, 1, 1]), boards: room('boards.jpg', 'boards_n.jpg', [1, 1, 1]),
+		wire: room('wire.png', 'flat.png', [1, 1, 1], { has: 'WIRE' }), window: room('window.jpg', 'flat.png', [1, 1, 1], { has: 'GLASS' }), paint: room('white.png', 'flat.png', [1, 1, 1], { has: 'PAINT', shine: .2 }), enamel: room('enamel.jpg', 'enamel_n.jpg', [1, 1, 1], { has: 'PAINT', shine: .5 }), glow: flat('varying vec3 w; void main() { gl_FragColor = vec4(show(vec3(1.6, 1.15, .5), distance(eye, w) * .6), 1.); }'),
 		tile: room('tile.jpg', 'tile_n.jpg', [1, 1, 1], { pool: 1, shine: 1 }), mosaic: room('mosaic.jpg', 'mosaic_n.jpg', [1, 1, 1], { pool: 1, shine: 1 }), wetceiling: room('tile.jpg', 'tile_n.jpg', [1, 1, 1], { pool: 1, shine: 1, wet: 1 }),
 		shade: flat('varying vec2 t; varying vec3 w; void main() { vec2 d = abs(t - .5) * 2.; float r = clamp(1. - length(d), 0., 1.); gl_FragColor = vec4(0., 0., 0., .6 * pow(r, 2.2)); }', { off: -2 }),
 	}
 	const lampU = { lens: { value: pic('lens.png', { clamp: 1 }) }, flick: { value: 1 } }
-	const LAMP = new T.ShaderMaterial({ vertexShader: 'attribute float kind; varying float k; varying vec2 t; varying vec3 w; void main() { t = uv; k = kind; vec4 p = modelMatrix * vec4(position, 1.); w = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }', fragmentShader: COMMON + 'uniform sampler2D lens; uniform float flick; varying float k; varying vec2 t; varying vec3 w; void main() { float on = k > 1.5 && k < 2.5 ? flick : k > .5 ? 1. : 0.; on *= mix(1., min(lamps, 1.2), .6); vec3 c; if (k > 2.5) { vec2 e = min(t, 1. - t); float rim = smoothstep(.0, .02, min(e.x, e.y)); c = (k > 3.5 ? vec3(.2, .8, .74) : vec3(.95, 1.02, 1.)) * (.4 + .6 * rim) * on; } else c = lin(texture2D(lens, t).rgb) * mix(vec3(.22, .21, .17), vec3(1.9, 1.85, 1.7), on); gl_FragColor = vec4(show(c, distance(eye, w) * .7), 1.); }', uniforms: uni(lampU), side: T.DoubleSide })
+	const LAMP = new T.ShaderMaterial({ vertexShader: 'attribute float kind; varying float k; varying vec2 t; varying vec3 w; void main() { t = uv; k = kind; vec4 p = modelMatrix * vec4(position, 1.); w = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }', fragmentShader: COMMON + 'uniform sampler2D lens; uniform float flick; varying float k; varying vec2 t; varying vec3 w; void main() { float on = k > 1.5 && k < 2.5 ? flick : k > .5 ? 1. : 0.; on *= mix(1., min(lamps, 1.2), .6); vec3 c; if (k > 2.5) { vec2 e = min(t, 1. - t); float rim = smoothstep(.0, .02, min(e.x, e.y)); c = (k > 4.5 ? vec3(1.9, 1.82, 1.6) : k > 3.5 ? vec3(.2, .8, .74) : vec3(.95, 1.02, 1.)) * (.4 + .6 * rim) * on; } else c = lin(texture2D(lens, t).rgb) * mix(vec3(.22, .21, .17), vec3(1.9, 1.85, 1.7), on); gl_FragColor = vec4(show(c, distance(eye, w) * .7), 1.); }', uniforms: uni(lampU), side: T.DoubleSide })
 	const HALO = flat('uniform float flick; varying vec2 t; varying vec3 w; varying float k; void main() { float on = k > 1.5 ? flick : 1.; float r = length((t - .5) * 2.); float a = .8 * pow(clamp(1. - r, 0., 1.), 2.) * on * min(lamps, 1.2) * clamp(1. - distance(eye, w) / 220., 0., 1.); gl_FragColor = vec4(1., .955, .8, a); }', { u: { flick: lampU.flick } })
 	const WATER = flat(`varying vec2 t; varying vec3 w; varying float k;
 vec2 hill(vec2 p) { vec2 g = vec2(0.); g += .010 * vec2(1., .35) * cos(dot(p, vec2(1., .35)) * 1.3 + time * 1.1); g += .008 * vec2(-.5, 1.) * cos(dot(p, vec2(-.5, 1.)) * 2.1 + time * 1.4); g += .007 * vec2(.8, -.9) * cos(dot(p, vec2(.8, -.9)) * 3.3 - time * 1.9); return g; }
@@ -58,7 +86,7 @@ void main() { vec3 V = eye - w; float far = length(V); V /= far; vec2 g = hill(w
 	vec3 sky = amb * (.75 - .18 * line) + lamp * 1.1; gl_FragColor = vec4(show(mix(vec3(.02, .10, .10), sky, clamp(f * 1.6, 0., 1.)), far * .6), clamp(.10 + f * 1.25, 0., .93)); }`, { off: 0 })
 	WATER.depthTest = true; WATER.polygonOffset = false
 	const pieces = new Map()
-	const geo = s => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(s.p, 3)); g.setAttribute('normal', new T.BufferAttribute(s.n, 4, true)); g.setAttribute('uv', new T.BufferAttribute(s.t, 2)); g.setAttribute('l', new T.BufferAttribute(s.l, 4, true)); g.setAttribute('d', new T.BufferAttribute(s.d, 4, true)); g.setIndex(new T.BufferAttribute(s.i, 1)); g.computeBoundingSphere(); return g }
+	const geo = s => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(s.p, 3)); g.setAttribute('normal', new T.BufferAttribute(s.n, 4, true)); g.setAttribute('uv', new T.BufferAttribute(s.t, 2)); g.setAttribute('l', new T.BufferAttribute(s.l, 4, true)); g.setAttribute('d', new T.BufferAttribute(s.d, 4, true)); if (s.c) g.setAttribute('c', new T.BufferAttribute(s.c, 3, true)); g.setIndex(new T.BufferAttribute(s.i, 1)); g.computeBoundingSphere(); return g }
 	const quads = (list, up) => { // x, y, z, half wide, half deep, kind
 		const p = [], t = [], k = [], i = []
 		for (const [x, y, z, w, d, c] of list) { const n = p.length / 3; p.push(x - w, y, z - d, x + w, y, z - d, x - w, y, z + d, x + w, y, z + d); t.push(0, 0, 1, 0, 0, 1, 1, 1); k.push(c, c, c, c); i.push(n, n + 1, n + 2, n + 1, n + 3, n + 2) }

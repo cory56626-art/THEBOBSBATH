@@ -99,11 +99,11 @@ end
 local function takes(s: number): number return s / RUN + RAMP / 2 end
 
 local function hidden(lx: number, lz: number, x: number, z: number): boolean
-	if Place.clear(lx, lz, x, z) then return false end
+	if Place.clear(lx, lz, x, z, 0.01) then return false end -- the camera lies on the floor: from down there low things are in the way too
 	local dx, dz = x - lx, z - lz
 	local d = math.max(0.1, math.sqrt(dx * dx + dz * dz))
 	local px, pz = -dz / d * 1.6, dx / d * 1.6
-	return not Place.clear(lx, lz, x + px, z + pz) and not Place.clear(lx, lz, x - px, z - pz)
+	return not Place.clear(lx, lz, x + px, z + pz, 0.01) and not Place.clear(lx, lz, x - px, z - pz, 0.01)
 end
 
 -- x, z, yaw: where he stands when he has you.  pause: called now and then, so it never holds up a frame
@@ -180,29 +180,51 @@ function Kill.plan(x: number, z: number, yaw: number, pause: (() -> ())?): Plan
 	end
 	-- and back: his foot comes down on the lens
 	local way = Place.way(hx, hz, lx, lz)
-	local corner = way and #way > 1 and way[#way - 1] or { hx, hz }
-	local a = math.atan2(-(lx - corner[1]), -(lz - corner[2]))
-	local back
-	local n = 0
-	for _ = 1, 4 do
-		-- that is the right foot, a little ahead of him and to the side
-		local ahead = ROLLS + 0.35
+	local ahead = ROLLS + 0.35 -- it is the right foot, a little ahead of him and to the side
+	local back, bent, least = nil :: any, 0, math.huge
+	-- a corner right beside the camera can make him overshoot and double back through the wall: then he takes the turn without it, whichever way keeps him clear of everything
+	for skip = 0, 3 do
 		local home = { { hx, hz } }
 		if way then
-			for i = 1, #way - 1 do table.insert(home, way[i]) end
+			for i = 1, #way - 1 - skip do table.insert(home, way[i]) end
 		end
-		table.insert(home, { lx + math.sin(a) * ahead - math.cos(a) * 0.34, lz + math.cos(a) * ahead + math.sin(a) * 0.34 })
-		back = track(home)
-		n = #back.yaw
-		a = back.yaw[n]
+		local corner = home[#home]
+		local a = math.atan2(-(lx - corner[1]), -(lz - corner[2]))
+		local t, n = nil :: any, 0
+		table.insert(home, { 0, 0 })
+		for _ = 1, 4 do
+			home[#home] = { lx + math.sin(a) * ahead - math.cos(a) * 0.34, lz + math.cos(a) * ahead + math.sin(a) * 0.34 }
+			t = track(home)
+			n = #t.yaw
+			a = t.yaw[n]
+		end
+		-- the last bit bends so that the foot really hits it
+		local ex, ez = lx + math.sin(a) * ahead - math.cos(a) * 0.34 - t.x[n], lz + math.cos(a) * ahead + math.sin(a) * 0.34 - t.z[n]
+		local bend = math.sqrt(ex * ex + ez * ez)
+		local m = math.min(n - 1, math.max(28, math.ceil(bend * 14)))
+		local bad = bend * 0.4
+		for i = math.max(1, math.min(n - m, n - 80)), n do
+			local w = ss((i - n + m) / m)
+			t.x[i] += ex * w
+			t.z[i] += ez * w
+			local x_, z_ = t.x[i], t.z[i]
+			bad += (Place.clear(x_, z_, x_, z_, 0.9) and 0 or 0.25) + (Place.clear(x_, z_, x_, z_, 0.4) and 0 or 2)
+		end
+		if bad < least then back, bent, least = t, bend, bad end
+		if bad < 0.5 or #home < 3 then break end
+		rest()
 	end
-	-- the last bit bends so that the foot really hits it
-	local ex, ez = lx + math.sin(a) * (ROLLS + 0.35) - math.cos(a) * 0.34 - back.x[n], lz + math.cos(a) * (ROLLS + 0.35) + math.sin(a) * 0.34 - back.z[n]
-	local m = math.min(n - 1, math.max(28, math.ceil(math.sqrt(ex * ex + ez * ez) * 14)))
-	for i = n - m, n do
-		local w = ss((i - n + m) / m)
-		back.x[i] += ex * w
-		back.z[i] += ez * w
+	if least > 2 then -- still a shoulder in the wall somewhere: go round it
+		local n = #back.x
+		for i = 2, n - 1 do back.x[i], back.z[i] = Place.push(back.x[i], back.z[i], 0.75) end
+		for _ = 1, 6 do
+			local x_, z_ = back.x[1], back.z[1]
+			for i = 2, n - 1 do
+				local u, v = back.x[i], back.z[i]
+				back.x[i], back.z[i] = (x_ + 2 * u + back.x[i + 1]) / 4, (z_ + 2 * v + back.z[i + 1]) / 4
+				x_, z_ = u, v
+			end
+		end
 	end
 	local gone = GO + takes(out.length)
 	local again = gone + NOTHING
@@ -213,7 +235,7 @@ function Kill.plan(x: number, z: number, yaw: number, pause: (() -> ())?): Plan
 	local wx, wz = along(out, math.min(out.length, 16))
 	local look = you + math.clamp(wrap(math.atan2(-(wx - lx), -(wz - lz)) - you) * 0.6, -0.36, 0.36)
 	return {
-		x = x, z = z, yaw = yaw, bx = bx, bz = bz, lx = lx, lz = lz, look = look, score = best.score, bend = math.sqrt(ex * ex + ez * ez),
+		x = x, z = z, yaw = yaw, bx = bx, bz = bz, lx = lx, lz = lz, look = look, score = best.score, bend = bent,
 		out = out, back = back, gone = gone, again = again, stomp = again + time, done = again + time + BLUE,
 		from = ((landing - time) % Beat.run.length) / Beat.run.length,
 	}

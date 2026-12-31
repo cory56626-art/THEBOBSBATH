@@ -1,4 +1,4 @@
--- lune run by tools/pool_shapes.py : the raw arches and columns, made ready for the game
+-- lune run by tools/fetch_shapes.py : the raw arches and columns, made ready for the game
 local fs, roblox = require("@lune/fs"), require("@lune/roblox")
 local ids = require("@lune/serde").decode("json", fs.readFile("assets/ids.json"))
 local E, V = roblox.Enum, roblox.Vector3

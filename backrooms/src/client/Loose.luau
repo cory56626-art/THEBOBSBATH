@@ -12,8 +12,8 @@ local PARTS: { [string]: { number } } = {
 	UpperArm = { 5.2, 0.6, 34 }, Forearm = { 4.6, 0.55, 40 }, Palm = { 4, 0.5, 46 }, Fingers = { 3.8, 0.45, 44 }, FingerTips = { 3.8, 0.45, 40 },
 }
 local CARPET: { [string]: number } = { Forearm = 0.42, Palm = 0.3, Fingers = 0.16, FingerTips = 0.1 } -- his hands may brush the carpet, never go under it: how high the far end of each part stays
-local FOLLOWS = 0.62 -- how much of the clip's own movement a part keeps up with.  Of his turning it keeps up with none: that is what trails
-local HEAVY = 5.5 -- how hard speeding up, stopping and corners throw his parts about
+local FOLLOWS = 0.8 -- how much of the clip's own movement a part keeps up with.  Of his turning it keeps up with none: that is what trails
+local HEAVY = 4 -- how hard speeding up, stopping and corners throw his parts about
 local LEAN = 0.36 -- the furthest he leans into a corner, radians
 local FASTEST = 26 -- radians a second; nothing on him flicks
 local SLIP = 1.05 -- studs a planted foot may stay behind before it has to give

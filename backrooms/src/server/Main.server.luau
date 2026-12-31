@@ -17,6 +17,7 @@ local Ways = require(script.Parent:WaitForChild("Ways"))
 local Spots = require(script.Parent:WaitForChild("Spots"))
 local Best = require(script.Parent:WaitForChild("Best"))
 local Pools = require(Shared:WaitForChild("Pools"))
+local Street = require(Shared:WaitForChild("Street"))
 local Wet = require(Shared:WaitForChild("Wet"))
 
 -- what the copies of people's bodies (client Limp) are made of: it goes through everything
@@ -104,7 +105,7 @@ local function start(player: Player): Vector3
 	local list = by and Place.around(by.X, by.Z, 60, 200) or nil
 	for _ = 1, 40 do
 		local s = list and list[random:NextInteger(1, #list)] or Place.spot(random:NextInteger(12, Place.squares - 13), random:NextInteger(12, Place.squares - 13))
-		if Place.wet(s[1], s[2]) then continue end
+		if Place.wet(s[1], s[2]) or Street.inside(s[1], s[2]) then continue end -- those are for finding
 		local d = math.sqrt((s[1] - him.x) ^ 2 + (s[2] - him.z) ^ 2)
 		local score = (away and 0 or math.min(d, 190)) + (Place.clear(s[1], s[2], him.x, him.z) and -100 or 0) + random:NextNumber(0, 20)
 		if score > best then best, at = score, s end

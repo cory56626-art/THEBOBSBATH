@@ -3,16 +3,18 @@
 -- Lays out the yellow rooms: one big place, 120 by 120 squares of 4 metres, the same every time.  In studs.
 -- It is worked out in pieces of 12 by 12 squares, each only when somebody needs it, so nobody waits for the whole place.
 -- Every place can be left two ways, so a chase never ends in a dead end.  tools/map.luau draws it and checks that.
--- A few pieces of it are pool rooms instead (Pools).
+-- A few pieces of it are pool rooms instead (Pools), and three in a row are the street and the house (Street).
 local Pools = require(script.Parent.Pools)
+local Street = require(script.Parent.Street)
 local Rooms = { cell = 12, height = 9.15, side = 12, piece = 144, pieces = 10, width = 1440, depth = 1440 }
 local N, C, P = Rooms.side, Rooms.cell, Rooms.pieces
 local HALF, CAP = 0.3, 0.288 -- half a wall; ends stop just short of the face they meet, so two walls never fight over the same surface
-local OPEN, WALL, GAP, GATE = 0, 1, 2, 3 -- what can be between two squares.  A gate: the way into a pool room
+local OPEN, WALL, GAP, GATE, DOOR = 0, 1, 2, 3, 4 -- what can be between two squares.  A gate: the way into a pool room or onto the street.  A door: the one of the house
 local SEED = 7
 
 export type Box = any -- x0, z0, x1, z1
-export type Piece = { walls: { Box }, pillars: { Box }, lamps: { { number } }, V: { number }, H: { number }, style: string }
+-- low: what you have to walk round but can see over
+export type Piece = { walls: { Box }, pillars: { Box }, low: { Box }?, lamps: { { number } }, V: { number }, H: { number }, style: string }
 
 -- whole numbers only, so every device gets exactly the same rooms
 local function mul(a: number, b: number): number
@@ -48,7 +50,7 @@ end
 local function border(px: number, pz: number, kind: number): { number }
 	local out = table.create(N, WALL)
 	if kind == 1 and (px < 0 or px >= P - 1) or kind == 2 and (pz < 0 or pz >= P - 1) then return out end -- the outside
-	local gates = Pools.gates(px, pz, kind)
+	local gates = Pools.gates(px, pz, kind) or Street.gates(px, pz, kind)
 	if gates then return gates end
 	local r = dice(px, pz, 10 + kind)
 	for i = 1, N do
@@ -88,6 +90,10 @@ local function line(r: () -> number, state: (number) -> number, put: (number, nu
 			a = a or k * C
 			b = k * C + 5.712
 			done()
+		elseif q == DOOR then
+			a = a or k * C
+			put(a <= 0 and 0 or a - CAP, k * C + Street.door[1])
+			a, b = k * C + Street.door[2] + CAP, (k + 1) * C
 		else
 			-- the gap is 1.6 to 2.3 metres wide.  Next to another piece its far edge sits so that the wallpaper runs on without a break
 			local w = 4.8 + r() * 2.1
@@ -117,10 +123,28 @@ local function pool(px: number, pz: number): Piece
 	return { walls = walls, pillars = pillars, lamps = lamps, V = table.create(N * N, WALL), H = table.create(N * N, WALL), style = "pool" }
 end
 
+-- a piece of the street's big room: its own tall walls inside, and the thin yellow ones to the east and south
+local function street(px: number, pz: number): Piece
+	local walls, pillars, lamps = Street.walls(px, pz)
+	local x, z = (px + 1) * Rooms.piece, (pz + 1) * Rooms.piece
+	local x0, z0 = x - Rooms.piece, z - Rooms.piece
+	local none = function(): number return 0 end
+	local east, south = border(px, pz, 1), border(px, pz, 2)
+	line(none, function(j) return east[j + 1] end, function(a, b) table.insert(walls, { x - HALF, z0 + a, x + HALF, z0 + b }) end)
+	if Street.of(px, pz + 1) ~= "hall" then line(none, function(i) return south[i + 1] end, function(a, b) table.insert(walls, { x0 + a, z - HALF, x0 + b, z + HALF }) end) end
+	local V, H = table.create(N * N, OPEN), table.create(N * N, OPEN)
+	for j = 0, N - 1 do V[(N - 1) * N + j + 1] = east[j + 1] end
+	for i = 0, N - 1 do H[i * N + N] = south[i + 1] end
+	return { walls = walls, pillars = pillars, low = Street.low(px, pz), lamps = lamps, V = V, H = H, style = "street" }
+end
+
 local STYLES = { { "rooms", 4 }, { "big", 3.2 }, { "open", 2.2 }, { "tight", 1.4 }, { "halls", 1.2 }, { "across", 1.2 } }
 
 local function make(px: number, pz: number): Piece
 	if Pools.of(px, pz) then return pool(px, pz) end
+	local kind = Street.of(px, pz)
+	if kind == "hall" then return street(px, pz) end
+	local yard = kind == "yard"
 	local r = dice(px, pz, 1)
 	-- V[i * N + j + 1]: between square i, j and i + 1, j.  H: between i, j and i, j + 1
 	local V, H = table.create(N * N, WALL), table.create(N * N, WALL)
@@ -133,6 +157,7 @@ local function make(px: number, pz: number): Piece
 			q -= s[2] :: number
 			if q <= 0 then style = s[1] :: string break end
 		end
+		if yard then style = "yard" end
 	end
 	local function draw(open: number, wall: number): number
 		local q = r()
@@ -162,7 +187,7 @@ local function make(px: number, pz: number): Piece
 				end
 			end
 		end
-	elseif style == "big" then
+	elseif style == "big" or yard then
 		-- real rooms: the piece cut in two again and again, with a doorway or two in every cut
 		for k = 1, N * N do V[k], H[k] = OPEN, OPEN end
 		local function cut(x0: number, z0: number, x1: number, z1: number)
@@ -181,13 +206,14 @@ local function make(px: number, pz: number): Piece
 				cut(x0, z0, x1, at) cut(x0, at, x1, z1)
 			end
 		end
-		cut(0, 0, N, N)
+		if yard then cut(0, Street.rows, 8, N) cut(9, Street.rows, N, N) else cut(0, 0, N, N) end
 	end
 
 	-- the hallways: walls down both sides first, then the way through, so two of them can cross
 	local corridor = {}
 	local va, v0, v1 = hall(px, pz // 3, 22)
 	local ha, h0, h1 = hall(pz, px // 3, 21)
+	if yard then va, ha = nil, nil end
 	v0, v1, h0, h1 = math.max(v0 - pz * N, 0), math.min(v1 - pz * N, N - 1), math.max(h0 - px * N, 0), math.min(h1 - px * N, N - 1)
 	if va then
 		for j = v0, v1 do
@@ -204,6 +230,16 @@ local function make(px: number, pz: number): Piece
 	if va then for j = v0, v1 - 1 do H[va * N + j + 1] = OPEN end end
 	if ha then for i = h0, h1 - 1 do V[i * N + ha + 1] = OPEN end end
 
+	-- the yard and the house front are where they are, and nobody breaks a way through them
+	local fixed: { [number]: boolean } = {}
+	if yard then
+		Street.plan(function(which, i, j, state)
+			local k = i * N + j + 1
+			if which == 1 then V[k] = state else H[k] = state end
+			fixed[k * 2 + which] = true
+		end)
+	end
+
 	local east, south = border(px, pz, 1), border(px, pz, 2)
 	for j = 0, N - 1 do V[(N - 1) * N + j + 1] = east[j + 1] end
 	for i = 0, N - 1 do H[i * N + N] = south[i + 1] end
@@ -214,8 +250,8 @@ local function make(px: number, pz: number): Piece
 		for i = 0, N - 1 do
 			for j = 0, N - 1 do
 				local k = i * N + j + 1
-				if i < N - 1 and V[k] == WALL then table.insert(shut, { k, k + N, 1 }) end
-				if j < N - 1 and H[k] == WALL then table.insert(shut, { k, k + 1, 2 }) end
+				if i < N - 1 and V[k] == WALL and not fixed[k * 2 + 1] then table.insert(shut, { k, k + N, 1 }) end
+				if j < N - 1 and H[k] == WALL and not fixed[k * 2 + 2] then table.insert(shut, { k, k + 1, 2 }) end
 			end
 		end
 		for i = #shut, 2, -1 do
@@ -308,7 +344,7 @@ local function make(px: number, pz: number): Piece
 	for i = 0, N - 2 do
 		for j = 0, N - 2 do
 			local k = i * N + j + 1
-			if V[k] == OPEN and V[k + 1] == OPEN and H[k] == OPEN and H[k + N] == OPEN and r() < 0.75 then
+			if V[k] == OPEN and V[k + 1] == OPEN and H[k] == OPEN and H[k + N] == OPEN and not (yard and j < Street.rows) and r() < 0.75 then
 				local s = r() < 0.67 and 0.9 or 1.35
 				local x, z = x0 + (i + 1) * C, z0 + (j + 1) * C
 				table.insert(pillars, { x - s, z - s, x + s, z + s })
@@ -317,16 +353,19 @@ local function make(px: number, pz: number): Piece
 	end
 	if px < P - 1 and pz < P - 1 then table.insert(pillars, { x0 + S - 0.9, z0 + S - 0.9, x0 + S + 0.9, z0 + S + 0.9 }) end
 
+	if yard then table.insert(pillars, Street.pillar) end
+
 	-- a lamp in every square, lined up with the ceiling panels.  0 dead, 1 lit, 2 flickers
 	for i = 0, N - 1 do
 		for j = 0, N - 1 do
 			local q = r()
 			local k = corridor[i * N + j + 1]
 			local x, z = x0 + (i + 0.5) * C, z0 + (j + 0.5) * C
-			table.insert(lamps, { (math.floor(x / 3.6) + 0.5) * 3.6, (math.floor(z / 1.8) + 0.5) * 1.8, q < (k and 0.30 or 0.17) and 0 or q < (k and 0.36 or 0.23) and 2 or 1 })
+			table.insert(lamps, { (math.floor(x / 3.6) + 0.5) * 3.6, (math.floor(z / 1.8) + 0.5) * 1.8, q < (k and 0.30 or 0.17) and (yard and j < Street.rows and 1 or 0) or q < (k and 0.36 or 0.23) and 2 or 1 })
 		end
 	end
-	return { walls = walls, pillars = pillars, lamps = lamps, V = V, H = H, style = style }
+	if yard then for _, l in Street.lamps(pz) do table.insert(lamps, l) end end
+	return { walls = walls, pillars = pillars, low = Street.low(px, pz), lamps = lamps, V = V, H = H, style = style }
 end
 
 -- is this in the pool rooms?  He never goes there

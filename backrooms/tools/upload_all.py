@@ -14,7 +14,14 @@ WANT = dict(body=('remainder3.fbx', 'Model', 'Remainder body'), wall=('wall.png'
             tile_r=('tile_r.png', 'Image', 'White tiles, matt'),
             mosaic_n=('mosaic_n.png', 'Image', 'Pool mosaic, bumps'),
             mosaic_r=('mosaic_r.png', 'Image', 'Pool mosaic, matt'),
-            damp=('damp.png', 'Image', 'Ceiling, damp'), shade=('shade.png', 'Image', 'Shade under a wall'), halo=('halo.png', 'Image', 'Light round a lamp'), lens=('lens.png', 'Image', 'Lamp'))
+            damp=('damp.png', 'Image', 'Ceiling, damp'), shade=('shade.png', 'Image', 'Shade under a wall'), halo=('halo.png', 'Image', 'Light round a lamp'), lens=('lens.png', 'Image', 'Lamp'),
+            asphalt=('asphalt.png', 'Image', 'Asphalt'), asphalt_n=('asphalt_n.png', 'Image', 'Asphalt, bumps'), asphalt_r=('asphalt_r.png', 'Image', 'Asphalt, matt'),
+            concrete=('concrete.png', 'Image', 'Concrete'), concrete_n=('concrete_n.png', 'Image', 'Concrete, bumps'), concrete_r=('concrete_r.png', 'Image', 'Concrete, matt'),
+            turf=('turf.png', 'Image', 'Turf'), turf_n=('turf_n.png', 'Image', 'Turf, bumps'), turf_r=('turf_r.png', 'Image', 'Turf, matt'),
+            boards=('boards.png', 'Image', 'House boards'), boards_n=('boards_n.png', 'Image', 'House boards, bumps'), boards_r=('boards_r.png', 'Image', 'House boards, matt'),
+            enamel=('enamel.png', 'Image', 'Fridge enamel'), enamel_n=('enamel_n.png', 'Image', 'Fridge enamel, bumps'), enamel_r=('enamel_r.png', 'Image', 'Fridge enamel, matt'),
+            mustard=('mustard.png', 'Image', 'Yellow carpet'), wire=('wire.png', 'Image', 'Wire fence'), gloom=('gloom.png', 'Image', 'Dark at the top of a tall wall'), window=('window.png', 'Image', 'Black window'),
+            street=('street.glb', 'Model', 'Street and house'))
 def one(k):
     f, kind, name = WANT[k]
     try: return k, cloud.upload(os.path.join(d, f), kind, name)

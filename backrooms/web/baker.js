@@ -1,16 +1,17 @@
 // Runs in the background: turns a piece of the building (Rooms, Pools) into triangles and works out how much lamp light falls on every corner of them,
 // with the shadows the walls throw.  Strengths and ranges are the game's own (Glow).
 'use strict'
-const Baker = () => {
-	const Rooms = load('shared/Rooms'), Pools = load('shared/Pools'), Glow = load('shared/Glow')
+const Baker = shapes => {
+	const Rooms = load('shared/Rooms'), Pools = load('shared/Pools'), Glow = load('shared/Glow'), Street = load('shared/Street'), TOP = Street.$top
 	const S = Rooms.$piece, P = Rooms.$pieces, H = Rooms.$height, B = 12, W = S * P / B
-	const bins = new Array(W * W), known = new Set(), lampsAt = new Map(), list = t => t.slice(1)
+	const bins = new Array(W * W), low = new Array(W * W), known = new Set(), lampsAt = new Map(), list = t => t.slice(1)
 	// everything that throws a shadow, by squares of 12
 	const learn = (px, pz) => {
 		const k = px * P + pz; if (px < 0 || pz < 0 || px >= P || pz >= P || known.has(k)) return; known.add(k)
 		const q = Rooms.$at(px, pz)
 		for (const b of [...list(q.$walls), ...list(q.$pillars)]) for (let i = Math.max(0, Math.floor(b[1] / B)); i <= Math.min(W - 1, Math.floor(b[3] / B)); i++) for (let j = Math.max(0, Math.floor(b[2] / B)); j <= Math.min(W - 1, Math.floor(b[4] / B)); j++) (bins[i * W + j] || (bins[i * W + j] = [])).push(b[1], b[2], b[3], b[4])
-		lampsAt.set(k, list(q.$lamps).filter(l => l[3] > 0).map(l => { const g = Glow(l); return { x: l[1], z: l[2], y: g.$y, f: l[3] === 2, power: g.$power, range: g.$range, c: [g.$color[1], g.$color[2], g.$color[3]].map(v => v ** 2.2), deep: g.$deep, wide: l.$size || 3.4 } }))
+		for (const b of q.$low ? list(q.$low) : []) for (let i = Math.floor(b[1] / B); i <= Math.floor(b[3] / B); i++) for (let j = Math.floor(b[2] / B); j <= Math.floor(b[4] / B); j++) (low[i * W + j] || (low[i * W + j] = [])).push(b[1], b[2], b[3], b[4], b.$y1)
+		lampsAt.set(k, list(q.$lamps).filter(l => l[3] > 0).map(l => { const g = Glow(l); return { x: l[1], z: l[2], y: g.$y, f: l[3] === 2, power: g.$power, range: g.$range, c: [g.$color[1], g.$color[2], g.$color[3]].map(v => v ** 2.2), deep: g.$deep, round: g.$round, cone: g.$cone && [g.$cone[1], g.$cone[2]], wide: l.$post ? .7 : l.$lantern ? .2 : l.$size || 3.4 } }))
 	}
 	const clear = (x0, z0, x1, z1) => {
 		const dx = x1 - x0, dz = z1 - z0, n = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dz)) / 6)); let last = -1
@@ -23,6 +24,21 @@ const Baker = () => {
 				if (Math.abs(dx) < 1e-9) { if (x0 <= b[q] || x0 >= b[q + 2]) continue } else { let a = (b[q] - x0) / dx, c = (b[q + 2] - x0) / dx; if (a > c) { const t = a; a = c; c = t } if (a > lo) lo = a; if (c < hi) hi = c; if (lo >= hi) continue }
 				if (Math.abs(dz) < 1e-9) { if (z0 <= b[q + 1] || z0 >= b[q + 3]) continue } else { let a = (b[q + 1] - z0) / dz, c = (b[q + 3] - z0) / dz; if (a > c) { const t = a; a = c; c = t } if (a > lo) lo = a; if (c < hi) hi = c; if (lo >= hi) continue }
 				return false
+			}
+		}
+		return true
+	}
+	// and the low things, which the light goes over: is one of them in the way from the floor at x0, z0 to a lamp y1 up?
+	const over = (x0, z0, x1, y1, z1) => {
+		const dx = x1 - x0, dz = z1 - z0, n = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dz)) / 6)); let last = -1
+		for (let s = 0; s <= n; s++) {
+			const i = Math.floor((x0 + dx * s / n) / B), j = Math.floor((z0 + dz * s / n) / B), k = i * W + j; if (k === last || i < 0 || j < 0 || i >= W || j >= W) continue; last = k
+			const b = low[k]; if (!b) continue
+			for (let q = 0; q < b.length; q += 5) {
+				let lo = 0, hi = 1
+				if (Math.abs(dx) < 1e-9) { if (x0 <= b[q] || x0 >= b[q + 2]) continue } else { let a = (b[q] - x0) / dx, c = (b[q + 2] - x0) / dx; if (a > c) { const t = a; a = c; c = t } if (a > lo) lo = a; if (c < hi) hi = c; if (lo >= hi) continue }
+				if (Math.abs(dz) < 1e-9) { if (z0 <= b[q + 1] || z0 >= b[q + 3]) continue } else { let a = (b[q + 1] - z0) / dz, c = (b[q + 3] - z0) / dz; if (a > c) { const t = a; a = c; c = t } if (a > lo) lo = a; if (c < hi) hi = c; if (lo >= hi) continue }
+				if (lo * y1 < b[q + 4]) return false
 			}
 		}
 		return true
@@ -45,13 +61,16 @@ const Baker = () => {
 			if (!l) { const a = (Math.floor(x / Q) + .5) * Q, c = (Math.floor(z / Q) + .5) * Q; by.set(k, l = near.filter(l => Math.abs(l.x - a) < l.range + Q / 2 && Math.abs(l.z - c) < l.range + Q / 2)) }
 			return l
 		}
+		let floor = false // the floor asks for the shadows of the low things as well
 		const lit = (x, y, z, nx, ny, nz) => {
 			const sx = x + nx * .25, sz = z + nz * .25; let r = 0, g = 0, b = 0, fl = 0, dx = 0, dy = 0, dz = 0
 			for (const l of some(x, z)) {
 				let lx = l.x - x, ly = l.y - y, lz = l.z - z; const d = Math.sqrt(lx * lx + ly * ly + lz * lz); if (d >= l.range || d < .01) continue
 				lx /= d; ly /= d; lz /= d
 				const ndl = nx * lx + ny * ly + nz * lz; if (ndl <= 0) continue
-				const cone = l.deep ? 1 : Math.min(1, Math.max(0, (ly - .17) / .25)); if (cone <= 0) continue
+				let cone = l.deep || l.round ? 1 : Math.min(1, Math.max(0, l.cone ? (ly - l.cone[0]) / (l.cone[1] - l.cone[0]) : (ly - .17) / .25)); if (cone <= 0) continue
+				if (l.cone) cone = cone * cone * (3 - 2 * cone)
+				if (floor && y < .3 && !over(sx, sz, l.x, l.y, l.z)) continue
 				const f = 1 - (d / l.range) ** 4; let e = .8 * l.power * f * f * cone * ndl * Math.PI * .55; if (e < .004) continue
 				if (!l.deep) { // soft: two ends of the lamp
 					const q = l.wide * .3, along = Math.abs(lx) > Math.abs(lz); let v = 0
@@ -94,6 +113,7 @@ const Baker = () => {
 		const boxes = [...list(piece.$walls), ...list(piece.$pillars)]
 		for (const b of boxes) {
 			if (b.$kind === 'tile') { round('tile', b, Math.max(b.$y0, -3), b.$y1, b.$mask, 3, b.$y1, 4); continue }
+			if (b.$kind === 'tall') { round('tall', b, 0, TOP, b.$mask, 3, TOP, 6, [0, 1.6, 4.2, 8, 13, 20, 30, TOP]); const t = [0, b[1] - .036, b[2] - .036, b[3] + .036, b[4] + .036]; round('trim', t, 0, .33, b.$mask, 3, H, 6, [0, .33]); flat('trim', t, .33, 1, 3, 6); shade(b, .02); continue }
 			if (b.$kind === 'column') {
 				const s = sheet('tile'), cx = (b[1] + b[3]) / 2, cz = (b[2] + b[4]) / 2, r = 1.35, ys = cuts(-3, b.$y1, 3.2), n = 20, id = []
 				for (let i = 0; i <= n; i++) { const a = i / n * 2 * Math.PI, c = Math.cos(a), d = Math.sin(a); for (const y of ys) id.push(s.at(cx + c * r - x0, y, cz + d * r - z0, c, 0, d, -i / n * 3, (b.$y1 - y) / 3, lit(cx + c * (r + .15), y, cz + d * (r + .15), c, 0, d))) }
@@ -107,7 +127,33 @@ const Baker = () => {
 		const L = []
 		for (const l of list(piece.$lamps)) {
 			const lamp = l.$y !== undefined, w = (lamp ? l.$size : 3.6) / 2, d = (lamp ? l.$size : 1.8) / 2, y = lamp ? l.$y - (l.$deep ? 0 : .06) : H - .03
+			if (l.$lantern) continue
+			if (l.$post) { L.push([l[1] - x0, l.$y - .06, l[2] - z0, 1.1, .37, 5]); continue }
 			L.push([l[1] - x0, y, l[2] - z0, w, d, lamp ? (l.$deep ? 4 : 3) : l[3]])
+		}
+		// the street and the house: things made elsewhere (tools/street_shapes.py), and boxes in the colours of the house
+		const paint = (k, r, g, b) => { const s = sheet(k); s.c = s.c || []; while (s.c.length < s.p.length) s.c.push(r, g, b) }
+		const dab = (b, y0, y1, c) => { round('paint', b, y0, y1, 15, 3, y1, 12); flat('paint', b, y1, 1, 3, 12); flat('paint', b, y0, -1, 3, 12); paint('paint', ...c) }
+		for (const b of list(Street.$solids(px, pz))) {
+			const k = b.$kind
+			if (k === 'head') { round('tall', b, b.$y0, b.$y1, b.$mask, 3, b.$y1, 6, [b.$y0, 13, 20, 30, TOP]); flat('trim', b, b.$y0, -1, 3, 6) }
+			else if (k === 'boards') round('boards', b, b.$y0, b.$y1, b.$mask, 4.4, b.$y1, 3)
+			else if (k === 'wood' || k === 'rail') dab(b, b.$y0, b.$y1, list(b.$color))
+			else if (k === 'slab') { flat('concrete', b, b.$y1, 1, 12, 3); round('concrete', b, b.$y0, b.$y1, 15, 12, b.$y1, 6) }
+			else if (k === 'wire') round('wire', b, b.$y0, b.$y1, b.$mask & 5, .5, b.$y1, 3)
+			else if (k === 'window') side(sheet('window'), cuts(b[1], b[3], 3), [b.$y0, b.$y1], (u, v) => [u, v, b[2]], [0, 0, -1], (u, v) => [(b[3] - u) / (b[3] - b[1]), (b.$y1 - v) / (b.$y1 - b.$y0)])
+			else if (k === 'thing') {
+				const m = shapes[b.$shape], s = sheet(b.$flat ? 'turf' : b.$glow ? 'glow' : b.$shape === 'Fridge' ? 'enamel' : 'paint'), from = s.p.length / 3, c = Math.cos, q = Math.sin
+				const turn = (x, y, z) => { let X = x * c(b.$roll) - y * q(b.$roll), Y = x * q(b.$roll) + y * c(b.$roll), Z = z; let Y2 = Y * c(b.$tip) - Z * q(b.$tip), Z2 = Y * q(b.$tip) + Z * c(b.$tip); return [X * c(b.$yaw) + Z2 * q(b.$yaw), Y2, -X * q(b.$yaw) + Z2 * c(b.$yaw)] }
+				for (let i = 0; i < m.p.length; i += 3) { const p = turn(m.p[i], m.p[i + 1], m.p[i + 2]), n = turn(m.n[i], m.n[i + 1], m.n[i + 2]), X = p[0] + b.$x, Y = p[1] + b.$y, Z = p[2] + b.$z; floor = !!b.$flat; s.at(X - x0, Y, Z - z0, n[0], n[1], n[2], m.t[i / 3 * 2], m.t[i / 3 * 2 + 1], lit(X, Y, Z, n[0], n[1], n[2])); floor = false }
+				for (const i of m.i) s.i.push(from + i)
+				if (!b.$flat && !b.$glow) paint(b.$shape === 'Fridge' ? 'enamel' : 'paint', ...list(b.$color))
+				if (b.$foot) { // the dark it stands in
+					const s = sheet('shade'), r = 1.5, X = [-b.$foot[1] / 2 - r, -b.$foot[1] / 2, b.$foot[1] / 2, b.$foot[1] / 2 + r], Z = [-b.$foot[2] / 2 - r, -b.$foot[2] / 2, b.$foot[2] / 2, b.$foot[2] / 2 + r], T = [0, .5, .5, 1], id = [], no = [0, 0, 0, 0, 0, 0, 0]
+					for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) id.push(s.at(X[i] * c(b.$yaw) + Z[j] * q(b.$yaw) + b.$x - x0, .02, -X[i] * q(b.$yaw) + Z[j] * c(b.$yaw) + b.$z - z0, 0, 1, 0, T[i], T[j], no))
+					for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) { const a = i * 4 + j; s.i.push(id[a], id[a + 1], id[a + 4], id[a + 4], id[a + 1], id[a + 5]) }
+				}
+			}
 		}
 		let water = null
 		if (wet) {
@@ -140,11 +186,17 @@ const Baker = () => {
 			// carpet and ceiling: finer where the walls stand, so their shadows fall sharp
 			const g = []; for (let i = 0; i < 12; i++) for (const o of [0, .32, 2.6, 6, 9.4, 11.68]) g.push(i * 12 + o); g.push(S)
 			const grid = (name, y, ny, wide) => side(sheet(name), g.map(v => v + x0), g.map(v => v + z0), (u, v) => [u, y, v], [0, ny, 0], (u, v) => [u / wide, v * ny / wide])
-			grid('carpet', 0, 1, 4)
+			const floors = Street.$floors(px, pz)
+			floor = true
+			if (!floors) grid('carpet', 0, 1, 4)
+			else for (const f of list(floors)) side(sheet(f[5]), cuts(f[1], f[3], 1.6), cuts(f[2], f[4], 1.6), (u, v) => [u, 0, v], [0, 1, 0], (u, v) => [(u - f[1]) / f[6], (v - f[2]) / f[6]])
+			floor = false
+			if (Street.$of(px, pz) === 'hall') side(sheet('roof'), cuts(x0, x0 + S, 48), cuts(z0, z0 + S, 48), (u, v) => [u, TOP, v], [0, -1, 0], (u, v) => [u / 14.4, -v / 14.4])
+			else
 			side(sheet('ceiling'), cuts(x0, x0 + S, 24), cuts(z0, z0 + S, 24), (u, v) => [u, H, v], [0, -1, 0], (u, v) => [u / 14.4, -v / 14.4])
 		}
 		const out = {}, move = []
-		for (const k in sheets) { const s = sheets[k], o = out[k] = { p: new Float32Array(s.p), n: new Int8Array(s.n), t: new Float32Array(s.t), l: new Uint8Array(s.l), d: new Int8Array(s.d), i: s.p.length / 3 > 65535 ? new Uint32Array(s.i) : new Uint16Array(s.i) }; for (const q in o) move.push(o[q].buffer) }
+		for (const k in sheets) { const s = sheets[k], o = out[k] = { p: new Float32Array(s.p), n: new Int8Array(s.n), t: new Float32Array(s.t), l: new Uint8Array(s.l), d: new Int8Array(s.d), ...(s.c ? { c: new Uint8Array(s.c) } : {}), i: s.p.length / 3 > 65535 ? new Uint32Array(s.i) : new Uint16Array(s.i) }; for (const q in o) move.push(o[q].buffer) }
 		return [{ t: 'piece', px, pz, wet, sheets: out, lamps: L, water }, move]
 	}
 }

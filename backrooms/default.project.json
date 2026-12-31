@@ -19,7 +19,7 @@
     "ReplicatedStorage": {
       "Shared": { "$path": "src/shared" },
       "Papers": { "$path": "assets/Papers.rbxm" },
-      "Bodies": { "$className": "Folder", "Remainder": { "$path": "assets/Remainder.rbxm" }, "Pool": { "$path": "assets/Pool.rbxm" } }
+      "Bodies": { "$className": "Folder", "Remainder": { "$path": "assets/Remainder.rbxm" }, "Pool": { "$path": "assets/Pool.rbxm" }, "Street": { "$path": "assets/Street.rbxm" } }
     },
     "ServerScriptService": { "Server": { "$path": "src/server" } },
     "StarterPlayer": {

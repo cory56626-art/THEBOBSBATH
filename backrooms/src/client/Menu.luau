@@ -6,7 +6,7 @@ local UserInputService = game:GetService("UserInputService")
 local Menu = {}
 local gui: ScreenGui?, button: TextButton, list: Frame
 local WIDE, HIGH, GAP = 188, 46, 6
-local KEYS = { Enum.KeyCode.One, Enum.KeyCode.Two, Enum.KeyCode.Three, Enum.KeyCode.Four, Enum.KeyCode.Five, Enum.KeyCode.Six, Enum.KeyCode.Seven, Enum.KeyCode.Eight, Enum.KeyCode.Nine }
+local KEYS = { Enum.KeyCode.One, Enum.KeyCode.Two, Enum.KeyCode.Three, Enum.KeyCode.Four, Enum.KeyCode.Five, Enum.KeyCode.Six, Enum.KeyCode.Seven, Enum.KeyCode.Eight, Enum.KeyCode.Nine, Enum.KeyCode.Zero }
 Menu.open = false
 
 local function press(name: string, words: string, size: UDim2, at: UDim2, parent: Instance): TextButton

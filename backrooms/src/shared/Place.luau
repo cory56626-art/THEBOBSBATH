@@ -23,7 +23,7 @@ local function sort(px: number, pz: number): { [number]: { Rooms.Box } }?
 	local out = sorted[k]
 	if out then return out end
 	out = {}
-	for _, list in { piece.walls, piece.pillars } do
+	for _, list in { piece.walls, piece.pillars, piece.low or {} } do
 		for _, b in list do
 			for bx = math.max(0, math.floor((b[1] - 2) / BIG)), math.min(BX - 1, math.floor((b[3] + 2) / BIG)) do
 				for bz = math.max(0, math.floor((b[2] - 2) / BIG)), math.min(BZ - 1, math.floor((b[4] + 2) / BIG)) do
@@ -82,6 +82,7 @@ local function hits(b, x0: number, z0: number, x1: number, z1: number, r: number
 	return true
 end
 
+-- without r it is a look: low things (Rooms, low) don't stop it.  With r it is a walk, and they do
 function Place.clear(x0: number, z0: number, x1: number, z1: number, r: number?): boolean
 	local fat = r or 0
 	local d = math.max(math.abs(x1 - x0), math.abs(z1 - z0))
@@ -93,7 +94,7 @@ function Place.clear(x0: number, z0: number, x1: number, z1: number, r: number?)
 		if list ~= last then
 			last = list
 			for _, b in list do
-				if hits(b, x0, z0, x1, z1, fat) then return false end
+				if (r or not b.low) and hits(b, x0, z0, x1, z1, fat) then return false end
 			end
 		end
 	end
@@ -139,6 +140,7 @@ function Place.reach(x: number, z: number, dx: number, dz: number, most: number)
 	while t < best do
 		local px, pz = x + dx * (t + 0.01), z + dz * (t + 0.01)
 		for _, b in near(px, pz) do
+			if b.low then continue end
 			local lo, hi = 0, best
 			if math.abs(dx) < 1e-9 then
 				if x <= b[1] or x >= b[3] then continue end

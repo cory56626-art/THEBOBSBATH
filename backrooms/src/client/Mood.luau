@@ -9,8 +9,9 @@ local Assets = require(Shared:WaitForChild("Assets"))
 local Glow = require(Shared:WaitForChild("Glow"))
 local Place = require(Shared:WaitForChild("Place"))
 local Pools = require(Shared:WaitForChild("Pools"))
+local Street = require(Shared:WaitForChild("Street"))
 
-local Mood = { wet = 0, near = 0, dull = 0 }
+local Mood = { wet = 0, street = 0, near = 0, dull = 0 }
 local FAR = 70 -- studs from a doorway you can still just hear the water
 local LAPS = 6 -- how loud it is inside.  It is a very quiet recording
 -- real recordings from the sound library Roblox gives every game (Pro Sound Effects)
@@ -21,6 +22,8 @@ local DRIPS = { -- "Water Drips into Filled Bowl, Cave, Reverberant": which reco
 }
 local DRY = { ambient = Color3.new(0.63, 0.6, 0.51), tint = Color3.new(1, 0.995, 0.975), sat = 0, contrast = 0.05, bloom = 0.25, over = 0.1, fog = Color3.new(0.37, 0.335, 0.235), gone = 330, shine = 0 }
 local WET = { ambient = Color3.new(Glow.ambient[1], Glow.ambient[2], Glow.ambient[3]), tint = Color3.new(0.985, 1, 1), sat = 0, contrast = 0.05, over = 0, fog = Color3.new(0.3, 0.37, 0.37), gone = 520, shine = 0.35 }
+-- the big room round the street: only the street lamps, so it is dimmer and yellower, and the walls go up into the dark
+local WIDE = { ambient = Color3.new(0.58, 0.53, 0.385), contrast = 0.09, bloom = 0.3, fog = Color3.new(0.17, 0.145, 0.07), gone = 460 }
 -- fog: what the far end of a hallway fades into, and gone: how far off that is, in studs.  shine: how much of the sky the wet tiles mirror
 -- The bloom is off wherever you can see the pool rooms: white tiles right under a lamp are nearly as bright as the lamp, and it would smear them
 local CLEAR, FULL = 220, 300 -- studs from a doorway: nearer than this none at all, further than that as always
@@ -98,17 +101,20 @@ local function nearest(x: number, z: number): ({ number }?, number)
 	return pick, math.sqrt(best)
 end
 
-local function light(v: number)
-	if math.abs(v - shown) < 0.002 and not (v ~= shown and (v == 0 or v == 1)) then return end
-	shown = v
-	local a = DRY.ambient:Lerp(WET.ambient, v)
+local between = -1
+local function light(v: number, s: number)
+	if math.abs(v - shown) + math.abs(s - between) < 0.002 and not (v ~= shown and (v == 0 or v == 1)) and not (s ~= between and (s == 0 or s == 1)) then return end
+	shown, between = v, s
+	local a = DRY.ambient:Lerp(WIDE.ambient, s):Lerp(WET.ambient, v)
 	Lighting.Ambient, Lighting.OutdoorAmbient = a, a
 	grade.TintColor = DRY.tint:Lerp(WET.tint, v)
 	grade.Saturation = DRY.sat + (WET.sat - DRY.sat) * v
-	grade.Contrast = DRY.contrast + (WET.contrast - DRY.contrast) * v
+	local dry = DRY.contrast + (WIDE.contrast - DRY.contrast) * s
+	grade.Contrast = dry + (WET.contrast - dry) * v
 	Lighting.ExposureCompensation = DRY.over + (WET.over - DRY.over) * v
-	Lighting.FogColor = DRY.fog:Lerp(WET.fog, v)
-	Lighting.FogEnd = DRY.gone + (WET.gone - DRY.gone) * v
+	Lighting.FogColor = DRY.fog:Lerp(WIDE.fog, s):Lerp(WET.fog, v)
+	local gone = DRY.gone + (WIDE.gone - DRY.gone) * s
+	Lighting.FogEnd = gone + (WET.gone - gone) * v
 	Lighting.EnvironmentSpecularScale = DRY.shine + (WET.shine - DRY.shine) * v
 end
 
@@ -116,8 +122,10 @@ end
 function Mood.step(now: number, dt: number, eye: Vector3, jump: boolean?, quiet: boolean?)
 	local inside = Place.wet(eye.X, eye.Z)
 	Mood.wet = jump and (inside and 1 or 0) or inside and math.min(1, Mood.wet + dt / 1.3) or math.max(0, Mood.wet - dt / 1.3)
-	local v = Mood.wet
-	light(v * v * (3 - 2 * v))
+	local wide = Street.inside(eye.X, eye.Z)
+	Mood.street = jump and (wide and 1 or 0) or wide and math.min(1, Mood.street + dt / 1.6) or math.max(0, Mood.street - dt / 1.6)
+	local v, s = Mood.wet, Mood.street
+	light(v * v * (3 - 2 * v), s * s * (3 - 2 * s))
 
 	if now > look or jump then
 		look = now + 0.2

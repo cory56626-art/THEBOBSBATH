@@ -3,7 +3,7 @@
 -- this has NOT been measured yet, only reckoned from the old light (Soft), which was.  So it is tried with lamps half as strong and twice as strong as we think:
 -- even then nothing may burn out and nothing may drown.  That is why about half the light everywhere is the even one that comes from nowhere (ambient).
 local load = require("./load")
-local Place, Pools, Rooms = load("shared/Place"), load("shared/Pools"), load("shared/Rooms")
+local Place, Pools, Rooms, Street = load("shared/Place"), load("shared/Pools"), load("shared/Rooms"), load("shared/Street")
 local Glow = load("shared/Glow")
 local function linear(v) return v <= 0.04045 and v / 12.92 or ((v + 0.055) / 1.055) ^ 2.4 end
 local function screen(v) return v >= 1 and 255 or math.floor(255 * (v <= 0.0031308 and v * 12.92 or 1.055 * v ^ (1 / 2.4) - 0.055)) end
@@ -19,7 +19,8 @@ local function bright(ambient, tile, x, y, z, nx, ny, nz, strong)
 		local dx, dy, dz = g.x - x, g.y - y, g.z - z
 		local d = math.sqrt(dx * dx + dy * dy + dz * dz)
 		if d < g.range then
-			local wide = g.deep and 1 or math.clamp((dy / d - 0.17) / 0.25, 0, 1)
+			local c = g.cone and math.clamp((dy / d - g.cone[1]) / (g.cone[2] - g.cone[1]), 0, 1)
+			local wide = (g.deep or g.round) and 1 or c and c * c * (3 - 2 * c) or math.clamp((dy / d - 0.17) / 0.25, 0, 1)
 			sum += 1.38 * strong * g.power * wide * (1 - (d / g.range) ^ 4) ^ 2 * math.max(0, (dx * nx + dy * ny + dz * nz) / d) * linear(g.color[2])
 		end
 	end end end
@@ -51,6 +52,32 @@ for _, strong in { 0.5, 1, 2 } do
 			if q(0.5) > 250 or q(0.5) < 120 or strong == 1 and (q(0.98) > 247 or q(0.5) < 135 or q(0.5) > 210) then ok = false words[#words] ..= " <- WRONG" end
 		end
 		print(string.format("lamps x%.1f  %-8s %s", strong, i == 0 and "yellow" or Pools.plans[i].name, table.concat(words, "   ")))
+	end
+end
+-- the street and the yard: dark between the lamps, but never so dark that you can't see where you walk, and nothing burnt out right under one
+do
+	local A, Y = Street.area, Street.yard
+	math.randomseed(6)
+	for _, strong in { 0.5, 1, 2 } do
+		local words = {}
+		for _, of in {
+			{ "street carpet", 0.53, 163, function() return A[1] + 88 + math.random() * 50, A[2] + 6 + math.random() * 276 end, 2 ^ 0.1, 90, 90, 254 },
+			{ "asphalt", 0.53, 78, function() return A[1] + 62 + math.random() * 20, A[2] + 6 + math.random() * 276 end, 2 ^ 0.1, 40, 60, 200 },
+			{ "path", 0.6, 130, function() return Y[1] + 52 + math.random() * 40, Y[2] + 2 + math.random() * 22 end, 2 ^ 0.1, 90, 120, 240 },
+			{ "house", 0.6, 163, function() return Y[1] + 2 + math.random() * 90, Y[2] + 59.2 end, 2 ^ 0.1, 110, 130, 244, wall = true },
+		} do
+			local t = {}
+			for _ = 1, 1500 do
+				local x, z = (of[4] :: any)()
+				table.insert(t, (of[5] :: number) * bright(of[2], of[3], x, of.wall and 1 + math.random() * 7 or 0, z, 0, of.wall and 0 or 1, of.wall and -1 or 0, strong))
+			end
+			table.sort(t)
+			local lo, mid, hi = screen(t[30]), screen(t[750]), screen(t[1470])
+			local bad = strong == 1 and (lo < of[6] or mid < of[7] or hi > of[8])
+			if bad then ok = false end
+			table.insert(words, string.format("%s %d %d %d%s", of[1] :: string, lo, mid, hi, bad and " <- WRONG" or ""))
+		end
+		print(string.format("lamps x%.1f  %s", strong, table.concat(words, "   ")))
 	end
 end
 -- the columns and arches have to wear the tiles too: without the picture they are plain white, and they were

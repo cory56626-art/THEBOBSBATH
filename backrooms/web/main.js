@@ -5,22 +5,22 @@ const now = () => workspace.$GetServerTimeNow(), clock = () => performance.now()
 const post = {}, waiting = [], plans = new Map()
 class Later { constructor(key, m) { this.key = key; this.m = m } }
 
-const crew = what => { // a helper in the background, or here if the browser won't have one
-	try { const w = new Worker('worker.js'); w.postMessage({ t: 'be', what }); return { post: m => w.postMessage(m), on: f => { w.onmessage = e => f(e.data) }, w } }
-	catch (e) { let f = () => { }, run = null; return { post: m => setTimeout(() => { run = run || (what === 'server' ? Server(o => setTimeout(() => f(o))) : (b => q => f(b(q.px, q.pz)[0]))(Baker())); run(m) }), on: g => { f = g } } }
+const crew = (what, shapes) => { // a helper in the background, or here if the browser won't have one
+	try { const w = new Worker('worker.js'); w.postMessage({ t: 'be', what, shapes }); return { post: m => w.postMessage(m), on: f => { w.onmessage = e => f(e.data) }, w } }
+	catch (e) { let f = () => { }, run = null; return { post: m => setTimeout(() => { run = run || (what === 'server' ? Server(o => setTimeout(() => f(o))) : (b => q => f(b(q.px, q.pz)[0]))(Baker(shapes))); run(m) }), on: g => { f = g } } }
 }
 
 const start = async () => {
 	const say = $('#say'), draw = Draw($('canvas')), touch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window
 	document.body.classList.toggle('touch', touch)
-	const server = crew('server'), baker = crew('baker')
+	const server = crew('server'), baker = crew('baker', await fetch('street.json').then(r => r.json()))
 	const NAMES = ['run', 'walk', 'prowl', 'slam', 'tread', 'scream', 'kill', 'drag', 'stomp', 'hum', 'steps', 'drop']
 	const Assets = load('shared/Assets'); for (const n of NAMES) Sounds.byId[Assets['$' + n]] = n
 	let done = 0; const step = p => p.then(v => { done++; say.style.setProperty('--d', done / (NAMES.length + 2)); return v })
 	const [bones, skin] = await Promise.all([step(fetch('bones.json').then(r => r.json())), step(fetch('body.bin').then(r => r.arrayBuffer())), ...NAMES.map(n => step(fetch('s/' + n + '.wav').then(r => r.arrayBuffer()).then(b => Sounds.load(n, b))))])
 
 	// the game's own files
-	const Place = load('shared/Place'), Pools = load('shared/Pools'), Rooms = load('shared/Rooms'), Kill = load('shared/Kill'), Pace = load('shared/Pace'), Clip = load('shared/Clip')
+	const Place = load('shared/Place'), Pools = load('shared/Pools'), Street = load('shared/Street'), Rooms = load('shared/Rooms'), Kill = load('shared/Kill'), Pace = load('shared/Pace'), Clip = load('shared/Clip')
 	Kill.$plan = (x, z, yaw) => { const key = [x, z, yaw].join(); if (plans.has(key)) return plans.get(key); throw new Later(key, { t: 'plan', key, x, z, yaw }) }
 	G.$task.$spawn = f => { try { f() } catch (e) { if (!(e instanceof Later)) throw e; waiting.push([e.key, f]); server.post(e.m) } }
 	const cam = { $CFrame: CFrame.$new(), $FieldOfView: 66, $CameraType: G.$Enum.$CameraType.$Custom }; workspace.$CurrentCamera = cam
@@ -149,7 +149,7 @@ const start = async () => {
 	}
 	const near = () => { let d = Infinity; for (const w of Pools.$ways.slice(1)) d = Math.min(d, Math.hypot(w[1] - me.x, w[2] - me.z)); return Math.max(0, 1 - d / 70) }
 	const lin = v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4, mixc = (a, b, t, k = 1) => a.map((v, i) => (lin(v) + (lin(b[i]) - lin(v)) * t) * k)
-	let wet = 0, at = clock(), said = 0, last = 0, looked = 0, busy = 0, beats = 0, low = 0, frames = 0
+	let wet = 0, wide = 0, at = clock(), said = 0, last = 0, looked = 0, busy = 0, beats = 0, low = 0, frames = 0
 	const frame = () => {
 		requestAnimationFrame(frame)
 		const t = clock(), dt = Math.min(.1, t - at), serverNow = now(); at = t; if (!alive || dt <= 0 || debug.still) return
@@ -189,9 +189,10 @@ const start = async () => {
 			dim(1 - Math.min(1, Math.max(0, (t - fresh - .15) / .7)) * (closeBy() ? 1 : 0)); if (!closeBy()) fresh = Math.max(fresh, t - .15)
 			const s = Math.floor(serverNow - began); if (s !== told) { told = s; $('#clock').textContent = long(s); $('#dot').style.opacity = s % 2 ? .25 : 1 }
 		}
-		const e = cam.$CFrame.$Position, inside = Place.$wet(e.$X, e.$Z); wet = jumped ? +inside : Math.min(1, Math.max(0, wet + (inside ? dt : -dt) / 1.3)); jumped = false
+		const e = cam.$CFrame.$Position, inside = Place.$wet(e.$X, e.$Z); wet = jumped ? +inside : Math.min(1, Math.max(0, wet + (inside ? dt : -dt) / 1.3)); const out = Street.$inside(e.$X, e.$Z); wide = jumped ? +out : Math.min(1, Math.max(0, wide + (out ? dt : -dt) / 1.6)); jumped = false
 		const w = wet * wet * (3 - 2 * wet), U = draw.U; Ears.$away(wet); if (!(h && h.off)) Sounds.pools(w, inside ? 1 : near() ** 1.6 * .8)
-		U.amb.value.setRGB(...mixc([.63, .6, .51], [.51, .57, .57], w, 1.22)); U.fog.value.setRGB(...mixc([.37, .335, .235], [.3, .37, .37], w)); U.gone.value = 330 + 190 * w; U.over.value = 2 ** (.1 - .1 * w); U.time.value = t % 10000; U.lamps.value = lamps
+		const o = wide * wide * (3 - 2 * wide), to = (a, b) => a.map((v, i) => v + (b[i] - v) * o) // the light of the street (Mood)
+		U.amb.value.setRGB(...mixc(to([.63, .6, .51], [.58, .53, .385]), [.51, .57, .57], w, 1.22)); U.fog.value.setRGB(...mixc(to([.37, .335, .235], [.17, .145, .07]), [.3, .37, .37], w)); U.gone.value = 330 + 130 * o + (190 - 130 * o) * w; U.over.value = 2 ** (.1 - .1 * w); U.time.value = t % 10000; U.lamps.value = lamps
 		while (marks.length && (marks.length > 120 || Wet.$shows(lua(marks[0]), serverNow) <= 0)) marks.shift()
 		draw.prints(marks, p => Wet.$shows(lua(p), serverNow))
 		poseHim(); draw.him(Math.hypot(p.$X - e.$X, p.$Z - e.$Z) < 340, p.$X, p.$Z)

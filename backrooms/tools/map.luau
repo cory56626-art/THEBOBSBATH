@@ -1,7 +1,7 @@
 -- lune run tools/map.luau [OUT.json] : checks the whole place (two ways out of everywhere, nothing you can see further than the game draws) and writes it down for drawing
 local fs, process, serde = require("@lune/fs"), require("@lune/process"), require("@lune/serde")
 local load = require("../tests/load")
-local Rooms, Pools = load("shared/Rooms"), load("shared/Pools")
+local Rooms, Pools, Street = load("shared/Rooms"), load("shared/Pools"), load("shared/Street")
 local N, P = Rooms.side, Rooms.pieces
 local W = N * P
 local t0, worst = os.clock(), 0
@@ -11,13 +11,16 @@ print(string.format("laid out in %.0f ms, one piece %.1f ms at most", (os.clock(
 local E, adj = {}, {}
 for k = 1, W * W do adj[k] = {} end
 local function id(i, j) return i * W + j + 1 end
-local walls, pillars, lamps, styles, solids, wet = {}, {}, {}, {}, {}, 0
+local walls, pillars, lamps, styles, solids, low_, wet = {}, {}, {}, {}, {}, {}, 0
+local function through(q, px, pz) return q ~= 1 and (q ~= 3 or not Pools.of(px, pz)) end -- into a pool room is not a way on
 for px = 0, P - 1 do for pz = 0, P - 1 do
 	local m = Rooms.at(px, pz)
 	styles[m.style] = (styles[m.style] or 0) + 1
 	for _, b in m.walls do table.insert(walls, b) end
 	for _, b in m.pillars do table.insert(pillars, b) end
 	for _, b in m.lamps do table.insert(lamps, b) end
+	for _, b in m.low or {} do table.insert(low_, b) end
+	for _, b in Street.solids(px, pz) do table.insert(solids, b) end
 	if m.style == "pool" then
 		wet += N * N
 		for _, b in Pools.solids(px, pz) do table.insert(solids, b) end
@@ -25,8 +28,8 @@ for px = 0, P - 1 do for pz = 0, P - 1 do
 	end
 	for i = 0, N - 1 do for j = 0, N - 1 do
 		local gi, gj, k = px * N + i, pz * N + j, i * N + j + 1
-		if m.V[k] ~= 1 and m.V[k] ~= 3 then assert(gi < W - 1, "a hole in the outside") table.insert(E, { id(gi, gj), id(gi + 1, gj) }) end
-		if m.H[k] ~= 1 and m.H[k] ~= 3 then assert(gj < W - 1, "a hole in the outside") table.insert(E, { id(gi, gj), id(gi, gj + 1) }) end
+		if through(m.V[k], (gi + 1) // N, pz) then assert(gi < W - 1, "a hole in the outside") table.insert(E, { id(gi, gj), id(gi + 1, gj) }) end
+		if through(m.H[k], px, (gj + 1) // N) then assert(gj < W - 1, "a hole in the outside") table.insert(E, { id(gi, gj), id(gi, gj + 1) }) end
 	end end
 end end
 for e, q in E do table.insert(adj[q[1]], { q[2], e }) table.insert(adj[q[2]], { q[1], e }) end
@@ -74,7 +77,7 @@ for _, p in Pools.plans do
 	print(string.format("pool %s: %d of %d squares can be walked to, %d ways in", p.name, #list, all, doors))
 	assert(#list == all, "a pool room nobody can get to")
 end
-print(#solids .. " floors, ceilings and pieces of arches in the pool rooms")
+print(#solids .. " floors, ceilings, arches and things standing about")
 local function plain(list) -- a box with a name becomes one with its numbers under b
 	local out = {}
 	for _, w in list do
@@ -82,5 +85,5 @@ local function plain(list) -- a box with a name becomes one with its numbers und
 	end
 	return out
 end
-walls, pillars, lamps, solids = plain(walls), plain(pillars), plain(lamps), plain(solids)
-if process.args[1] then fs.writeFile(process.args[1], serde.encode("json", { width = Rooms.width, walls = walls, pillars = pillars, lamps = lamps, solids = solids, fill = Pools.fill() })) end
+walls, pillars, lamps, solids, low_ = plain(walls), plain(pillars), plain(lamps), plain(solids), plain(low_)
+if process.args[1] then fs.writeFile(process.args[1], serde.encode("json", { width = Rooms.width, walls = walls, pillars = pillars, low = low_, lamps = lamps, solids = solids, fill = Pools.fill() })) end
