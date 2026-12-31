@@ -1,0 +1,14 @@
+// films a free clip on his body, up the street: front on the left, side on the right.  FILE= OUT= FPS=30 SZ=540
+const fs = require('fs'), { chromium } = require('playwright'), { FILE, OUT } = process.env, FPS = +process.env.FPS || 30, SZ = +process.env.SZ || 540, EVERY = +process.env.EVERY || 1, FAST = +process.env.FAST || 1
+;(async () => { const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] }), p = await b.newPage({ viewport: { width: SZ, height: SZ } }), errs = []
+	p.on('pageerror', e => errs.push(e.message)); await p.route('**/main.js*', async r => { const q = await r.fetch(); let t = await q.text(); const a = '\tconst poseHim = '; if (!t.includes(a)) throw 'no poseHim'; t = t.replace(a, '\twindow.__rig = { bone, up, undo, base: () => baseCF, names: Clip.$bones, root: () => rootPart.$CFrame, pose: (i, m) => draw.pose(i, m), CFrame }\n' + a); await r.fulfill({ response: q, body: t }) })
+	await p.goto('http://localhost:8123/'); await p.waitForFunction(() => document.body.classList.contains('ready'), null, { timeout: 40000 }); await p.click('#front'); await p.waitForFunction(() => game.frames > 5, null, { timeout: 30000 })
+	const d = JSON.parse(fs.readFileSync(FILE)); const out = await p.evaluate(async ({ d, FPS, EVERY, FAST }) => { game.still = true; const R_ = window.__rig, N = R_.bone.length, out = [], X = 648, Z0 = 985; game.put(X, 880, Math.PI); await new Promise(ok => { const w = () => game.draw.pieces.size < 14 ? setTimeout(w, 200) : setTimeout(ok, 300); w() })
+		const names = Array.from({ length: N }, (_, i) => d.order[i]), step = 60 / FPS * EVERY * FAST, y0 = 0, V3 = (x, y, z) => G.$Vector3.$new(x, y, z)
+		for (let k = 0; k < d.frames.length - 1; k += step) { const f = d.frames[Math.floor(k)], z = Z0 - d.dist[Math.floor(k)], r = CFrame.$new(X, 0, z).mul(CFrame.$Angles(0, 0, 0)).mul(R_.base()), w = []
+			for (let i = 0; i < N; i++) { const m = f[i], tr = CFrame.$new(m[0][3], m[1][3], m[2][3], m[0][0], m[0][1], m[0][2], m[1][0], m[1][1], m[1][2], m[2][0], m[2][1], m[2][2]), l = R_.bone[i].$CFrame.mul(tr); w[i] = (R_.up[i] < 0 ? r : w[R_.up[i]]).mul(l); R_.pose(i, w[i].mul(R_.undo[i])) }
+			game.draw.him(true, X, z); const shot = []
+			for (const [ex, ez, y] of [[5, -13, 4.2], [12.5, -.5, 4.4]]) { const c = CFrame.$new(V3(X + ex, y, z + ez)).mul(CFrame.$Angles(0, Math.atan2(ex, ez), 0)).mul(CFrame.$Angles(.05, 0, 0)); game.draw.frame(c, 50); shot.push(document.querySelector('canvas').toDataURL('image/jpeg', .85)) }
+			out.push(shot) }
+		return out }, { d, FPS, EVERY, FAST })
+	out.forEach((s, i) => s.forEach((x, v) => fs.writeFileSync(`${OUT}_${'fs'[v]}_${String(i).padStart(3, 0)}.jpg`, Buffer.from(x.split(',')[1], 'base64')))); console.log(out.length, errs.join(' ') || 'no errors'); await b.close() })()

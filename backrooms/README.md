@@ -71,6 +71,12 @@ He isn't there when you join. He turns up 12 to 18 seconds after you first wake 
 - `src/client/Loose.luau` adds what no clip can know: arms, hands and fingers trail when he turns and swing on when he stops, he leans into corners, planted feet stay where they are, hands brush the carpet and never go under it. Off while he has somebody in his hands, except the arm that hangs free
 - `tests/play/moves.luau` + `moves.py` measure it: sliding feet, hands in the floor, jerks
 
+## Free animations looked at (31 December), none of them in the game
+The user asked for free ones to judge. Eight were filmed on his own body with `tools/onhim.py` (puts a clip on his skeleton, finds a loop in it) and `web/onhim.cjs` (films it in the web copy). Nothing goes in before the user has said yes to it.
+- [Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html) 1 and [2](https://quaternius.com/packs/universalanimationlibrary2.html) by Quaternius, CC0 (no credit needed): `Zombie_Walk_Fwd_Loop`, `Zombie_Scratch`, `Sprint_Loop`
+- [100STYLE](https://www.ianxmason.com/100style/) by Ian Mason, CC BY 4.0: free for games **with credit** ("The 100STYLE Dataset - Ian Mason"): `HandsBetweenLegs_FR`, `Drunk_FR`, `Roadrunner_FR`, `WildArms_FR`, `InTheDark_FW`. Single clips came from a [copy on Hugging Face](https://huggingface.co/datasets/codepawl/100style-glb)
+- Not usable: Bandai Namco's motion dataset (not for commercial use)
+
 ## Loudness
 - On 2026-12-30 the user asked for a raw scream, everything of his way louder, and way quieter behind walls. Same room, as a tablet plays it: the chase 5 dB louder than it was, his walk 5 dB (4 m) to 14 dB (20 m) louder. Behind a wall he is 18 to 25 dB quieter than in the same room; it used to be 3 to 7. Measured on what `Ears.luau` really plays, recorded from the web page
 - The chase is at the top of what a game can play. Turning `LOUD` or `VOICE` up only squashes the steps flat. The way it got louder: `louder()` in `tools/deep.py` takes room from the lowest two octaves, which a tablet can't play, and gives it to the same boom an octave or two up
