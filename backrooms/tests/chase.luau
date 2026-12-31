@@ -76,7 +76,8 @@ for game_ = PART > 0 and PART * 3 - 2 or 1, PART > 0 and PART * 3 or 12 do
 			end
 		end
 		assert(b.mode == "catch" or moved < 1.1, "he jumped " .. moved)
-		assert(b.x == b.x and Place.clear(b.x, b.z, b.x, b.z, 0.6) or b.mode == "catch", "inside a wall")
+		assert(b.x == b.x and Place.clear(b.x, b.z, b.x, b.z, 0.6) or b.mode == "catch" or b.why == "done with you" and now - b.since < 0.75, -- (tests/ends.luau)
+		 string.format("inside a wall: game %d, %.0f s, %s (%s) for %.2f s, from %.2f %.2f to %.2f %.2f, you are at %.2f %.2f, piece %d,%d", game_, now, b.mode, b.why, now - b.since, ox, oz, b.x, b.z, me.x, me.z, b.x // 144, b.z // 144))
 		if b.mode ~= mode then
 			if LOGIT and b.mode ~= "catch" and b.mode ~= "prowl" then print(string.format("   %.0f %s (%s), %.0f studs from me", now, b.mode, b.why, math.sqrt((me.x - b.x) ^ 2 + (me.z - b.z) ^ 2))) end
 			if b.mode == "run" and now - rushed > Pace.AGAIN then rushed = now end

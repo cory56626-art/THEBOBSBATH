@@ -42,7 +42,7 @@ function Brain.new(x: number, z: number, yaw: number, now: number, random: any)
 	local self = setmetatable({
 		x = x, z = z, yaw = yaw, mode = "stand", since = now, who = 0, count = 1, from = nil :: number?, pace = 0, why = "",
 		wait = now + 4, way = nil :: any, step = 1, look = 0, plan = 0, muse = now, seenAt = -99, lx = 0, lz = 0, lvx = 0, lvz = 0, stopAt = nil :: number?,
-		clue = -99, near = 0, at = nil :: any, plan_ = nil :: any, random = random, goal = 0, sure = 0, cut = 0, checks = false, door = nil :: { number }?, last = nil :: number?, track = -99, prints = nil :: { any }?, mind = Mind.new(random, Ways.at(x, z)),
+		clue = -99, near = 0, at = nil :: any, plan_ = nil :: any, random = random, goal = 0, again = 0, sure = 0, cut = 0, checks = false, door = nil :: { number }?, last = nil :: number?, track = -99, prints = nil :: { any }?, mind = Mind.new(random, Ways.at(x, z)),
 	}, Brain)
 	return self
 end
@@ -81,6 +81,15 @@ end
 
 function Brain:follow(x: number, z: number)
 	self.way, self.step = Place.way(self.x, self.z, x, z), 1
+end
+
+-- there is no way to where he wanted to go (or none he can think of: it is too far).  Looking for it takes a server moment every time, so he
+-- doesn't try again and again: his guesses start over from where he stands, and he takes a breath first
+function Brain:blocked(now: number)
+	local here = Ways.at(self.x, self.z)
+	if self.goal == here or self.way and #self.way > 0 then return end
+	self.mind:blank(here, 5)
+	self.goal, self.again = 0, now + 0.5
 end
 
 -- one stride along the way.  He always moves the way he faces, so his feet never slide sideways.
@@ -430,12 +439,12 @@ function Brain:step_(now: number, dt: number, people: { Person })
 			return
 		end
 	elseif mode == "prowl" then
-		if now >= self.plan or self:left() < 4 or self.goal == 0 then
+		if now >= self.again and (now >= self.plan or self:left() < 4 or self.goal == 0) then
 			self.plan = now + 1
 			local here = Ways.at(self.x, self.z)
 			local old = self.goal
 			self.goal, self.sure = self.mind:best(here, old > 0 and old or nil)
-			if self.goal ~= old or self:left() < 4 then self:sneak(self.goal) end
+			if self.goal ~= old or self:left() < 4 then self:sneak(self.goal) self:blocked(now) end
 		end
 		self:go("prowl", now, dt, math.rad(200), 0.2)
 		if now - self.clue > HOT and now > self.wait then
@@ -458,11 +467,11 @@ function Brain:step_(now: number, dt: number, people: { Person })
 		end
 		self:go("walk", now, dt, math.rad(90), 0.10)
 	elseif mode == "walk" then
-		if now >= self.plan or self:left() < 3 then
+		if now >= self.again and (now >= self.plan or self:left() < 3) then
 			self.plan = now + 2.5
 			local old = self.goal
 			self.goal, self.sure = self.mind:best(Ways.at(self.x, self.z), old > 0 and old or nil)
-			if self.goal ~= old or self:left() < 3 then self:follow(Ways.x[self.goal], Ways.z[self.goal]) end
+			if self.goal ~= old or self:left() < 3 then self:follow(Ways.x[self.goal], Ways.z[self.goal]) self:blocked(now) end
 		end
 		self:go("walk", now, dt, math.rad(90), 0.10)
 		if t > STROLLS and now - self.clue > HOT and not self.stopAt and self.wait - now > 1.5 then
