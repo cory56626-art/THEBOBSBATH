@@ -31,7 +31,13 @@ for seed = PART * 15 - 14, PART * 15 do
 		him:update(now, { me })
 		assert(not Place.wet(him.x, him.z), "he is in a pool room")
 		local x = him.x
-		roam:step(him, now, { me }, 0.002)
+		if roam:step(him, now, { me }, 0.002) then
+			-- he didn't find them, and goes.  This is about how he looks, so he comes straight back
+			local f = load.away(me)
+			him:gone(f[1], f[2], now)
+			roam:spare(1, now)
+			x = him.x
+		end
 		if him.x ~= x then moves += 1 end
 		if him.mode == "run" then got = i / 30 break end
 	end

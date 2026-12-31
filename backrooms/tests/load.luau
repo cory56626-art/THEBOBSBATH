@@ -32,4 +32,14 @@ local function dry(pick: () -> number, off: number?): { number }
 		if not (Place.wet(s[1] - r, s[2] - r) or Place.wet(s[1] + r, s[2] - r) or Place.wet(s[1] - r, s[2] + r) or Place.wet(s[1] + r, s[2] + r)) then return s end
 	end
 end
-return setmetatable({ extra = extra, dry = dry }, { __call = function(_, p) return load(p) end })
+-- where he stands while he is away from somebody at me.x, me.z (Main, hide)
+local function away(me: { x: number, z: number }): { number }
+	local Place = load("shared/Place")
+	local i, j, di, dj = me.x < 720 and Place.squares - 14 or 13, me.z < 720 and Place.squares - 14 or 13, 0, 0
+	while true do
+		local s = Place.spot(i + di, j + dj)
+		if not Place.wet(s[1], s[2]) then return s end
+		di, dj = math.random(-9, 9), math.random(-9, 9)
+	end
+end
+return setmetatable({ extra = extra, dry = dry, away = away }, { __call = function(_, p) return load(p) end })

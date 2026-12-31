@@ -53,7 +53,12 @@ for game_ = PART > 0 and PART * 3 - 2 or 1, PART > 0 and PART * 3 or 12 do
 		b:update(now, dead and {} or { me })
 		local x_, z_ = b.x, b.z
 		assert(not Place.wet(b.x, b.z), "he is in a pool room")
-		roam:step(b, now, dead and {} or { me }, 0.002)
+		if roam:step(b, now, dead and {} or { me }, 0.002) then
+			-- in the game he leaves you in peace now.  This is about the chases, so he comes straight back
+			local f = load.away(me)
+			b:gone(f[1], f[2], now)
+			roam:spare(1, now)
+		end
 		if b.x ~= x_ or b.z ~= z_ then ox, oz = b.x, b.z moves += 1 if #trail > 0 then table.clear(trail) end end
 		c0 = os.clock() - c0
 		thinkCost += c0 thinkMost = math.max(thinkMost, c0)

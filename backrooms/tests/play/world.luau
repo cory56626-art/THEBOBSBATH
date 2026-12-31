@@ -68,6 +68,11 @@ return function(place, opt)
 		end
 	end }
 	local ss = game_:GetService("ServerScriptService")
+	-- in the game he leaves you in peace for minutes; the tests can't wait that long (tests/play/late.luau is the one that looks at it)
+	local Roam = e:require(ss.Server.Roam, "server")
+	assert(Roam.QUIETEST >= 120, "no time to explore")
+	if not require("@lune/process").env.REAL then Roam.QUIETEST, Roam.QUIET, Roam.AFTER, Roam.NOTHING = 12, 18, { 10, 20 }, { 10, 20 } end
+	if opt.before then opt.before(Roam) end
 	e:start(ss.Server.Main, "server")
 	e:join()
 	for _ = 1, 40 do e:frame(1 / 60) end

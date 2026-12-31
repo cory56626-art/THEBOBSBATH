@@ -117,6 +117,14 @@ function Brain:elsewhere(x: number, z: number, now: number, tx: number, tz: numb
 	end
 end
 
+-- he has gone away: he stands somewhere far from everybody, without a sound, until he comes back (Roam)
+function Brain:gone(x: number, z: number, now: number)
+	self.x, self.z = x, z
+	self.way, self.goal, self.plan, self.stopAt, self.door, self.plan_ = nil, 0, 0, nil, nil, nil
+	self.who, self.clue, self.near, self.track = 0, -99, 0, -99
+	self:enter("stand", now, "has gone away")
+end
+
 function Brain:left(): number
 	local way = self.way
 	local p = way and way[#way]

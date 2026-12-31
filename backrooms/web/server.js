@@ -21,7 +21,7 @@ const Server = post => {
 	const told = () => { const at = him.$mode === 'catch' && him.$at || him; return { mode: him.$mode, since: him.$since, who: him.$who, from: him.$from, x: at.$x, z: at.$z, yaw: at.$yaw, count: him.$count, after: him.$why === 'done with you' || undefined } }
 	const best = (pick, score) => { let b = -Infinity, at = first; for (let i = 0; i < 40; i++) { const s = pick(); if (!s || Place.$wet(s[1], s[2])) continue; const v = score(s) + num(0, 20); if (v > b) { b = v; at = s } } return at }
 	const seen = s => Place.$clear(s[1], s[2], him.$x, him.$z) ? -100 : 0
-	const bed = () => { const l = Place.$around(him.$x, him.$z, 34, 90); return best(() => l[int(1, R.len(l))], s => -Math.abs(dist(s[1], s[2], him.$x, him.$z) - 58) + seen(s)) }
+	const bed = () => { const l = Place.$around(me.x, me.z, 50, 150); return best(() => l[int(1, R.len(l))], s => away ? num(0, 20) : Math.min(190, dist(s[1], s[2], him.$x, him.$z)) + 3 * seen(s)) }
 	const start = () => { const at = best(() => Place.$spot(int(12, SQ - 13), int(12, SQ - 13)), s => (away ? 0 : Math.min(dist(s[1], s[2], him.$x, him.$z), 190)) + seen(s)); if (away) hide([{ x: at[1], z: at[2] }]); return at }
 	const wake = () => {
 		const s = life.tape === 0 ? start() : bed(); life.tape++; life.since = now(); life.awake = true; feet = Wet.$new(); me.x = s[1]; me.z = s[2]
@@ -42,7 +42,7 @@ const Server = post => {
 		beat = t; him.$prints = prints
 		if (!studied) studied = Ways.$study(0.004)
 		if (away) { him.$last = t; if (people.length > 1 && dist(me.x, me.z, him.$x, him.$z) < 260) hide([me]) } else him.$update(him, t, people)
-		roam.$step(roam, him, t, people, 0.0015)
+		if (R.one(roam.$step(roam, him, t, people, 0.0015))) { away = true; hide([me]); him.$gone(him, him.$x, him.$z, t) }
 		if (him.$count !== count) {
 			count = him.$count
 			if (away && him.$mode !== 'stand') away = false

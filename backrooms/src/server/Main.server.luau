@@ -48,7 +48,7 @@ Build(rooms)
 rooms.Parent = workspace
 net.Parent = ReplicatedStorage
 
-type Life = { tape: number, awake: boolean, since: number, far: number, feet: Wet.Feet }
+type Life = { tape: number, awake: boolean, since: number, far: number, feet: Wet.Feet, ended: Vector3 }
 local prints: { Wet.Print } = {} -- the ones that haven't dried, oldest first
 local lives: { [Player]: Life } = {}
 local random = Random.new()
@@ -58,8 +58,8 @@ local him = Brain.new(first[1], first[2], random:NextNumber(-3, 3), workspace:Ge
 local roam = Roam.new(random)
 repeat until Ways.warm(him.x, him.z, 0.1) -- he knows his way about where he stands before anybody is here
 
--- Somebody who comes in has the place to themselves for a while.  Until then he isn't here: he stands in the corner of the building
--- farthest from everybody, without a sound, and nobody can get to him.  Then he turns up near them, out of sight (Roam)
+-- Most of the time he isn't here: he stands in the corner of the building farthest from everybody, without a sound, and nobody can get to him.
+-- When somebody has had their minutes of peace he turns up not far from them, out of sight, and after a while he goes away again (Roam)
 local away = true
 local function hide(people: { { x: number, z: number } })
 	local far, x, z = -1, him.x, him.z
@@ -80,14 +80,15 @@ local function told()
 	return { mode = him.mode, since = him.since, who = him.who, from = him.from, x = at.x, z = at.z, yaw = at.yaw, count = him.count, after = him.why == "done with you" or nil }
 end
 
--- a place out of his sight and a good way from him and from everybody else
-local function bed(): Vector3
-	local list = Place.around(him.x, him.z, 34, 90)
-	local best, at = -math.huge, list[1]
+-- the next tape: not far from where the last one ended, so you can go on with what you were looking at, but out of his sight and well away from him
+local function bed(from: Vector3): Vector3
+	local list = Place.around(from.X, from.Z, 50, 150)
+	local best, at = -math.huge, list[1] or first
 	for _ = 1, 40 do
 		local s = list[random:NextInteger(1, #list)]
-		local d = math.sqrt((s[1] - him.x) ^ 2 + (s[2] - him.z) ^ 2)
-		local score = -math.abs(d - 58) + (Place.clear(s[1], s[2], him.x, him.z) and -100 or 0) + random:NextNumber(0, 20)
+		if not s or Place.wet(s[1], s[2]) then continue end
+		local d = away and 190 or math.min(190, math.sqrt((s[1] - him.x) ^ 2 + (s[2] - him.z) ^ 2))
+		local score = d + (not away and Place.clear(s[1], s[2], him.x, him.z) and -300 or 0) + random:NextNumber(0, 40)
 		if score > best then best, at = score, s end
 	end
 	return Vector3.new(at[1], 3.2, at[2])
@@ -155,7 +156,7 @@ local function wake(player: Player)
 	human.BreakJointsOnDeath = false
 	human.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
 	human.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
-	local spot = if life.tape == 0 then start(player) else bed()
+	local spot = if life.tape == 0 then start(player) else bed(life.ended)
 	body:PivotTo(CFrame.new(spot) * CFrame.Angles(0, random:NextNumber(-3, 3), 0))
 	local old = player.Character
 	player.Character = body
@@ -177,7 +178,7 @@ end
 
 local function joined(player: Player)
 	if lives[player] then return end
-	lives[player] = { tape = 0, awake = false, since = 0, far = 0, feet = Wet.new() }
+	lives[player] = { tape = 0, awake = false, since = 0, far = 0, feet = Wet.new(), ended = Vector3.zero }
 	Tapes.open(player)
 	Best.open(player)
 	wake(player)
@@ -186,7 +187,7 @@ Players.PlayerAdded:Connect(joined)
 for _, p in Players:GetPlayers() do task.spawn(joined, p) end
 Players.PlayerRemoving:Connect(function(p)
 	local life = lives[p]
-	if life then Tapes.write(p, away and "left before he was here" or string.format("left, he was %.0f studs away (%s)", life.far, him.mode)) end
+	if life then Tapes.write(p, away and "left, he wasn't here" or string.format("left, he was %.0f studs away (%s)", life.far, him.mode)) end
 	lives[p] = nil
 	looks[p] = nil
 	Best.close(p)
@@ -211,7 +212,7 @@ local function taken(player: Player)
 	Tapes.write(player, string.format("caught after %.0f s", workspace:GetServerTimeNow() - life.since))
 	Best.ended(player, workspace:GetServerTimeNow() - life.since)
 	local root, body = rootOf(player), player.Character
-	if root then root.Anchored = true end
+	if root then root.Anchored, life.ended = true, root.Position end
 	if body then
 		for _, d in body:GetDescendants() do
 			if d:IsA("BasePart") then d.CanCollide = false end
@@ -295,6 +296,7 @@ RunService.Heartbeat:Connect(function()
 	end
 	if away then
 		him.last = now
+		-- he keeps away from whoever walks towards that corner
 		for _, p in people do
 			if (p.x - him.x) ^ 2 + (p.z - him.z) ^ 2 < 260 * 260 then hide(people) break end
 		end
@@ -302,7 +304,11 @@ RunService.Heartbeat:Connect(function()
 		him.prints = prints
 		him:update(now, people)
 	end
-	roam:step(him, now, people, 0.0015)
+	if roam:step(him, now, people, 0.0015) then
+		away = true
+		hide(people)
+		him:gone(him.x, him.z, now)
+	end
 	if him.count ~= count then
 		count = him.count
 		if away and him.mode ~= "stand" then

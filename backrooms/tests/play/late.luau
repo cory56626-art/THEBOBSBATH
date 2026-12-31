@@ -1,21 +1,26 @@
 -- PLACE=game.rbxl lune run tests/play/late.luau SEED : somebody joins and walks (or runs) about.  Is it really quiet until he is here, and does he never turn up in plain sight?
+-- The minutes of peace (Roam.QUIETEST to QUIET) are cut down to 24 to 34 seconds; REAL=1 plays them out in full
 local process = require("@lune/process")
 local V = require("@lune/roblox").Vector3
 local seed = tonumber(process.args[1] or "1")
 math.randomseed(seed)
-local e = require("./world")(process.env.PLACE or "game.rbxl")
+local Roam
+local e = require("./world")(process.env.PLACE or "game.rbxl", { before = function(r)
+	Roam = r
+	if not process.env.REAL then Roam.QUIETEST, Roam.QUIET = 24, 34 end
+end })
 local Him = e:require(e.client.Him, "client")
 local Place = e:require(e.game:GetService("ReplicatedStorage").Shared.Place, "client")
 local HIS = { run = true, walk = true, prowl = true, slam = true, tread = true, scream = true, kill = true, drag = true, stomp = true }
 local t, bad = 40 / 60, 0
 local first, here, seen, hunted, near = nil, nil, nil, nil, math.huge
 local function wrong(...) bad += 1 if bad < 6 then print(string.format("  WRONG at %.1f s: ", t) .. string.format(...)) end end
-e.heard = function(id) if HIS[id] then first = first or t if Him.now.mode == "stand" then wrong("his %s, and he isn't here yet", id) end end end
+e.heard = function(id) if HIS[id] then first = first or t if Him.now.mode == "stand" and (not Him.time or Him.time - Him.now.since > 0.4) then wrong("his %s, and he isn't here", id) end end end
 local way, step
 local close = 0
 local fast = seed % 2 == 0
 if fast then e:key("LeftShift", true) end
-while t < 150 and not hunted do
+while t < Roam.QUIET + 150 and not hunted do
 	t += 1 / 60
 	local c = e.player.Character
 	local root = c and c:FindFirstChild("HumanoidRootPart")
@@ -47,8 +52,8 @@ while t < 150 and not hunted do
 				here = t
 				print(string.format("  he is here after %.1f s, %.0f studs away%s", t, d, Place.clear(p.X, p.Z, h.X, h.Z) and " IN PLAIN SIGHT" or ""))
 				if Place.clear(p.X, p.Z, h.X, h.Z) then wrong("he turned up in plain sight") end
-				if t < 11 then wrong("too soon") end
-				if t > 40 then wrong("too late") end
+				if t < Roam.QUIETEST then wrong("too soon") end
+				if t > Roam.QUIET + 25 then wrong("too late") end
 			elseif close > 0.25 then wrong("got within %.0f studs of where he waits", d) end
 		elseif not seen and Place.clear(p.X, p.Z, h.X, h.Z) then seen = t end
 		if n.mode == "run" then hunted = t end
