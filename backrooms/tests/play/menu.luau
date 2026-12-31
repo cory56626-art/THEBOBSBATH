@@ -19,6 +19,7 @@ local button, list = gui.Test, gui.Places
 local function tap(b) e.signal(e.unwrap(b), "Activated"):Fire() end
 check(not list.Visible, "it starts closed")
 for i, s in Spots.list do
+	if s.him then continue end -- (play/finds.luau)
 	tap(button) e:frame(1 / 60)
 	check(list.Visible and button.Text == "Close" and button.Modal, "open")
 	local b for _, c in list:GetChildren() do if c.Text == s.name then b = c end end
@@ -28,8 +29,8 @@ for i, s in Spots.list do
 	local floor = Pools.floor(p.X, p.Z)
 	local _, yaw = e.camera.CFrame:ToOrientation()
 	local turn = s.yaw and math.abs((yaw - s.yaw + math.pi) % (2 * math.pi) - math.pi) or 0
-	local pool = s.x ~= nil and not s.name:find("^The ")
-	check(far < 0.5 and (floor ~= nil) == pool and Place.wet(p.X, p.Z) == pool and (not floor or floor > -2) and not list.Visible and Halls.there(p.X, p.Z) and turn < math.rad(3), "%s: %.1f studs off, floor at %s, %d pieces up, looking %.0f degrees off", s.name, far, tostring(floor), Halls.parts, math.deg(turn))
+	local pool = i <= 7 -- the pits are kept from him like the pool rooms, but they are dry
+	check(far < 0.5 and (floor ~= nil) == pool and Place.wet(p.X, p.Z) == (pool or s.name == "The pits") and (not floor or floor > -2) and not list.Visible and Halls.there(p.X, p.Z) and turn < math.rad(3), "%s: %.1f studs off, floor at %s, %d pieces up, looking %.0f degrees off", s.name, far, tostring(floor), Halls.parts, math.deg(turn))
 end
 -- rubbish instead of a number
 local was = at(e.player)
@@ -44,7 +45,7 @@ local cx = e.cx e.cx = "server"
 local r = table.pack(e.store(e.unwrap(Hello)).f(e.mate)) e.cx = cx
 check(r[3] == nil and r[2] == 1, "somebody else is given no places")
 was = at(e.mate)
-for i = 1, #Spots.list do e:say2(Go, i) end
+for i = 1, #Spots.list do e:say2(Go, i) end -- (and "Remainder, now")
 run(1)
 check((at(e.mate) - was).Magnitude < 1 and not told, "somebody else asks for all the places: they stay where they are")
 check(Spots.owner(e.player) and not Spots.owner(e.mate), "the owner is the owner, and nobody else is")

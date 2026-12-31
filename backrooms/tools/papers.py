@@ -2,7 +2,7 @@
 # The game's own scripts may not put those on something, only copy a Texture that has them already.  Roblox writes the file, so nothing gets lost in it
 import cloud, json, os
 ids = json.load(open(os.path.join(cloud.HERE, 'assets/ids.json')))
-SAME = dict(mustard='carpet')                                     # a picture that has another one's bumps
+SAME = dict(mustard='carpet', beige='carpet', olive='wall')                                     # a picture that has another one's bumps
 names = [k for k in ids if k + '_n' in ids or k in SAME]
 st, res, logs, err, out = cloud.run('''
 local f = Instance.new("Folder")

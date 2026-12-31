@@ -29,7 +29,7 @@ He has eyes and nothing else. He never knows anything he hasn't seen, never sees
 ## The pool rooms
 Four areas inside the big building: white tiles, still water, archways, wells that go down and down. **Nothing lives in there and he can't go in.** You find them by walking, and hear the water first.
 - `tools/pools.py` draws the floor plans, one letter a square, into `src/shared/PoolMaps.luau`. `src/shared/Pools.luau` turns them into walls, steps, archways, wells and water; `Rooms.wet(x, z)` says whether a spot is one of them
-- `tools/arches.py` makes the archways and columns as single shapes, `tools/fetch_shapes.py [lune] pool|street` fetches uploaded shapes back from Roblox into `assets/Pool.rbxm` and `assets/Street.rbxm`. `tools/pool_textures.py` draws the tiles
+- `tools/arches.py` makes the archways and columns as single shapes, `tools/fetch_shapes.py [lune] pool|street|finds` fetches uploaded shapes back from Roblox into `assets/Pool.rbxm`, `assets/Street.rbxm` and `assets/Finds.rbxm`. `tools/pool_textures.py` draws the tiles
 - The water is Roblox's own (`Build.luau`), 0.6 studs under the dry floor: ankle deep (you go at 0.9) or waist deep (0.72). People wade, they don't swim
 - How much light each lamp gives is in `src/shared/Glow.luau`. `tests/light.luau` works out how bright that comes out on a screen, with numbers measured from a recording on an iPad (30 December): a lamp hardly fades inside its range and they add up through walls, so tall rooms need lamps that reach further, never stronger ones. The bloom is off near the pool rooms
 - `src/client/Mood.luau` the pale light, the light off the water, what the water mirrors (it can only mirror a sky, so the sky is a picture of a tiled ceiling with lamps), the water you hear through the doorway from 70 studs. `Ears.walk` your feet on tiles, ankle deep, waist deep. The recordings of water are real ones from the library Roblox gives every game (Pro Sound Effects), played by their numbers
@@ -41,6 +41,17 @@ Two of the user's photos, as one big place in the middle of the map: a road with
 - Low things (kerb stones, the white chair, fridges lying down) block feet and not eyes: `low` in `Place.luau`. He has to go round them too, but he can reach over them. `tests/street.luau` (`PART=1` to `3`) looks for spots where he can't get you, for pockets he could get stuck in, and runs rings round the fridges
 - `src/client/Glass.luau` the ceiling lamps in the black window: they move when you do, like a mirror
 - `tools/street_shapes.py` makes the shapes, `tools/street_textures.py` draws the road, the lawn, the concrete, the boards and the enamel. All made from scratch, nothing from outside
+
+## The places to find
+Four pictures from the user, built into the map (`src/shared/Finds.luau`): each is a big room of its own inside one piece, with its own walls, lamps, floors, colours of light and loose things. `Rooms.luau` cuts it out of the yellow rooms and keeps its ways in open.
+- **The pits** (piece 8,4): Room 14D from Kane Pixels' "Pitfalls" ([wiki](https://kane-pixels-backrooms.fandom.com/wiki/Room_14D)). 5 x 7 square pits, thin bridges, a wooden door at the far end with green light in it. Nothing lives there, so he can't go in (`Rooms.wet` counts it with the pool rooms).
+- **Under the pits** (6,8): Room 14D-22A ([wiki](https://kane-pixels-backrooms.fandom.com/wiki/Room_14D-22A)): greener, dimmer, columns at random, the dark square hole you came out of high in the wall. You fall into a pit (`Finds.fell`), it goes black, you land, and you lie there. He can come here.
+- **The green light** (`Finds.through`): walk into it and you are somewhere else (`Spots.beyond`: big hall, column forest, street, arches, pile, courtyard), never the same place twice in a row. The server moves you, for everybody, not only the owner.
+- **The arches** (3,2): the long room from the building in the first Backrooms photo ([ghosting.tv](https://ghosting.tv/en/footage/backrooms-original-photo/)), on the Level 0 page as the arch variation. Two dark lines on the wall, a bin and a bucket.
+- **The pile** (2,5): the Furniture Pile Room, first thing inside the Kelowna Branch in the film ([wiki](https://kane-pixels-backrooms.fandom.com/wiki/Kelowna_Branch)). The person in the picture is left out.
+- **The courtyard** (7,1): no page is exactly this; the nearest is Level 188 ([wiki](https://backrooms-wiki.wikidot.com/level-188)). Five storeys of black windows round a hole with a white fence. The hum of the lamps is gone there. No figures in the windows.
+- `tools/finds_shapes.py` makes the shapes (and `src/shared/Middles.luau`, `assets/finds.json`), `tools/finds_textures.py` the plaster, wood, cloth and the two recoloured papers. All from scratch, nothing from outside.
+- Checks: `tests/finds.luau`, `tests/play/finds.luau`, `cloud.py run tests/nooks.luau VERSION`.
 
 ## The look
 - Light: Roblox's `Realistic` with `Future` shadows, set in `default.project.json`, because a game's own scripts may not write it. `Mood.luau` does the rest, and the test menu has Darker, Normal and Brighter for the lamps

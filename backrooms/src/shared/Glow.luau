@@ -10,6 +10,7 @@ local Glow = {
 	tile = { 215, 219, 215 }, -- what the picture of the tiles is on average: nearly white, so a little light goes a long way
 }
 local function of(_: any, l: any): Glow
+	if l.glow then return { y = l.y, power = l.glow.power, range = l.glow.range, color = l.glow.color, far = l.glow.far, round = l.glow.round } end -- in one of the places to find (Finds)
 	if not l.y then return { y = Rooms.height, power = 0.36, range = 30, color = { 1, 0.955, 0.84 }, far = 1 } end
 	if l.post then return { y = l.y, power = 1.55, range = 44, color = { 1, 0.965, 0.86 }, far = 3.4, cone = { 0.6, 0.9 } } end -- a street lamp: a round pool of light under it, and dark between them
 	if l.lantern then return { y = l.y, power = 0.7, range = 15, color = { 1, 0.7, 0.36 }, far = 1.2, round = true } end

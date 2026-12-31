@@ -131,22 +131,26 @@ end)
 local info, tape, places, best = hello:InvokeServer()
 local longest: number = best or 0
 Him.now = info
+local go = net:WaitForChild("Go") :: any
 -- the owner's test menu.  Everybody else gets no places, and so no menu
 if places then
-	local go = net:WaitForChild("Go") :: any
 	Menu.load(places, function(i: number)
 		if held then return end
-		fresh = os.clock() -- black, and it comes back up when you are there
+		if places[i] ~= "Remainder, now" then fresh = os.clock() end -- black, and it comes back up when you are there
 		go:FireServer(i)
 	end, function(name: string)
 		Lamps.turned = name == "Darker" and 0.55 or name == "Brighter" and 1.7 or 1
 		note:FireServer("lamps: " .. name)
 	end)
-	go.OnClientEvent:Connect(function(yaw: number?)
-		fresh = os.clock()
-		if yaw then Eyes.face(workspace.CurrentCamera, yaw) end
-	end)
 end
+-- you are somewhere else all of a sudden: you fell into one of the pits, or walked into the green light, or used the menu
+go.OnClientEvent:Connect(function(yaw: number?, why: string?)
+	local root = parts()
+	if root then root.AssemblyLinearVelocity = Vector3.zero end
+	fresh = os.clock() + (why == "fell" and 1.3 or 0)
+	if why == "fell" then Ears.fell() end
+	if yaw then Eyes.face(workspace.CurrentCamera, yaw) end
+end)
 woke.OnClientEvent:Connect(function(n: number)
 	tape = n
 	task.wait(0.1)
@@ -270,7 +274,8 @@ RunService:BindToRenderStep("Tape", Enum.RenderPriority.Camera.Value + 1, functi
 		end
 		Body.step(os.clock(), dt, cam, character, speed)
 		Eyes.after(cam, dt, serverNow % 1000, speed, Him.playing, Him.age, at.X, at.Z, Him.from)
-		Screen.dim(1 - math.clamp((os.clock() - fresh - 0.15) / 0.7, 0, 1))
+		-- black while a tape begins, and the further you fall
+		Screen.dim(math.max(1 - math.clamp((os.clock() - fresh - 0.15) / 0.7, 0, 1), root and math.clamp((-3 - root.Position.Y) / 9, 0, 1) or 0))
 		Screen.clock(serverNow - began)
 	end
 	local jump = (cam.CFrame.Position - eyeWas).Magnitude > 20
@@ -280,7 +285,7 @@ RunService:BindToRenderStep("Tape", Enum.RenderPriority.Camera.Value + 1, functi
 	Lamps.step(os.clock(), dt, eyeWas, jump)
 	Mood.step(os.clock(), dt, eyeWas, jump, h ~= nil and h.off)
 	Glass.step(eyeWas)
-	Ears.away(Mood.wet)
+	Ears.away(Mood.hush)
 	Prints.step(serverNow)
 
 	-- too much for this device? then fewer lamps

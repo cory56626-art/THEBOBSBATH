@@ -10,6 +10,7 @@ local paper = require(Shared:WaitForChild("Paper"))
 local Place = require(Shared:WaitForChild("Place"))
 local Pools = require(Shared:WaitForChild("Pools"))
 local Street = require(Shared:WaitForChild("Street"))
+local Finds = require(Shared:WaitForChild("Finds"))
 local Glow = require(Shared:WaitForChild("Glow"))
 local Lamps = require(script.Parent:WaitForChild("Lamps"))
 local Glass = require(script.Parent:WaitForChild("Glass"))
@@ -77,7 +78,7 @@ local function shade(cx: number, cz: number, sx: number, sz: number): Part
 end
 
 local function rgb(c: { number }): Color3 return Color3.fromRGB(math.round(c[1]), math.round(c[2]), math.round(c[3])) end
--- a wall of the yellow rooms, or one of the big room round the street: those go up and up (y1), into the dark
+-- a wall of the yellow rooms, or one of the big room round the street: those go up and up (y1), into the dark.  tint: the paper is another colour there
 function Halls.wall(b: any): Model
 	local high = b.y1 or H
 	local m = Instance.new("Model")
@@ -86,7 +87,8 @@ function Halls.wall(b: any): Model
 	local w = part("Wall", Vector3.new(sx, high, sz), Vector3.new(cx, high / 2, cz), YELLOW)
 	for _, f in { { Enum.NormalId.Front, sx, 4 }, { Enum.NormalId.Back, sx, 8 }, { Enum.NormalId.Left, sz, 1 }, { Enum.NormalId.Right, sz, 2 } } do
 		if bit32.band(b.mask or 15, f[3] :: number) == 0 then continue end
-		paper(w, f[1] :: Enum.NormalId, "wall", 3, 3, 1)
+		local t = paper(w, f[1] :: Enum.NormalId, "wall", 3, 3, 1)
+		if b.tint then t.Color3 = rgb(b.tint) end
 		if f[2] :: number > 1.2 then paper(w, f[1] :: Enum.NormalId, "grime", 12, high, 2) end
 		if b.y1 then paper(w, f[1] :: Enum.NormalId, "gloom", 12, high, 3) end
 	end
@@ -136,7 +138,7 @@ local function shimmer(p: BasePart, b: any)
 	shine[b] = { gui = g, one = out[1], two = out[2], x = (b[1] + b[3]) / 2, z = (b[2] + b[4]) / 2 }
 end
 local shapes: { [string]: MeshPart } = {}
-for _, f in { "Pool", "Street" } do
+for _, f in { "Pool", "Street", "Finds" } do
 	for _, p in ReplicatedStorage:WaitForChild("Bodies"):WaitForChild(f):GetChildren() do shapes[p.Name] = p :: MeshPart end
 end
 local MAKE: { [string]: (any) -> Instance } = {
@@ -246,9 +248,9 @@ MAKE.thing = function(b)
 	local p = shapes[b.shape]:Clone()
 	local at = CFrame.new(b.x, b.y, b.z) * CFrame.Angles(0, b.yaw, 0)
 	p.CFrame = at * CFrame.Angles(b.tip, 0, b.roll)
-	p.Color = rgb(b.color)
+	if b.color then p.Color = rgb(b.color) end -- the others have theirs already
 	p.CanCollide = b.solid ~= false
-	p.CastShadow = not (b.flat or b.glow)
+	p.CastShadow = not (b.flat or b.glow or b.far)
 	if b.glow then p.Material = Enum.Material.Neon end
 	if b.foot then
 		-- the dark it stands in
@@ -256,6 +258,70 @@ MAKE.thing = function(b)
 		s.CFrame = CFrame.new(b.x, 0, b.z) * CFrame.Angles(0, b.yaw, 0)
 		s.Parent = p
 	end
+	return p
+end
+-- THE PLACES TO FIND (Finds)
+-- something flat with a picture on it.  ghost: nobody bumps into it
+MAKE.panel = function(b)
+	local p = block(b, b.tint and rgb(b.tint) or YELLOW)
+	p.Name = "Panel"
+	local u = b.u or 3
+	for _, s in SIDES do
+		if bit32.band(b.mask, s[1] :: number) ~= 0 then
+			local t = paper(p, s[2] :: Enum.NormalId, b.pic, u, u, 1)
+			if b.tint then t.Color3 = rgb(b.tint) end
+		end
+	end
+	if b.ghost then
+		p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = false, false, false, false
+	elseif b.y0 == 0 then
+		shade((b[1] + b[3]) / 2, (b[2] + b[4]) / 2, b[3] - b[1], b[4] - b[2]).Parent = p
+	end
+	return p
+end
+MAKE.dark = function(b)
+	local p = block(b, Color3.fromRGB(5, 5, 4))
+	p.Name, p.Reflectance = "Dark", 0
+	ghost(p)
+	return p
+end
+-- it gets darker the further down you look: thin black sheets, one under the other
+MAKE.murk = function(b)
+	local p = block(b, Color3.new(0, 0, 0))
+	p.Name, p.Transparency = "Murk", 0.55
+	ghost(p)
+	return p
+end
+MAKE.roof = function(b)
+	local p = block(b, Color3.fromRGB(46, 42, 20))
+	p.Name = "Roof"
+	paper(p, Enum.NormalId.Bottom, "ceiling", 14.4, 14.4, 1).Color3 = b.pale and Color3.new(0.42, 0.37, 0.28) or Color3.new(0.26, 0.24, 0.12)
+	ghost(p)
+	return p
+end
+-- carpet over nothing
+MAKE.flap = function(b)
+	local p = block(b, Color3.fromRGB(131, 114, 78))
+	p.Name = "Flap"
+	paper(p, Enum.NormalId.Top, "carpet", 4, 4, 1).Color3 = Color3.new(0.94, 0.94, 0.93)
+	ghost(p)
+	return p
+end
+-- the light behind the door, and what drifts up in it
+MAKE.shine = function(b)
+	local p = block(b, rgb(b.color))
+	p.Name, p.Material = "Shine", Enum.Material.Neon
+	ghost(p)
+	local e = Instance.new("ParticleEmitter")
+	e.Texture = "rbxassetid://" .. Assets.halo
+	e.Color = ColorSequence.new(Color3.fromRGB(150, 255, 180))
+	e.Size = NumberSequence.new(0.09, 0.02)
+	e.Transparency = NumberSequence.new(0.25, 1)
+	e.LightEmission, e.LightInfluence = 1, 0
+	e.EmissionDirection = Enum.NormalId.Back
+	e.Rate, e.Speed, e.SpreadAngle = 14, NumberRange.new(0.4, 1.3), Vector2.new(50, 50)
+	e.Lifetime, e.Acceleration = NumberRange.new(2, 4.5), Vector3.new(0, 0.5, 0)
+	e.Parent = p
 	return p
 end
 local function put(b: any): Instance
@@ -274,7 +340,11 @@ function Halls.samples(): { Instance }
 	for _, p in shapes do table.insert(out, p) end
 	b.color, b.y1 = { 255, 255, 255 }, 3
 	for _, k in { "tall", "head", "boards", "slab", "wire" } do table.insert(out, MAKE[k](b)) end
-	for _, k in { "mustard", "asphalt" } do
+	for _, k in { "plaster", "olive" } do
+		b.pic = k
+		table.insert(out, MAKE.panel(b))
+	end
+	for _, k in { "mustard", "asphalt", "beige" } do
 		local p = part("Floor", Vector3.one, Vector3.zero, YELLOW)
 		paper(p, Enum.NormalId.Top, k, 4, 4, 1)
 		table.insert(out, p)
@@ -295,6 +365,28 @@ local function streetLamp(l: any): Part
 		p.Material = Enum.Material.Neon
 		g = Instance.new("SpotLight")
 		g.Face, g.Angle = Enum.NormalId.Bottom, 106
+	else
+		p.Transparency = 1
+		g = Instance.new("PointLight")
+	end
+	g.Name = "Glow"
+	g.Color, g.Range, g.Brightness = Color3.new(how.color[1], how.color[2], how.color[3]), how.range, how.power
+	g.Enabled, g.Shadows = false, false
+	g.Parent = p
+	p:SetAttribute("Far", how.far)
+	return p
+end
+
+-- a lamp of one of the places to find, or only its light
+local function findLamp(l: any): Part
+	local how = Glow(l)
+	local p = part("Lit", Vector3.new(l.w or 0.1, 0.12, l.d or 0.1), Vector3.new(l[1], l.y - (l.w and 0.05 or 0), l[2]), Color3.fromRGB(255, 252, 226))
+	ghost(p)
+	local g: any
+	if l.w then
+		p.Material = Enum.Material.Neon
+		g = Instance.new("SurfaceLight")
+		g.Face, g.Angle = Enum.NormalId.Bottom, 170
 	else
 		p.Transparency = 1
 		g = Instance.new("PointLight")
@@ -332,6 +424,7 @@ end
 -- one in the yellow rooms: a sheet of milky plastic with two tubes behind it, and its light on the panels round it (a lamp that shines down lights
 -- no ceiling, so that is a picture)
 function Halls.lamp(l: any): Part
+	if l.glow then return findLamp(l) end
 	if l.post or l.lantern then return streetLamp(l) end
 	if l.y then return poolLamp(l) end
 	local lit = l[3] > 0
@@ -403,6 +496,8 @@ local function plan(px: number, pz: number): { [number]: { walls: { any }, lamps
 		end
 	end
 	for _, b in Street.solids(px, pz) do table.insert(solids, b) end
+	local find = Finds.of(px, pz)
+	for _, b in find and find.solids or {} do table.insert(solids, b) end
 	local function in_(v: number): number return math.clamp(v // BLOCK, 0, PER - 1) end
 	for _, list in { piece.walls, piece.pillars, solids } do
 		for _, b in list do
@@ -507,7 +602,7 @@ end
 function Halls.study(pause: () -> ())
 	for px = 0, Rooms.pieces - 1 do
 		for pz = 0, Rooms.pieces - 1 do
-			if Pools.of(px, pz) or Street.of(px, pz) then plan(px, pz) pause() end
+			if Pools.of(px, pz) or Street.of(px, pz) or Finds.of(px, pz) then plan(px, pz) pause() end
 		end
 	end
 end

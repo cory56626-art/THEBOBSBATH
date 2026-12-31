@@ -21,7 +21,11 @@ WANT = dict(body=('remainder3.fbx', 'Model', 'Remainder body'), wall=('wall.png'
             boards=('boards.png', 'Image', 'House boards'), boards_n=('boards_n.png', 'Image', 'House boards, bumps'), boards_r=('boards_r.png', 'Image', 'House boards, matt'),
             enamel=('enamel.png', 'Image', 'Fridge enamel'), enamel_n=('enamel_n.png', 'Image', 'Fridge enamel, bumps'), enamel_r=('enamel_r.png', 'Image', 'Fridge enamel, matt'),
             mustard=('mustard.png', 'Image', 'Yellow carpet'), wire=('wire.png', 'Image', 'Wire fence'), gloom=('gloom.png', 'Image', 'Dark at the top of a tall wall'), window=('window.png', 'Image', 'Black window'),
-            street=('street.glb', 'Model', 'Street and house'))
+            street=('street.glb', 'Model', 'Street and house'),
+            plaster=('plaster.png', 'Image', 'Old plaster'), plaster_n=('plaster_n.png', 'Image', 'Old plaster, bumps'), plaster_r=('plaster_r.png', 'Image', 'Old plaster, matt'),
+            wood=('wood.png', 'Image', 'Pale wood'), wood_n=('wood_n.png', 'Image', 'Pale wood, bumps'), wood_r=('wood_r.png', 'Image', 'Pale wood, matt'),
+            cloth=('cloth.png', 'Image', 'Upholstery'), cloth_n=('cloth_n.png', 'Image', 'Upholstery, bumps'), cloth_r=('cloth_r.png', 'Image', 'Upholstery, matt'),
+            beige=('beige.png', 'Image', 'Beige carpet'), olive=('olive.png', 'Image', 'Olive wallpaper'), finds=('finds.glb', 'Model', 'Courtyard, arches and furniture'))
 def one(k):
     f, kind, name = WANT[k]
     try: return k, cloud.upload(os.path.join(d, f), kind, name)

@@ -6,7 +6,9 @@ local UserInputService = game:GetService("UserInputService")
 local Menu = {}
 local gui: ScreenGui?, button: TextButton, list: Frame
 local WIDE, HIGH, GAP = 188, 46, 6
-local KEYS = { Enum.KeyCode.One, Enum.KeyCode.Two, Enum.KeyCode.Three, Enum.KeyCode.Four, Enum.KeyCode.Five, Enum.KeyCode.Six, Enum.KeyCode.Seven, Enum.KeyCode.Eight, Enum.KeyCode.Nine, Enum.KeyCode.Zero }
+local KEYS = { Enum.KeyCode.One, Enum.KeyCode.Two, Enum.KeyCode.Three, Enum.KeyCode.Four, Enum.KeyCode.Five, Enum.KeyCode.Six, Enum.KeyCode.Seven, Enum.KeyCode.Eight, Enum.KeyCode.Nine, Enum.KeyCode.Zero,
+	Enum.KeyCode.Minus, Enum.KeyCode.Equals, Enum.KeyCode.LeftBracket, Enum.KeyCode.RightBracket, Enum.KeyCode.Semicolon, Enum.KeyCode.Quote }
+local SIGNS = { [10] = "0", [11] = "-", [12] = "=", [13] = "[", [14] = "]", [15] = ";", [16] = "'" }
 Menu.open = false
 
 local function press(name: string, words: string, size: UDim2, at: UDim2, parent: Instance): TextButton
@@ -50,7 +52,12 @@ function Menu.load(names: { string }, go: (number) -> (), light: (string) -> ())
 	list.Name = "Places"
 	list.AnchorPoint = Vector2.new(0.5, 0)
 	list.Position = UDim2.new(0.5, 0, 0, 58)
-	list.Size = UDim2.fromOffset(WIDE * 2 + GAP, math.ceil(#names / 2) * (HIGH + GAP) - GAP)
+	-- two next to each other, or more if the screen is too low for that
+	local screen = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1180, 820)
+	local across = 2
+	while across < 4 and 58 + math.ceil(#names / across) * (HIGH + GAP) + 10 + HIGH > screen.Y and (across + 1) * (WIDE + GAP) < screen.X do across += 1 end
+	local down = math.ceil(#names / across) * (HIGH + GAP)
+	list.Size = UDim2.fromOffset(across * (WIDE + GAP) - GAP, down - GAP)
 	list.BackgroundTransparency = 1
 	list.Visible = false
 	list.Parent = g
@@ -60,13 +67,13 @@ function Menu.load(names: { string }, go: (number) -> (), light: (string) -> ())
 		go(i)
 	end
 	for i, name in names do
-		local b = press(name, keys and i .. "  " .. name or name, UDim2.fromOffset(WIDE, HIGH), UDim2.fromOffset((i - 1) % 2 * (WIDE + GAP), (i - 1) // 2 * (HIGH + GAP)), list)
+		local b = press(name, keys and (SIGNS[i] or i) .. "  " .. name or name, UDim2.fromOffset(WIDE, HIGH), UDim2.fromOffset((i - 1) % across * (WIDE + GAP), (i - 1) // across * (HIGH + GAP)), list)
 		b.Activated:Connect(function() pick(i) end)
 	end
 	-- three small ones under the places
 	for i, name in { "Darker", "Normal", "Brighter" } do
-		local third = (WIDE * 2 + GAP - 2 * GAP) / 3
-		local b = press(name, name, UDim2.fromOffset(third, HIGH), UDim2.fromOffset((i - 1) * (third + GAP), math.ceil(#names / 2) * (HIGH + GAP) + 10), list)
+		local third = (across * (WIDE + GAP) - GAP - 2 * GAP) / 3
+		local b = press(name, name, UDim2.fromOffset(third, HIGH), UDim2.fromOffset((i - 1) * (third + GAP), down + 10), list)
 		b.Activated:Connect(function() light(name) end)
 	end
 	button.Activated:Connect(function() Menu.show(not Menu.open) end)

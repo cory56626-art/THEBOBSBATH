@@ -17,6 +17,7 @@ local db = function(v: number): number return 10 ^ (v / 20) end
 local group, eq, room
 local run, walk, prowl, scream, hum
 local kill, drag, stomp -- the end: up to the drag in one piece, the carpet under you, the lens
+local thud -- you, after a fall
 local slam, tread -- the last step before he stands still, with room to ring out
 local VOICE = 2 -- the lid below lets only so much through at once, and he shares it with his feet
 local LOUD: { [string]: number } = { run = 1.6, prowl = 1.7, walk = 2.2, drag = 0.5 } -- all past the top when he is close; the lid keeps it clean.  More than this only squashes the steps flat
@@ -90,6 +91,7 @@ function Ears.load(root: BasePart): { Instance }
 	drag = sound("Drag", Assets.drag, feet, true, group)
 	stomp = sound("Stomp", Assets.stomp, SoundService, false, group)
 	hum = sound("Hum", Assets.hum, SoundService, true, room)
+	thud = sound("Thud", Assets.drop, SoundService, false, room)
 	for i = 1, 8 do
 		local s = sound("Step", Assets.steps, SoundService, false, room)
 		s.PlaybackRegionsEnabled = true
@@ -120,7 +122,7 @@ function Ears.load(root: BasePart): { Instance }
 	hall.WetLevel = -16
 	hall.Parent = pool
 	pool.Parent = SoundService
-	local need: { Instance } = { run, walk, prowl, slam, tread, scream, kill, drag, stomp, hum, steps[1] }
+	local need: { Instance } = { run, walk, prowl, slam, tread, scream, kill, drag, stomp, hum, thud, steps[1] }
 	for kind, list in WADING do
 		for i, take in list do
 			local s = sound("Wade", take[1], SoundService, false, pool)
@@ -278,6 +280,12 @@ function Ears.crushed()
 	stomp:Play()
 end
 
+-- you have landed at the bottom of one of the pits
+function Ears.fell()
+	thud.Volume = 1.6
+	thud:Play()
+end
+
 -- how much the water you stand in holds you back
 function Ears.drag(x: number, z: number): number
 	local f = Pools.floor(x, z) or 0
@@ -332,7 +340,7 @@ function Ears.quiet(on: boolean)
 	silent = on
 	hum.Volume = on and 0 or 0.05
 end
--- the lamps in the pool rooms don't hum.  wet: how far in you are, 0 to 1
+-- the lamps in the pool rooms and in the courtyard don't hum.  wet: how far in you are, 0 to 1
 function Ears.away(wet: number)
 	hum.Volume = silent and 0 or 0.05 * (1 - wet)
 end

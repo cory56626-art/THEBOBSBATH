@@ -233,6 +233,7 @@ const G = {
 		$create: (n, v) => { const t = new Array(n + 1).fill(v); t[0] = undefined; if (v === undefined) t.length = 1; return t },
 		$insert(t, i, v) { t.length = R.len(t) + 1; t.splice(i, 0, v) },
 		$remove(t, i) { const n = R.len(t); if (n === 0) return undefined; t.length = n + 1; if (i === undefined) return t.pop(); return i > n ? undefined : t.splice(i, 1)[0] },
+		$clone: t => { const o = t.slice(); for (const k of Object.keys(t)) if (k[0] === '$') o[k] = t[k]; return o },
 		$clear(t) { t.length = 1; t[0] = undefined; for (const k of Object.keys(t)) if (k[0] === '$') delete t[k]; delete t[MAP] },
 		$concat: (t, s = '') => t.slice(1).join(s), $find: (t, v) => { const i = t.indexOf(v, 1); return i < 0 ? undefined : i },
 		$sort(t, f) { const a = t.slice(1).sort(f ? (p, q) => f(p, q) ? -1 : f(q, p) ? 1 : 0 : (p, q) => p < q ? -1 : p > q ? 1 : 0); for (let i = 0; i < a.length; i++) t[i + 1] = a[i] },

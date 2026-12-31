@@ -10,8 +10,9 @@ local Glow = require(Shared:WaitForChild("Glow"))
 local Place = require(Shared:WaitForChild("Place"))
 local Pools = require(Shared:WaitForChild("Pools"))
 local Street = require(Shared:WaitForChild("Street"))
+local Finds = require(Shared:WaitForChild("Finds"))
 
-local Mood = { wet = 0, street = 0, near = 0, dull = 0 }
+local Mood = { wet = 0, street = 0, near = 0, dull = 0, find = 0, hush = 0 } -- hush: how much of the hum of the lamps is gone
 local FAR = 70 -- studs from a doorway you can still just hear the water
 local LAPS = 6 -- how loud it is inside.  It is a very quiet recording
 -- real recordings from the sound library Roblox gives every game (Pro Sound Effects)
@@ -101,31 +102,45 @@ local function nearest(x: number, z: number): ({ number }?, number)
 	return pick, math.sqrt(best)
 end
 
-local between = -1
-local function light(v: number, s: number)
-	if math.abs(v - shown) + math.abs(s - between) < 0.002 and not (v ~= shown and (v == 0 or v == 1)) and not (s ~= between and (s == 0 or s == 1)) then return end
-	shown, between = v, s
-	local a = DRY.ambient:Lerp(WIDE.ambient, s):Lerp(WET.ambient, v)
+local between, other = -1, -1
+local own: any = nil -- the light of the place you found (Finds, mood)
+local function colour(c: { number }): Color3 return Color3.new(c[1], c[2], c[3]) end
+local function light(v: number, s: number, o: number)
+	if math.abs(v - shown) + math.abs(s - between) + math.abs(o - other) < 0.002 and not (v ~= shown and (v == 0 or v == 1)) and not (s ~= between and (s == 0 or s == 1)) and not (o ~= other and (o == 0 or o == 1)) then return end
+	shown, between, other = v, s, o
+	local a = DRY.ambient:Lerp(WIDE.ambient, s)
+	local fog = DRY.fog:Lerp(WIDE.fog, s)
+	local dry = DRY.contrast + (WIDE.contrast - DRY.contrast) * s
+	local gone = DRY.gone + (WIDE.gone - DRY.gone) * s
+	if own then
+		a, fog = a:Lerp(colour(own.ambient), o), fog:Lerp(colour(own.fog), o)
+		dry += (own.contrast - dry) * o
+		gone += (own.gone - gone) * o
+	end
+	a = a:Lerp(WET.ambient, v)
 	Lighting.Ambient, Lighting.OutdoorAmbient = a, a
 	grade.TintColor = DRY.tint:Lerp(WET.tint, v)
 	grade.Saturation = DRY.sat + (WET.sat - DRY.sat) * v
-	local dry = DRY.contrast + (WIDE.contrast - DRY.contrast) * s
 	grade.Contrast = dry + (WET.contrast - dry) * v
 	Lighting.ExposureCompensation = DRY.over + (WET.over - DRY.over) * v
-	Lighting.FogColor = DRY.fog:Lerp(WIDE.fog, s):Lerp(WET.fog, v)
-	local gone = DRY.gone + (WIDE.gone - DRY.gone) * s
+	Lighting.FogColor = fog:Lerp(WET.fog, v)
 	Lighting.FogEnd = gone + (WET.gone - gone) * v
 	Lighting.EnvironmentSpecularScale = DRY.shine + (WET.shine - DRY.shine) * v
 end
 
 -- jump: you are suddenly somewhere else.  quiet: the tape has ended
 function Mood.step(now: number, dt: number, eye: Vector3, jump: boolean?, quiet: boolean?)
-	local inside = Place.wet(eye.X, eye.Z)
+	local inside = Pools.wet(eye.X, eye.Z)
 	Mood.wet = jump and (inside and 1 or 0) or inside and math.min(1, Mood.wet + dt / 1.3) or math.max(0, Mood.wet - dt / 1.3)
 	local wide = Street.inside(eye.X, eye.Z)
 	Mood.street = jump and (wide and 1 or 0) or wide and math.min(1, Mood.street + dt / 1.6) or math.max(0, Mood.street - dt / 1.6)
-	local v, s = Mood.wet, Mood.street
-	light(v * v * (3 - 2 * v), s * s * (3 - 2 * s))
+	local find = Finds.at(eye.X, eye.Z)
+	local mood = find and find.mood
+	if mood and mood ~= own then own, other = mood, -1 end
+	Mood.find = jump and (mood and 1 or 0) or mood and math.min(1, Mood.find + dt / 1.6) or math.max(0, Mood.find - dt / 1.6)
+	local v, s, o = Mood.wet, Mood.street, Mood.find
+	light(v * v * (3 - 2 * v), s * s * (3 - 2 * s), o * o * (3 - 2 * o))
+	Mood.hush = math.max(v, own and own.hush * o or 0)
 
 	if now > look or jump then
 		look = now + 0.2

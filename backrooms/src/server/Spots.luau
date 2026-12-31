@@ -1,11 +1,13 @@
 --!strict
 -- The owner's test menu (src/client/Menu.luau): places to go straight to.  Only the owner of the game gets the list, and only the owner is moved.
-local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local Storage = script.Parent.Parent:FindFirstChild("ReplicatedStorage") or game:GetService("ReplicatedStorage")
+local Shared = Storage:WaitForChild("Shared")
 local Pools = require(Shared:WaitForChild("Pools"))
 local Street = require(Shared:WaitForChild("Street"))
+local Finds = require(Shared:WaitForChild("Finds"))
 
-export type Spot = { name: string, x: number?, z: number?, yaw: number? }
-local Spots = { list = {} :: { Spot } }
+export type Spot = { name: string, x: number?, z: number?, yaw: number?, him: boolean? }
+local Spots = { list = {} :: { Spot }, beyond = {} :: { Spot } }
 
 -- the plan (PoolMaps), the square in it, and which way you look: 0 up the plan, 90 left, -90 right
 local function pool(name: string, plan: string, i: number, j: number, look: number)
@@ -26,6 +28,21 @@ pool("Small rooms", "rooms", 8, 8, -135)
 table.insert(Spots.list, { name = "Yellow rooms" }) -- anywhere, the way you wake up there
 table.insert(Spots.list, { name = "The street", x = Street.area[1] + 72, z = Street.area[2] + 22, yaw = math.rad(180) })
 table.insert(Spots.list, { name = "The house", x = Street.yard[1] + 74, z = Street.yard[2] + 16, yaw = math.rad(159) })
+-- the places to find, from where the pictures of them were taken: x and z from their own corner
+local function place(name: string, of: string, x: number, z: number, look: number)
+	local f = Finds[of]
+	table.insert(Spots.list, { name = name, x = f.x + x, z = f.z + z, yaw = math.rad(look) })
+end
+place("The pits", "pits", 36, 80.5, 21)
+place("Under the pits", "green", 33, 6.5, 180)
+place("The arches", "arches", 15, 90, -2)
+place("The pile", "heap", 45, 67, 0)
+place("The courtyard", "court", 42, 137.5, 0)
+table.insert(Spots.list, { name = "Remainder, now", him = true }) -- you stay where you are, and he comes
+-- where the green light can take you
+for _, s in Spots.list do
+	if s.name == "The arches" or s.name == "The pile" or s.name == "The courtyard" or s.name == "The street" or s.name == "Big hall" or s.name == "Column forest" then table.insert(Spots.beyond, s) end
+end
 
 function Spots.owner(player: Player): boolean
 	return game.CreatorType == Enum.CreatorType.User and player.UserId == game.CreatorId

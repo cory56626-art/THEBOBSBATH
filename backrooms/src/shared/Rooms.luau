@@ -3,9 +3,10 @@
 -- Lays out the yellow rooms: one big place, 120 by 120 squares of 4 metres, the same every time.  In studs.
 -- It is worked out in pieces of 12 by 12 squares, each only when somebody needs it, so nobody waits for the whole place.
 -- Every place can be left two ways, so a chase never ends in a dead end.  tools/map.luau draws it and checks that.
--- A few pieces of it are pool rooms instead (Pools), and three in a row are the street and the house (Street).
+-- A few pieces of it are pool rooms instead (Pools), three in a row are the street and the house (Street), and five have a place to find in them (Finds).
 local Pools = require(script.Parent.Pools)
 local Street = require(script.Parent.Street)
+local Finds = require(script.Parent.Finds)
 local Rooms = { cell = 12, height = 9.15, side = 12, piece = 144, pieces = 10, width = 1440, depth = 1440 }
 local N, C, P = Rooms.side, Rooms.cell, Rooms.pieces
 local HALF, CAP = 0.3, 0.288 -- half a wall; ends stop just short of the face they meet, so two walls never fight over the same surface
@@ -69,6 +70,7 @@ local function border(px: number, pz: number, kind: number): { number }
 		local i = 1 + math.floor(r() * N)
 		if out[i] == WALL then out[i] = GAP ways += 1 end
 	end
+	Finds.edge(px, pz, kind, out)
 	return out
 end
 
@@ -145,6 +147,7 @@ local function make(px: number, pz: number): Piece
 	local kind = Street.of(px, pz)
 	if kind == "hall" then return street(px, pz) end
 	local yard = kind == "yard"
+	local find = Finds.of(px, pz)
 	local r = dice(px, pz, 1)
 	-- V[i * N + j + 1]: between square i, j and i + 1, j.  H: between i, j and i, j + 1
 	local V, H = table.create(N * N, WALL), table.create(N * N, WALL)
@@ -157,7 +160,7 @@ local function make(px: number, pz: number): Piece
 			q -= s[2] :: number
 			if q <= 0 then style = s[1] :: string break end
 		end
-		if yard then style = "yard" end
+		if yard then style = "yard" elseif find then style = "find" end
 	end
 	local function draw(open: number, wall: number): number
 		local q = r()
@@ -187,7 +190,7 @@ local function make(px: number, pz: number): Piece
 				end
 			end
 		end
-	elseif style == "big" or yard then
+	elseif style == "big" or yard or find then
 		-- real rooms: the piece cut in two again and again, with a doorway or two in every cut
 		for k = 1, N * N do V[k], H[k] = OPEN, OPEN end
 		local function cut(x0: number, z0: number, x1: number, z1: number)
@@ -206,14 +209,21 @@ local function make(px: number, pz: number): Piece
 				cut(x0, z0, x1, at) cut(x0, at, x1, z1)
 			end
 		end
-		if yard then cut(0, Street.rows, 8, N) cut(9, Street.rows, N, N) else cut(0, 0, N, N) end
+		if yard then cut(0, Street.rows, 8, N) cut(9, Street.rows, N, N)
+		elseif find then
+			-- the rooms round it: over it and under it all the way across, and what is left on both sides
+			if find.j0 > 0 then cut(0, 0, N, find.j0) end
+			if find.j1 < N then cut(0, find.j1, N, N) end
+			if find.i0 > 0 then cut(0, find.j0, find.i0, find.j1) end
+			if find.i1 < N then cut(find.i1, find.j0, N, find.j1) end
+		else cut(0, 0, N, N) end
 	end
 
 	-- the hallways: walls down both sides first, then the way through, so two of them can cross
 	local corridor = {}
 	local va, v0, v1 = hall(px, pz // 3, 22)
 	local ha, h0, h1 = hall(pz, px // 3, 21)
-	if yard then va, ha = nil, nil end
+	if yard or find then va, ha = nil, nil end
 	v0, v1, h0, h1 = math.max(v0 - pz * N, 0), math.min(v1 - pz * N, N - 1), math.max(h0 - px * N, 0), math.min(h1 - px * N, N - 1)
 	if va then
 		for j = v0, v1 do
@@ -232,13 +242,13 @@ local function make(px: number, pz: number): Piece
 
 	-- the yard and the house front are where they are, and nobody breaks a way through them
 	local fixed: { [number]: boolean } = {}
-	if yard then
-		Street.plan(function(which, i, j, state)
-			local k = i * N + j + 1
-			if which == 1 then V[k] = state else H[k] = state end
-			fixed[k * 2 + which] = true
-		end)
+	local function fix(which: number, i: number, j: number, state: number)
+		local k = i * N + j + 1
+		if which == 1 then V[k] = state else H[k] = state end
+		fixed[k * 2 + which] = true
 	end
+	if yard then Street.plan(fix) elseif find then Finds.plan(find, fix) end
+	local function within(i: number, j: number): boolean return find ~= nil and i >= find.i0 and i < find.i1 and j >= find.j0 and j < find.j1 end
 
 	local east, south = border(px, pz, 1), border(px, pz, 2)
 	for j = 0, N - 1 do V[(N - 1) * N + j + 1] = east[j + 1] end
@@ -344,7 +354,7 @@ local function make(px: number, pz: number): Piece
 	for i = 0, N - 2 do
 		for j = 0, N - 2 do
 			local k = i * N + j + 1
-			if V[k] == OPEN and V[k + 1] == OPEN and H[k] == OPEN and H[k + N] == OPEN and not (yard and j < Street.rows) and r() < 0.75 then
+			if V[k] == OPEN and V[k + 1] == OPEN and H[k] == OPEN and H[k + N] == OPEN and not (yard and j < Street.rows) and not (within(i, j) and within(i + 1, j + 1)) and r() < 0.75 then
 				local s = r() < 0.67 and 0.9 or 1.35
 				local x, z = x0 + (i + 1) * C, z0 + (j + 1) * C
 				table.insert(pillars, { x - s, z - s, x + s, z + s })
@@ -361,15 +371,26 @@ local function make(px: number, pz: number): Piece
 			local q = r()
 			local k = corridor[i * N + j + 1]
 			local x, z = x0 + (i + 0.5) * C, z0 + (j + 0.5) * C
-			table.insert(lamps, { (math.floor(x / 3.6) + 0.5) * 3.6, (math.floor(z / 1.8) + 0.5) * 1.8, q < (k and 0.30 or 0.17) and (yard and j < Street.rows and 1 or 0) or q < (k and 0.36 or 0.23) and 2 or 1 })
+			local here = within(i, j) and (find :: any).lit(i - (find :: any).i0, j - (find :: any).j0)
+			if here == -1 then continue end -- no lamp there at all
+			table.insert(lamps, { (math.floor(x / 3.6) + 0.5) * 3.6, (math.floor(z / 1.8) + 0.5) * 1.8, here or q < (k and 0.30 or 0.17) and (yard and j < Street.rows and 1 or 0) or q < (k and 0.36 or 0.23) and 2 or 1 })
 		end
 	end
 	if yard then for _, l in Street.lamps(pz) do table.insert(lamps, l) end end
-	return { walls = walls, pillars = pillars, low = Street.low(px, pz), lamps = lamps, V = V, H = H, style = style }
+	if find then
+		for _, b in find.walls do table.insert(walls, b) end
+		for _, b in find.pillars do table.insert(pillars, b) end
+		for _, l in find.lamps do table.insert(lamps, l) end
+	end
+	return { walls = walls, pillars = pillars, low = find and find.lows or Street.low(px, pz), lamps = lamps, V = V, H = H, style = style }
 end
 
--- is this in the pool rooms?  He never goes there
-Rooms.wet, Rooms.pools, Rooms.ways = Pools.wet, Pools.areas, Pools.ways
+-- is this in the pool rooms, or in the room with the pits?  He never goes there: he stops in the doorway
+local pits = Finds.pits
+function Rooms.wet(x: number, z: number): boolean return Pools.wet(x, z) or (x > pits.x and z > pits.z and x < pits.x + pits.w and z < pits.z + pits.d) end
+Rooms.pools, Rooms.ways = table.clone(Pools.areas), table.clone(Pools.ways)
+table.insert(Rooms.pools, { pits.x, pits.z, pits.x + pits.w, pits.z + pits.d })
+for _, w in Finds.ways(pits) do table.insert(Rooms.ways, w) end
 
 local made: { [number]: Piece } = {}
 function Rooms.at(px: number, pz: number): Piece?

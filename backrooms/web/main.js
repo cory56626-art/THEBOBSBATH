@@ -13,14 +13,15 @@ const crew = (what, shapes) => { // a helper in the background, or here if the b
 const start = async () => {
 	const say = $('#say'), draw = Draw($('canvas')), touch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window
 	document.body.classList.toggle('touch', touch)
-	const server = crew('server'), baker = crew('baker', await fetch('street.json').then(r => r.json()))
+	const server = crew('server'), shapes = Object.assign({}, ...await Promise.all(['street.json', 'finds.json'].map(f => fetch(f).then(r => r.json())))); for (const k in shapes) if (shapes[k].of) shapes[k] = { ...shapes[shapes[k].of], ...shapes[k] }
+	const baker = crew('baker', shapes)
 	const NAMES = ['run', 'walk', 'prowl', 'slam', 'tread', 'scream', 'kill', 'drag', 'stomp', 'hum', 'steps', 'drop']
 	const Assets = load('shared/Assets'); for (const n of NAMES) Sounds.byId[Assets['$' + n]] = n
 	let done = 0; const step = p => p.then(v => { done++; say.style.setProperty('--d', done / (NAMES.length + 2)); return v })
 	const [bones, skin] = await Promise.all([step(fetch('bones.json').then(r => r.json())), step(fetch('body.bin').then(r => r.arrayBuffer())), ...NAMES.map(n => step(fetch('s/' + n + '.wav').then(r => r.arrayBuffer()).then(b => Sounds.load(n, b))))])
 
 	// the game's own files
-	const Place = load('shared/Place'), Pools = load('shared/Pools'), Street = load('shared/Street'), Rooms = load('shared/Rooms'), Kill = load('shared/Kill'), Pace = load('shared/Pace'), Clip = load('shared/Clip')
+	const Place = load('shared/Place'), Pools = load('shared/Pools'), Street = load('shared/Street'), Finds = load('shared/Finds'), Rooms = load('shared/Rooms'), Kill = load('shared/Kill'), Pace = load('shared/Pace'), Clip = load('shared/Clip')
 	Kill.$plan = (x, z, yaw) => { const key = [x, z, yaw].join(); if (plans.has(key)) return plans.get(key); throw new Later(key, { t: 'plan', key, x, z, yaw }) }
 	G.$task.$spawn = f => { try { f() } catch (e) { if (!(e instanceof Later)) throw e; waiting.push([e.key, f]); server.post(e.m) } }
 	const cam = { $CFrame: CFrame.$new(), $FieldOfView: 66, $CameraType: G.$Enum.$CameraType.$Custom }; workspace.$CurrentCamera = cam
@@ -84,9 +85,9 @@ const start = async () => {
 	let fear = R.one(Pace.$calm())
 	const wakeUp = () => { fear = R.one(Pace.$calm()); held = null; Him.$release(); if (limp) { limp.$drop(limp); limp = null } Eyes.$forget(); me.press = me.shift = false; legs(false); behind(false); $('#lasted').textContent = ''; blue.style.display = 'none'; playing(true); $('#tape').textContent = 'Tape ' + tape; Ears.$quiet(false); began = now(); fresh = clock() }
 	const reached = (at, since, sure) => { if (held) return; held = { at, from: cam.$CFrame, since, sure, off: false }; Body.$drop(); Him.$take(lua({ since, x: at.x, z: at.z, yaw: at.yaw })); Ears.$taken(); playing(false) }
-	const put = (x, z, yaw) => { me.x = x; me.z = z; me.y = ground(x, z); me.vx = me.vz = 0; if (yaw !== undefined) face(yaw); around(x, z); jumped = true; tell() }
+	const put = (x, z, yaw) => { me.x = x; me.z = z; me.y = ground(x, z); me.vx = me.vz = me.down = 0; if (yaw !== undefined) face(yaw); around(x, z); jumped = true; tell() }
 	let jumped = true, alive = false, packet = new Uint8Array(20)
-	const tell = () => server.post({ t: 'me', x: me.x, z: me.z, vx: me.vx, vz: me.vz })
+	const tell = () => server.post({ t: 'me', x: me.x, y: me.y, z: me.z, vx: me.vx, vz: me.vz })
 	const why = [], marks = []
 	server.on(m => {
 		if (m.t === 'where') { const b = new Uint8Array(20), d = new DataView(b.buffer); d.setFloat64(0, m.p[0], true); d.setFloat32(8, m.p[1], true); d.setFloat32(12, m.p[2], true); d.setFloat32(16, m.p[3], true); Him.$where(b) }
@@ -97,7 +98,7 @@ const start = async () => {
 		else if (m.t === 'hello') { Him.$now = lua(m.info); m.places.forEach((n, i) => { const b = document.createElement('button'); b.textContent = n; b.onclick = () => { server.post({ t: 'go', i: i + 1 }); $('#menu').classList.remove('open') }; $('#places').append(b) }) }
 		else if (m.t === 'woke') { tape = m.n; put(m.x, m.z, m.yaw); wakeUp(); alive = true }
 		else if (m.t === 'print') marks.push(m.p)
-		else if (m.t === 'go') { put(m.x, m.z, m.yaw); fresh = clock() }
+		else if (m.t === 'go') { put(m.x, m.z, m.yaw); fresh = clock() + (m.why === 'fell' ? 1.3 : 0); if (m.why === 'fell') Ears.$fell() }
 	})
 
 	// thumbs, keys and mouse
@@ -141,6 +142,13 @@ const start = async () => {
 		const going = m > .1; me.still = going ? 0 : me.still + dt; if (me.press && me.still > .35) { me.press = false; legs(me.shift) }
 		const rush = R.one(Pace.$fear(fear, now(), Him.$now.$mode === 'run' && Him.$now.$who === 1)), want = (me.press || me.shift ? Pace.$run + rush : Pace.$walk) * Ears.$drag(me.x, me.z); me.speed += (want - me.speed) * (1 - Math.exp(-dt * 7))
 		const c = Math.cos(me.yaw), s = Math.sin(me.yaw), gx = (x * c + z * s) * me.speed, gz = (-x * s + z * c) * me.speed, k = 1 - Math.exp(-dt * 14)
+		// over one of the holes there is nothing to stand on
+		const hole = Finds.$pits.$pits.slice(1).find(b => me.x > b[1] + .3 && me.x < b[3] - .3 && me.z > b[2] + .3 && me.z < b[4] - .3)
+		if (hole || me.y < -.5) {
+			const b = hole || me.hole; me.hole = b; me.down = (me.down || 0) + 80 * dt; me.y = Math.max(-40, me.y - me.down * dt)
+			me.x = Math.min(b[3] - 1, Math.max(b[1] + 1, me.x + me.vx * dt)); me.z = Math.min(b[4] - 1, Math.max(b[2] + 1, me.z + me.vz * dt)); return 0
+		}
+		me.down = 0
 		me.vx += (gx - me.vx) * k; me.vz += (gz - me.vz) * k
 		const ox = me.x, oz = me.z, [nx, nz] = push(me.x + me.vx * dt, me.z + me.vz * dt), y = ground(nx, nz)
 		if (y < me.y + 2.2) { me.x = nx; me.z = nz }
@@ -149,7 +157,7 @@ const start = async () => {
 	}
 	const near = () => { let d = Infinity; for (const w of Pools.$ways.slice(1)) d = Math.min(d, Math.hypot(w[1] - me.x, w[2] - me.z)); return Math.max(0, 1 - d / 70) }
 	const lin = v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4, mixc = (a, b, t, k = 1) => a.map((v, i) => (lin(v) + (lin(b[i]) - lin(v)) * t) * k)
-	let wet = 0, wide = 0, at = clock(), said = 0, last = 0, looked = 0, busy = 0, beats = 0, low = 0, frames = 0
+	let wet = 0, wide = 0, odd = 0, own = null, at = clock(), said = 0, last = 0, looked = 0, busy = 0, beats = 0, low = 0, frames = 0
 	const frame = () => {
 		requestAnimationFrame(frame)
 		const t = clock(), dt = Math.min(.1, t - at), serverNow = now(); at = t; if (!alive || dt <= 0 || debug.still) return
@@ -186,13 +194,13 @@ const start = async () => {
 			Eyes.$look(dt, !!me.back)
 			Body.$step(t, dt, cam, person, last)
 			Eyes.$after(cam, dt, serverNow % 1000, last, Him.$playing, Him.$age, p.$X, p.$Z, Him.$from)
-			dim(1 - Math.min(1, Math.max(0, (t - fresh - .15) / .7)) * (closeBy() ? 1 : 0)); if (!closeBy()) fresh = Math.max(fresh, t - .15)
+			dim(Math.max(Math.min(1, Math.max(0, -me.y / 9)) * (Finds.$at(me.x, me.z) ? 1 : 0), 1 - Math.min(1, Math.max(0, (t - fresh - .15) / .7)) * (closeBy() ? 1 : 0))); if (!closeBy()) fresh = Math.max(fresh, t - .15)
 			const s = Math.floor(serverNow - began); if (s !== told) { told = s; $('#clock').textContent = long(s); $('#dot').style.opacity = s % 2 ? .25 : 1 }
 		}
-		const e = cam.$CFrame.$Position, inside = Place.$wet(e.$X, e.$Z); wet = jumped ? +inside : Math.min(1, Math.max(0, wet + (inside ? dt : -dt) / 1.3)); const out = Street.$inside(e.$X, e.$Z); wide = jumped ? +out : Math.min(1, Math.max(0, wide + (out ? dt : -dt) / 1.6)); jumped = false
-		const w = wet * wet * (3 - 2 * wet), U = draw.U; Ears.$away(wet); if (!(h && h.off)) Sounds.pools(w, inside ? 1 : near() ** 1.6 * .8)
-		const o = wide * wide * (3 - 2 * wide), to = (a, b) => a.map((v, i) => v + (b[i] - v) * o) // the light of the street (Mood)
-		U.amb.value.setRGB(...mixc(to([.63, .6, .51], [.58, .53, .385]), [.51, .57, .57], w, 1.22)); U.fog.value.setRGB(...mixc(to([.37, .335, .235], [.17, .145, .07]), [.3, .37, .37], w)); U.gone.value = 330 + 130 * o + (190 - 130 * o) * w; U.over.value = 2 ** (.1 - .1 * w); U.time.value = t % 10000; U.lamps.value = lamps
+		const e = cam.$CFrame.$Position, inside = Pools.$wet(e.$X, e.$Z); wet = jumped ? +inside : Math.min(1, Math.max(0, wet + (inside ? dt : -dt) / 1.3)); const out = Street.$inside(e.$X, e.$Z); wide = jumped ? +out : Math.min(1, Math.max(0, wide + (out ? dt : -dt) / 1.6)); const found = Finds.$at(e.$X, e.$Z), mood = found && found.$mood; if (mood) own = mood; odd = jumped ? +!!mood : Math.min(1, Math.max(0, odd + (mood ? dt : -dt) / 1.6)); jumped = false
+		const w = wet * wet * (3 - 2 * wet), U = draw.U; Ears.$away(Math.max(wet, own ? own.$hush * odd : 0)); if (!(h && h.off)) Sounds.pools(w, inside ? 1 : near() ** 1.6 * .8)
+		const o = wide * wide * (3 - 2 * wide), f = odd * odd * (3 - 2 * odd), mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k), to = (a, b, c) => { const v = mix(a, b, o); return own ? mix(v, c.slice(1), f) : v } // the light of the street and of the places to find (Mood)
+		U.amb.value.setRGB(...mixc(to([.63, .6, .51], [.58, .53, .385], own && own.$ambient), [.51, .57, .57], w, 1.22)); U.fog.value.setRGB(...mixc(to([.37, .335, .235], [.17, .145, .07], own && own.$fog), [.3, .37, .37], w)); { let g = 330 + 130 * o; if (own) g += (own.$gone - g) * f; U.gone.value = g + (520 - g) * w } U.over.value = 2 ** (.1 - .1 * w); U.time.value = t % 10000; U.lamps.value = lamps
 		while (marks.length && (marks.length > 120 || Wet.$shows(lua(marks[0]), serverNow) <= 0)) marks.shift()
 		draw.prints(marks, p => Wet.$shows(lua(p), serverNow))
 		poseHim(); draw.him(Math.hypot(p.$X - e.$X, p.$Z - e.$Z) < 340, p.$X, p.$Z)

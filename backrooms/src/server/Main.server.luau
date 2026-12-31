@@ -18,6 +18,7 @@ local Spots = require(script.Parent:WaitForChild("Spots"))
 local Best = require(script.Parent:WaitForChild("Best"))
 local Pools = require(Shared:WaitForChild("Pools"))
 local Street = require(Shared:WaitForChild("Street"))
+local Finds = require(Shared:WaitForChild("Finds"))
 local Wet = require(Shared:WaitForChild("Wet"))
 
 -- what the copies of people's bodies (client Limp) are made of: it goes through everything
@@ -40,7 +41,7 @@ local woke = remote("RemoteEvent", "Woke") -- a new tape begins
 local hello = remote("RemoteFunction", "Hello") -- you are ready; what is going on?
 local note = remote("RemoteEvent", "Note") -- how the game runs on your device
 local print_ = remote("RemoteEvent", "Print") -- somebody left a wet footprint
-local go = remote("RemoteEvent", "Go") -- the owner's test menu: to this place.  Nobody else is listened to
+local go = remote("RemoteEvent", "Go") -- you are somewhere else all of a sudden.  And from the owner's test menu: to this place.  Nobody else is listened to
 
 local rooms = Instance.new("Folder")
 rooms.Name = "Rooms"
@@ -48,7 +49,7 @@ Build(rooms)
 rooms.Parent = workspace
 net.Parent = ReplicatedStorage
 
-type Life = { tape: number, awake: boolean, since: number, far: number, feet: Wet.Feet, ended: Vector3 }
+type Life = { tape: number, awake: boolean, since: number, far: number, feet: Wet.Feet, ended: Vector3, moved: number, door: number }
 local prints: { Wet.Print } = {} -- the ones that haven't dried, oldest first
 local lives: { [Player]: Life } = {}
 local random = Random.new()
@@ -106,7 +107,7 @@ local function start(player: Player): Vector3
 	local list = by and Place.around(by.X, by.Z, 60, 200) or nil
 	for _ = 1, 40 do
 		local s = list and list[random:NextInteger(1, #list)] or Place.spot(random:NextInteger(12, Place.squares - 13), random:NextInteger(12, Place.squares - 13))
-		if Place.wet(s[1], s[2]) or Street.inside(s[1], s[2]) then continue end -- those are for finding
+		if Place.wet(s[1], s[2]) or Street.inside(s[1], s[2]) or Finds.at(s[1], s[2]) then continue end -- those are for finding
 		local d = math.sqrt((s[1] - him.x) ^ 2 + (s[2] - him.z) ^ 2)
 		local score = (away and 0 or math.min(d, 190)) + (Place.clear(s[1], s[2], him.x, him.z) and -100 or 0) + random:NextNumber(0, 20)
 		if score > best then best, at = score, s end
@@ -178,7 +179,7 @@ end
 
 local function joined(player: Player)
 	if lives[player] then return end
-	lives[player] = { tape = 0, awake = false, since = 0, far = 0, feet = Wet.new(), ended = Vector3.zero }
+	lives[player] = { tape = 0, awake = false, since = 0, far = 0, feet = Wet.new(), ended = Vector3.zero, moved = 0, door = 0 }
 	Tapes.open(player)
 	Best.open(player)
 	wake(player)
@@ -242,14 +243,41 @@ touch.OnServerEvent:Connect(function(player: Player, x: unknown, z: unknown, yaw
 	him:catch(player.UserId, fx, fz, fyaw, workspace:GetServerTimeNow())
 end)
 
+-- to another place in the building, all of a sudden.  why: "fell", "door", or nothing for the test menu
+local function send(player: Player, life: Life, at: Vector3, yaw: number?, why: string?)
+	local body = player.Character
+	if not body or not rootOf(player) then return end
+	life.moved = workspace:GetServerTimeNow()
+	body:PivotTo(CFrame.new(at) * CFrame.Angles(0, yaw or 0, 0))
+	go:FireClient(player, yaw, why)
+end
+-- the holes in the floor and the green light: where they take you
+local function gone(player: Player, life: Life, p: Vector3, now: number)
+	if now - life.moved < 2 then return end -- your own device may not have heard of it yet
+	if Finds.fell(p.X, p.Y, p.Z) then
+		local u = Finds.green.under
+		send(player, life, Vector3.new(u[1], 3.2, u[2]), u[3], "fell")
+		Tapes.write(player, "fell into one of the pits")
+	elseif p.Y > 0 and Finds.through(p.X, p.Z) then
+		-- never the same place twice in a row
+		life.door = (life.door + random:NextInteger(1, #Spots.beyond - 1) - 1) % #Spots.beyond + 1
+		local s = Spots.beyond[life.door]
+		send(player, life, Vector3.new(s.x or 0, 3.2, s.z or 0), s.yaw, "door")
+		Tapes.write(player, "through the green light: " .. s.name)
+	end
+end
+
 go.OnServerEvent:Connect(function(player: Player, which: unknown)
 	if not Spots.owner(player) or type(which) ~= "number" then return end
 	local life, spot, body = lives[player], Spots.list[which], player.Character
 	if not life or not life.awake or not spot or not body or not rootOf(player) then return end
-	local at = spot.x and spot.z and Vector3.new(spot.x, 3.2, spot.z) or start(player)
-	body:PivotTo(CFrame.new(at) * CFrame.Angles(0, spot.yaw or 0, 0))
 	Tapes.write(player, "test menu: " .. spot.name)
-	go:FireClient(player, spot.yaw)
+	if spot.him then
+		-- no waiting for him this once
+		roam:spare(player.UserId, workspace:GetServerTimeNow())
+		return
+	end
+	send(player, life, spot.x and spot.z and Vector3.new(spot.x, 3.2, spot.z) or start(player), spot.yaw)
 end)
 
 note.OnServerEvent:Connect(function(player: Player, text: unknown)
@@ -269,6 +297,7 @@ RunService.Heartbeat:Connect(function()
 	for player, life in lives do
 		local root = rootOf(player)
 		if life.awake and root then
+			gone(player, life, root.Position, now)
 			local p = Wet.step(life.feet, now, dt, root.Position.X, root.Position.Z, Pools.floor(root.Position.X, root.Position.Z))
 			if p then
 				table.insert(prints, p)

@@ -2,7 +2,7 @@
 // with the shadows the walls throw.  Strengths and ranges are the game's own (Glow).
 'use strict'
 const Baker = shapes => {
-	const Rooms = load('shared/Rooms'), Pools = load('shared/Pools'), Glow = load('shared/Glow'), Street = load('shared/Street'), TOP = Street.$top
+	const Rooms = load('shared/Rooms'), Pools = load('shared/Pools'), Glow = load('shared/Glow'), Street = load('shared/Street'), Finds = load('shared/Finds'), TOP = Street.$top
 	const S = Rooms.$piece, P = Rooms.$pieces, H = Rooms.$height, B = 12, W = S * P / B
 	const bins = new Array(W * W), low = new Array(W * W), known = new Set(), lampsAt = new Map(), list = t => t.slice(1)
 	// everything that throws a shadow, by squares of 12
@@ -11,7 +11,7 @@ const Baker = shapes => {
 		const q = Rooms.$at(px, pz)
 		for (const b of [...list(q.$walls), ...list(q.$pillars)]) for (let i = Math.max(0, Math.floor(b[1] / B)); i <= Math.min(W - 1, Math.floor(b[3] / B)); i++) for (let j = Math.max(0, Math.floor(b[2] / B)); j <= Math.min(W - 1, Math.floor(b[4] / B)); j++) (bins[i * W + j] || (bins[i * W + j] = [])).push(b[1], b[2], b[3], b[4])
 		for (const b of q.$low ? list(q.$low) : []) for (let i = Math.floor(b[1] / B); i <= Math.floor(b[3] / B); i++) for (let j = Math.floor(b[2] / B); j <= Math.floor(b[4] / B); j++) (low[i * W + j] || (low[i * W + j] = [])).push(b[1], b[2], b[3], b[4], b.$y1)
-		lampsAt.set(k, list(q.$lamps).filter(l => l[3] > 0).map(l => { const g = Glow(l); return { x: l[1], z: l[2], y: g.$y, f: l[3] === 2, power: g.$power, range: g.$range, c: [g.$color[1], g.$color[2], g.$color[3]].map(v => v ** 2.2), deep: g.$deep, round: g.$round, cone: g.$cone && [g.$cone[1], g.$cone[2]], wide: l.$post ? .7 : l.$lantern ? .2 : l.$size || 3.4 } }))
+		lampsAt.set(k, list(q.$lamps).filter(l => l[3] > 0).map(l => { const g = Glow(l); return { x: l[1], z: l[2], y: g.$y, f: l[3] === 2, power: g.$power, range: g.$range, c: [g.$color[1], g.$color[2], g.$color[3]].map(v => v ** 2.2), deep: g.$deep, round: g.$round, cone: g.$cone && [g.$cone[1], g.$cone[2]], wide: l.$post ? .7 : l.$lantern || l.$glow && !l.$w ? .2 : l.$w || l.$size || 3.4 } }))
 	}
 	const clear = (x0, z0, x1, z1) => {
 		const dx = x1 - x0, dz = z1 - z0, n = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dz)) / 6)); let last = -1
@@ -53,7 +53,7 @@ const Baker = shapes => {
 		const x0 = px * S, z0 = pz * S, wet = !!Pools.$of(px, pz), piece = Rooms.$at(px, pz), sheets = {}
 		const sheet = k => sheets[k] || (sheets[k] = new Sheet())
 		const near = []
-		for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) if (px + i >= 0 && pz + j >= 0 && px + i < P && pz + j < P) for (const l of lampsAt.get((px + i) * P + pz + j)) if (l.x > x0 - 45 && l.x < x0 + S + 45 && l.z > z0 - 45 && l.z < z0 + S + 45) near.push(l)
+		for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) if (px + i >= 0 && pz + j >= 0 && px + i < P && pz + j < P) for (const l of lampsAt.get((px + i) * P + pz + j)) if (l.x > x0 - 60 && l.x < x0 + S + 60 && l.z > z0 - 60 && l.z < z0 + S + 60) near.push(l)
 		// by squares of 24, so a corner asks only a few of them
 		const Q = 24, by = new Map()
 		const some = (x, z) => {
@@ -111,6 +111,13 @@ const Baker = shapes => {
 			for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) if (i !== 1 || j !== 1) { const a = i * 4 + j; s.i.push(id[a], id[a + 1], id[a + 4], id[a + 4], id[a + 1], id[a + 5]) }
 		}
 		const boxes = [...list(piece.$walls), ...list(piece.$pillars)]
+		// a picture with a colour on it (sheets that begin with p_).  It gets dark going down a hole
+		const colour = (s, c) => { s.c = s.c || []; for (let i = s.c.length / 3; i < s.p.length / 3; i++) { const y = s.p[i * 3 + 1], k = y < -.05 ? .7 * Math.exp(y / 3.6) : 1; s.c.push(c[0] * k, c[1] * k, c[2] * k) } }
+		const tinted = (name, b, y0, y1, mask, u, top, c) => { round(name, b, y0, y1, mask, u, top, y1 - y0 > 12 ? 4 : 3); colour(sheet(name), c) }
+		const panel = b => {
+			const n = 'p_' + b.$pic, c = b.$tint ? list(b.$tint) : [255, 255, 255], u = b.$u || 3
+			tinted(n, b, b.$y0, b.$y1, b.$mask, u, b.$y1, c); flat(n, b, b.$y1, 1, u, 3); if (b.$y0 > 0) flat(n, b, b.$y0, -1, u, 3); colour(sheet(n), c)
+		}
 		for (const b of boxes) {
 			if (b.$kind === 'tile') { round('tile', b, Math.max(b.$y0, -3), b.$y1, b.$mask, 3, b.$y1, 4); continue }
 			if (b.$kind === 'tall') { round('tall', b, 0, TOP, b.$mask, 3, TOP, 6, [0, 1.6, 4.2, 8, 13, 20, 30, TOP]); const t = [0, b[1] - .036, b[2] - .036, b[3] + .036, b[4] + .036]; round('trim', t, 0, .33, b.$mask, 3, H, 6, [0, .33]); flat('trim', t, .33, 1, 3, 6); shade(b, .02); continue }
@@ -120,6 +127,9 @@ const Baker = shapes => {
 				for (let i = 0; i < n; i++) for (let j = 0; j < ys.length - 1; j++) { const a = i * ys.length + j; s.i.push(id[a], id[a + 1], id[a + ys.length], id[a + ys.length], id[a + 1], id[a + ys.length + 1]) }
 				continue
 			}
+			if (b.$kind === 'guard') continue
+			if (b.$kind === 'panel') { panel(b); if (b.$y0 === 0) shade(b, .02); continue }
+			if (b.$tint) { tinted('p_wall', b, 0, H, 15, 3, H, list(b.$tint)); const t = [0, b[1] - .036, b[2] - .036, b[3] + .036, b[4] + .036]; round('trim', t, 0, .33, 15, 3, H, 6, [0, .33]); flat('trim', t, .33, 1, 3, 6); shade(b, .02); continue }
 			round('wall', b, 0, H, 15, 3, H, 3, [0, 1.6, 4.2, 6.9, 8.4, H])
 			const t = [0, b[1] - .036, b[2] - .036, b[3] + .036, b[4] + .036]
 			round('trim', t, 0, .33, 15, 3, H, 6, [0, .33]); flat('trim', t, .33, 1, 3, 6); shade(b, .02)
@@ -127,14 +137,16 @@ const Baker = shapes => {
 		const L = []
 		for (const l of list(piece.$lamps)) {
 			const lamp = l.$y !== undefined, w = (lamp ? l.$size : 3.6) / 2, d = (lamp ? l.$size : 1.8) / 2, y = lamp ? l.$y - (l.$deep ? 0 : .06) : H - .03
-			if (l.$lantern) continue
+			if (l.$lantern || l.$glow && !l.$w) continue
+			if (l.$glow) { L.push([l[1] - x0, y, l[2] - z0, l.$w / 2, l.$d / 2, 5]); continue }
 			if (l.$post) { L.push([l[1] - x0, l.$y - .06, l[2] - z0, 1.1, .37, 5]); continue }
 			L.push([l[1] - x0, y, l[2] - z0, w, d, lamp ? (l.$deep ? 4 : 3) : l[3]])
 		}
 		// the street and the house: things made elsewhere (tools/street_shapes.py), and boxes in the colours of the house
 		const paint = (k, r, g, b) => { const s = sheet(k); s.c = s.c || []; while (s.c.length < s.p.length) s.c.push(r, g, b) }
 		const dab = (b, y0, y1, c) => { round('paint', b, y0, y1, 15, 3, y1, 12); flat('paint', b, y1, 1, 3, 12); flat('paint', b, y0, -1, 3, 12); paint('paint', ...c) }
-		for (const b of list(Street.$solids(px, pz))) {
+		const find = Finds.$of(px, pz), put = find ? list(find.$solids) : []
+		for (const b of [...list(Street.$solids(px, pz)), ...put]) {
 			const k = b.$kind
 			if (k === 'head') { round('tall', b, b.$y0, b.$y1, b.$mask, 3, b.$y1, 6, [b.$y0, 13, 20, 30, TOP]); flat('trim', b, b.$y0, -1, 3, 6) }
 			else if (k === 'boards') round('boards', b, b.$y0, b.$y1, b.$mask, 4.4, b.$y1, 3)
@@ -142,12 +154,18 @@ const Baker = shapes => {
 			else if (k === 'slab') { flat('concrete', b, b.$y1, 1, 12, 3); round('concrete', b, b.$y0, b.$y1, 15, 12, b.$y1, 6) }
 			else if (k === 'wire') round('wire', b, b.$y0, b.$y1, b.$mask & 5, .5, b.$y1, 3)
 			else if (k === 'window') side(sheet('window'), cuts(b[1], b[3], 3), [b.$y0, b.$y1], (u, v) => [u, v, b[2]], [0, 0, -1], (u, v) => [(b[3] - u) / (b[3] - b[1]), (b.$y1 - v) / (b.$y1 - b.$y0)])
+			else if (k === 'panel') panel(b)
+			else if (k === 'dark') dab(b, b.$y0, b.$y1, [5, 5, 4])
+			else if (k === 'roof') { flat(b.$pale ? 'dim' : 'roof', b, b.$y0, -1, 14.4, 12) }
+			else if (k === 'shine') { round('green', b, b.$y0, b.$y1, 8, 3, b.$y1, 3) }
+			else if (k === 'flap') { const n = 'p_carpet', s = sheet(n); flat(n, b, b.$y1, 1, 4, 2); colour(s, [226, 224, 220]) }
 			else if (k === 'thing') {
-				const m = shapes[b.$shape], s = sheet(b.$flat ? 'turf' : b.$glow ? 'glow' : b.$shape === 'Fridge' ? 'enamel' : 'paint'), from = s.p.length / 3, c = Math.cos, q = Math.sin
+				const m = shapes[b.$shape], own = m.pic !== undefined && (m.pic ? 'p_' + m.pic : 'paint'), s = sheet(own || (b.$flat ? 'turf' : b.$glow ? 'glow' : b.$shape === 'Fridge' ? 'enamel' : 'paint')), from = s.p.length / 3, c = Math.cos, q = Math.sin
 				const turn = (x, y, z) => { let X = x * c(b.$roll) - y * q(b.$roll), Y = x * q(b.$roll) + y * c(b.$roll), Z = z; let Y2 = Y * c(b.$tip) - Z * q(b.$tip), Z2 = Y * q(b.$tip) + Z * c(b.$tip); return [X * c(b.$yaw) + Z2 * q(b.$yaw), Y2, -X * q(b.$yaw) + Z2 * c(b.$yaw)] }
 				for (let i = 0; i < m.p.length; i += 3) { const p = turn(m.p[i], m.p[i + 1], m.p[i + 2]), n = turn(m.n[i], m.n[i + 1], m.n[i + 2]), X = p[0] + b.$x, Y = p[1] + b.$y, Z = p[2] + b.$z; floor = !!b.$flat; s.at(X - x0, Y, Z - z0, n[0], n[1], n[2], m.t[i / 3 * 2], m.t[i / 3 * 2 + 1], lit(X, Y, Z, n[0], n[1], n[2])); floor = false }
 				for (const i of m.i) s.i.push(from + i)
-				if (!b.$flat && !b.$glow) paint(b.$shape === 'Fridge' ? 'enamel' : 'paint', ...list(b.$color))
+				if (own) colour(s, m.color)
+				else if (!b.$flat && !b.$glow) paint(b.$shape === 'Fridge' ? 'enamel' : 'paint', ...list(b.$color))
 				if (b.$foot) { // the dark it stands in
 					const s = sheet('shade'), r = 1.5, X = [-b.$foot[1] / 2 - r, -b.$foot[1] / 2, b.$foot[1] / 2, b.$foot[1] / 2 + r], Z = [-b.$foot[2] / 2 - r, -b.$foot[2] / 2, b.$foot[2] / 2, b.$foot[2] / 2 + r], T = [0, .5, .5, 1], id = [], no = [0, 0, 0, 0, 0, 0, 0]
 					for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) id.push(s.at(X[i] * c(b.$yaw) + Z[j] * q(b.$yaw) + b.$x - x0, .02, -X[i] * q(b.$yaw) + Z[j] * c(b.$yaw) + b.$z - z0, 0, 1, 0, T[i], T[j], no))
@@ -186,14 +204,14 @@ const Baker = shapes => {
 			// carpet and ceiling: finer where the walls stand, so their shadows fall sharp
 			const g = []; for (let i = 0; i < 12; i++) for (const o of [0, .32, 2.6, 6, 9.4, 11.68]) g.push(i * 12 + o); g.push(S)
 			const grid = (name, y, ny, wide) => side(sheet(name), g.map(v => v + x0), g.map(v => v + z0), (u, v) => [u, y, v], [0, ny, 0], (u, v) => [u / wide, v * ny / wide])
-			const floors = Street.$floors(px, pz)
+			const floors = Street.$floors(px, pz) || Finds.$floors(px, pz)
 			floor = true
 			if (!floors) grid('carpet', 0, 1, 4)
-			else for (const f of list(floors)) side(sheet(f[5]), cuts(f[1], f[3], 1.6), cuts(f[2], f[4], 1.6), (u, v) => [u, 0, v], [0, 1, 0], (u, v) => [(u - f[1]) / f[6], (v - f[2]) / f[6]])
+			else for (const f of list(floors)) if (f.$deep || f.$tint || f[5] === 'beige') { const n = 'p_' + f[5], s = sheet(n); side(s, cuts(f[1], f[3], 1.6), cuts(f[2], f[4], 1.6), (u, v) => [u, 0, v], [0, 1, 0], (u, v) => [u / 4, v / 4]); if (f.$deep) round(n, f, -30, 0, 15, 4, 0, 4, [-30, -20, -12, -7, -4, -2, 0]); colour(s, f.$tint ? list(f.$tint) : [255, 255, 255]) } else side(sheet(f[5]), cuts(f[1], f[3], 1.6), cuts(f[2], f[4], 1.6), (u, v) => [u, 0, v], [0, 1, 0], (u, v) => [(u - f[1]) / f[6], (v - f[2]) / f[6]])
 			floor = false
 			if (Street.$of(px, pz) === 'hall') side(sheet('roof'), cuts(x0, x0 + S, 48), cuts(z0, z0 + S, 48), (u, v) => [u, TOP, v], [0, -1, 0], (u, v) => [u / 14.4, -v / 14.4])
 			else
-			side(sheet('ceiling'), cuts(x0, x0 + S, 24), cuts(z0, z0 + S, 24), (u, v) => [u, H, v], [0, -1, 0], (u, v) => [u / 14.4, -v / 14.4])
+			side(sheet('ceiling'), cuts(find && find.$hole ? find.$x + find.$w : x0, x0 + S, 24), cuts(z0, z0 + S, 24), (u, v) => [u, H, v], [0, -1, 0], (u, v) => [u / 14.4, -v / 14.4])
 		}
 		const out = {}, move = []
 		for (const k in sheets) { const s = sheets[k], o = out[k] = { p: new Float32Array(s.p), n: new Int8Array(s.n), t: new Float32Array(s.t), l: new Uint8Array(s.l), d: new Int8Array(s.d), ...(s.c ? { c: new Uint8Array(s.c) } : {}), i: s.p.length / 3 > 65535 ? new Uint32Array(s.i) : new Uint16Array(s.i) }; for (const q in o) move.push(o[q].buffer) }
