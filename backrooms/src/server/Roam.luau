@@ -21,6 +21,11 @@ local BORED = 26 -- seconds without getting near anybody: he tries another spot,
 local FROM, TO = 92, 150 -- how far from you he turns up
 local WAITS = 0.5 -- how often he is simply standing there when you come round the corner.  Otherwise he comes looking for you
 local VAGUE = 42 -- studs his feeling for where you are may be wrong
+local FEELS = { 9, 13 } -- seconds: that long without a trace of anybody, and he gets another feeling, a better one every time.  He finds you in the end
+local BETTER, BEST = 8, 14 -- studs better each time, and no better than this
+local FAR = 48 -- studs.  Any nearer, and he has to do it with his own eyes
+local AMBUSH = { 62, 108 } -- how far ahead of you he stands in the dark, waiting
+local Power = require(Shared:WaitForChild("Shared"):WaitForChild("Power"))
 local QUIET: { [string]: boolean } = { walk = true, rest = true, stand = true, prowl = true }
 
 function Roam.new(random: any)
@@ -29,6 +34,7 @@ function Roam.new(random: any)
 		due = {} :: { [number]: number }, -- from when on he may come for each of them
 		look = 0, alone = nil :: number?, to = nil :: any,
 		before = nil :: ((any, number) -> number)?, cued = nil :: number?, -- asked once when he is about to come for somebody: how many seconds he should wait (Switch turns the lights off)
+		felt = 0, loose = VAGUE, waits = false,
 		came = nil :: number?, till = 0, tries = 0, last = 0, -- this visit: since when, until when, how many other spots he tried, when he was last near anybody
 		hunted = {} :: { [number]: boolean }, close = {} :: { [number]: boolean },
 	}, Roam)
@@ -68,6 +74,7 @@ function Roam:step(him: any, now: number, people: { any }, time: number): boolea
 	local here = him.mode ~= "stand" -- he only ever stands while he is away
 	if here and not self.came then
 		self.came, self.till, self.tries, self.last = now, now + self.random:NextNumber(STAYS[1], STAYS[2]), 0, now
+		self.felt, self.loose = now + FEELS[2], VAGUE - BETTER
 	end
 	if here and (him.mode == "run" or him.mode == "catch") and him.who ~= 0 then self.hunted[him.who] = true end
 	local who = nil
@@ -90,6 +97,15 @@ function Roam:step(him: any, now: number, people: { any }, time: number): boolea
 			self:over(now)
 			return true
 		end
+		-- not a trace of anybody: he gets another feeling
+		if who and not done and now > self.felt and now - him.clue > 8 and next(self.hunted) == nil then
+			self.felt = now + self.random:NextNumber(FEELS[1], FEELS[2])
+			if (who.x - him.x) ^ 2 + (who.z - him.z) ^ 2 > FAR * FAR then
+				local a, off = self.random:NextNumber(0, 2 * math.pi), self.random:NextNumber(0, self.loose)
+				him:feel(who.x + (who.vx or 0) * 2.5 + math.cos(a) * off, who.z + (who.vz or 0) * 2.5 + math.sin(a) * off, 8, now)
+				self.loose = math.max(BEST, self.loose - BETTER)
+			end
+		end
 		-- nowhere near anybody yet: somewhere else, closer to them
 		if done or not who or next(self.hunted) or self.tries >= 2 or now - self.last < BORED or not hidden(him.x, him.z, people, 74) then self.alone, self.to = nil, nil return false end
 	elseif not who then
@@ -105,24 +121,28 @@ function Roam:step(him: any, now: number, people: { any }, time: number): boolea
 	if to and ready then
 		self.to = nil
 		local d = (who.x - to.x) ^ 2 + (who.z - to.z) ^ 2
-		if d < (TO + 24) ^ 2 and hidden(to.x, to.z, people, 74) then
+		if d < (TO + 24) ^ 2 and hidden(to.x, to.z, people, self.waits and 52 or 74) then
 			local a, off = self.random:NextNumber(0, 2 * math.pi), self.random:NextNumber(0, VAGUE)
-			him:elsewhere(to.x, to.z, now, who.x + (who.vx or 0) * 2 + math.cos(a) * off, who.z + (who.vz or 0) * 2 + math.sin(a) * off, self.random:NextNumber(0, 1) < WAITS)
+			him:elsewhere(to.x, to.z, now, who.x + (who.vx or 0) * 2 + math.cos(a) * off, who.z + (who.vz or 0) * 2 + math.sin(a) * off, self.waits)
 			self.alone, self.last, self.cued = nil, now, nil
 			if here then self.tries += 1 end
 			return false
 		end
 	end
 	if self.to then return false end
-	local list = Place.around(who.x, who.z, FROM, TO)
+	-- is he going to stand there and wait, or come looking?  Waiting, he picks a dark spot that you are walking to
+	self.waits = self.random:NextNumber(0, 1) < WAITS
+	local near, off = self.waits and AMBUSH[1] or FROM, self.waits and AMBUSH[2] or TO
+	local clear = self.waits and AMBUSH[1] - 2 or 74
+	local list = Place.around(who.x, who.z, near, off)
 	local best, pick = -math.huge, nil
 	local v = math.sqrt((who.vx or 0) ^ 2 + (who.vz or 0) ^ 2)
 	for _ = 1, 24 do
 		local s = list[self.random:NextInteger(1, #list)]
-		if s and hidden(s[1], s[2], people, 74) then
+		if s and hidden(s[1], s[2], people, clear) then
 			-- sooner where they are going than where they have been
-			local ahead = v > 2 and ((s[1] - who.x) * who.vx + (s[2] - who.z) * who.vz) / v / TO or 0
-			local score = ahead * 1.6 + self.random:NextNumber(0, 1.4)
+			local ahead = v > 2 and ((s[1] - who.x) * who.vx + (s[2] - who.z) * who.vz) / v / off or 0
+			local score = ahead * (self.waits and 2.6 or 1.6) + (self.waits and Power.about(s[1], s[2]) < 0.35 and 0.9 or 0) + self.random:NextNumber(0, 1.4)
 			if score > best then best, pick = score, s end
 		end
 	end

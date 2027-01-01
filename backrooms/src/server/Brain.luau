@@ -35,6 +35,7 @@ local TRACKS = 46 -- studs from which he sees wet footprints on the carpet (Wet)
 local HOT = 20 -- seconds he keeps searching hard after the last sight of you
 local STROLLS = 7 -- seconds he walks about before he gets restless and goes looking again
 local FAST, LOPE, SLOW = 25.2, 14.1, 3.05 -- his three gaits, studs a second
+local GLOW = 120 -- studs from which he notices the light of a flashlight on a wall, if he can see that wall
 local HANDS: { [string]: number } = { run = 2, prowl = 4.4, walk = 3.4 } -- studs before a shut door: that is where he goes through it, or puts a hand on it
 
 local function wrap(a: number): number
@@ -49,7 +50,7 @@ function Brain.new(x: number, z: number, yaw: number, now: number, random: any)
 	local self = setmetatable({
 		x = x, z = z, yaw = yaw, mode = "stand", since = now, who = 0, count = 1, from = nil :: number?, pace = 0, why = "",
 		wait = now + 4, way = nil :: any, step = 1, look = 0, plan = 0, muse = now, seenAt = -99, lx = 0, lz = 0, lvx = 0, lvz = 0, stopAt = nil :: number?,
-		clue = -99, near = 0, at = nil :: any, plan_ = nil :: any, random = random, goal = 0, again = 0, sure = 0, cut = 0, checks = false, door = nil :: { number }?, last = nil :: number?, track = -99, prints = nil :: { any }?, mind = Mind.new(random, Ways.at(x, z)),
+		clue = -99, near = 0, at = nil :: any, plan_ = nil :: any, random = random, goal = 0, again = 0, sure = 0, cut = 0, checks = false, door = nil :: { number }?, last = nil :: number?, track = -99, prints = nil :: { any }?, glow = 0, mind = Mind.new(random, Ways.at(x, z)),
 	}, Brain)
 	return self
 end
@@ -137,7 +138,7 @@ function Brain:elsewhere(x: number, z: number, now: number, tx: number, tz: numb
 	self.mind:blank(Ways.at(tx, tz), 5)
 	if waits then
 		-- he just stands there, looking your way
-		self.wait = now + self.random:NextNumber(6, 11)
+		self.wait = now + self.random:NextNumber(9, 15)
 		self:enter("rest", now, "is just there")
 	else
 		self.wait = now + self.random:NextNumber(10, 16)
@@ -214,6 +215,32 @@ local function play(me: number, you: number, vx: number, vz: number, c: number, 
 	return AHEAD + far(own, you) / 20
 end
 
+-- where you will be in one, two and three seconds if you go on like this, away from him
+local function flight(me: number, you: number, vx: number, vz: number): { number }
+	local out = {}
+	local px, pz, yours = vx, vz, 0
+	local X, Z = Ways.x, Ways.z
+	for s = 1, 3 do
+		yours += Pace.run
+		for _ = 1, 6 do
+			local best, pick, long = -math.huge, you, 6
+			local l = math.sqrt(px * px + pz * pz) + 0.01
+			for _, n in Ways.near[you] do
+				local dx, dz = X[n] - X[you], Z[n] - Z[you]
+				local e = math.sqrt(dx * dx + dz * dz)
+				local v = Ways.far(me, n) * 0.7 + 9 * (dx * px + dz * pz) / (e * l)
+				if v > best then best, pick, long = v, n, e end
+			end
+			if yours < long then break end
+			yours -= long
+			px, pz = X[pick] - X[you], Z[pick] - Z[you]
+			you = pick
+		end
+		out[s] = you
+	end
+	return out
+end
+
 -- the way to somebody he can see: straight at them, or round the other side if that gets them sooner
 function Brain:hunt(x: number, z: number, vx: number, vz: number)
 	local dx, dz = x - self.x, z - self.z
@@ -246,8 +273,10 @@ function Brain:hunt(x: number, z: number, vx: number, vz: number)
 		local v = worth(self.cut) - SOONER - 0.4
 		if v < best then best, pick = v, self.cut end
 	end
-	for _ = 1, 6 do
-		local c = Ways.some(self.random, you, 8)
+	-- first of all where you are running to: the next corner, and the way out after that
+	local ahead = flight(me, you, vx, vz)
+	for i = 1, 7 do
+		local c = ahead[i] or Ways.some(self.random, you, 8)
 		if Ways.far(you, c) < 60 and Ways.far(me, c) < 70 and c ~= me then
 			local v = worth(c)
 			if v < best then best, pick = v, c end
@@ -301,6 +330,36 @@ function Brain:tracks(now: number)
 			return
 		end
 	end
+end
+
+-- Your flashlight in the dark: he may not see you, but he sees the light move on a wall.  Then he knows about where you are, and comes
+local CAST = {} -- how far the light goes, all the way round: you never hold it still
+for i = 0, 11 do for _, d in { 30, 20, 11 } do table.insert(CAST, { math.cos(i * math.pi / 6) * d, math.sin(i * math.pi / 6) * d }) end end
+function Brain:glows(now: number, people: { Person })
+	if now < self.glow then return end
+	self.glow = now + 0.5
+	for _, p in people do
+		if not p.torch or p.wet or (p.lit or 1) > 0.35 then continue end
+		local d = math.sqrt((p.x - self.x) ^ 2 + (p.z - self.z) ^ 2)
+		if d > GLOW then continue end
+		for _, c in CAST do
+			local x, z = p.x + c[1], p.z + c[2]
+			if math.abs(wrap(toward(x - self.x, z - self.z) - self:faces(now))) < Look.SIDE and Place.clear(self.x, self.z, x, z) and Place.clear(p.x, p.z, x, z) then
+				self.glow, self.clue = now + 2.5, now
+				self.mind:fix(p.x, p.z, p.vx or 0, p.vz or 0, 9, Ways.at(self.x, self.z))
+				self.goal, self.plan, self.muse, self.wait = 0, 0, 0, math.max(self.wait, now + 8)
+				if self.mode ~= "prowl" then self:gait("prowl", now, "saw your light") end
+				return
+			end
+		end
+	end
+end
+-- a feeling that somebody is about there (Roam).  He has seen nothing, he only goes that way
+function Brain:feel(x: number, z: number, loose: number, now: number)
+	if self.stopAt or self.door or self.mode ~= "prowl" and self.mode ~= "walk" and not (self.mode == "rest" and now - self.since > 2.5) then return end
+	self.mind:fix(x, z, 0, 0, loose, Ways.at(self.x, self.z))
+	self.goal, self.plan, self.muse, self.wait = 0, 0, 0, math.max(self.wait, now + 9)
+	if self.mode ~= "prowl" then self:gait("prowl", now, "has a feeling") end
 end
 
 -- his eyes, ten times a second
@@ -358,6 +417,7 @@ function Brain:step_(now: number, dt: number, people: { Person })
 			-- (finish the step he is on first, and never from a doorway he is on his way to)
 			if (mode == "walk" or mode == "prowl" or (mode == "rest" or mode == "halt") and t > 0.8) and not self.door and not self.stopAt then
 				self:tracks(now)
+				self:glows(now, people)
 				if self.mode ~= mode then mode, t = self.mode, 0 end
 			end
 			if mode ~= "run" or self.checks then

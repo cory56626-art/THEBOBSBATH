@@ -84,6 +84,12 @@ Under NO SIGNAL it says how long this tape was and your longest one. `src/server
 ## Doors
 Some of the ways between rooms have a door (`LEAF` in `src/shared/Rooms.luau`), and so do the house and the green light. `src/shared/Doors.luau` is the list everybody shares, `src/server/Keeper.luau` decides who may open or shut one, `src/client/Hinges.luau` swings them, `src/client/Ask.luau` is the button and `src/client/Creaks.luau` the sound (made of recordings the game already had). A shut door stops every look. Walking, Remainder opens it; when he is after somebody he goes straight through it in one go, and it stays broken until nobody has been near for a while. The shapes are made by `tools/doors_shapes.py`, which also sends a ray through every spot of the leaf to see that there is no hole. `tests/play/doors.luau` and `tests/doorway.luau` (on a real server) check it all.
 
+## How he finds you
+- **Your flashlight** (`Brain:glows`): in the dark he sees its light move on a wall, even when he can't see you, and comes to look. Turned off, he knows nothing. `tests/glow.luau`.
+- **A feeling** (`Brain:feel`, `FEELS` in `src/server/Roam.luau`): while a visit goes on without a trace of anybody, he gets a rough idea of where somebody is, a better one each time. Before this, he came twice to two people who played for six minutes and never found either of them.
+- **He waits for you** (`AMBUSH`): half the time he turns up ahead of you, in the dark where you are walking to, and only stands there.
+- **The way out** (`flight` in `src/server/Brain.luau`): in a chase he works out where you will be in one, two and three seconds, and goes there if that is quicker. About 4 in 10 chases are still got away from (`tests/chase.luau`).
+
 ## The owner's test menu
 A small "Test" button at the top (or the T key, then a number) that takes the owner straight to a place: `src/server/Spots.luau` has the list, `src/client/Menu.luau` draws it. **Only whoever owns the game and the people they have let in get it**: that list is kept by the game itself (`tools/testers.py add ID`), never in these files, and the server asks it again every time: nobody else is sent the list, so nobody else has a button, and the server asks who you are at every tap. `tests/play/menu.luau` (`PART=1` to `4`) presses everything, and has somebody else try
 
