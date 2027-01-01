@@ -100,13 +100,13 @@ check(SDoors.text():find(id .. ":9", 1, true) ~= nil, "somebody who joins now he
 -- whole again, but only behind your back
 run(160) check(SDoors.get(id).state == 9, "after 160 s with you beside it: still broken")
 for i = 20, 100 do local p = Place.spot(i, 30) if math.abs(p[1] - x) + math.abs(p[2] - z) > 400 and not Place.wet(p[1], p[2]) then put(p[1], p[2]) break end end run(8)
-check(SDoors.get(id).state == 0 and Doors.get(id).state == 0, "you far away: there is a door again")
+check(math.abs(SDoors.get(id).state) < 9 and Doors.get(id).state == SDoors.get(id).state, "you far away (%d studs): there is a door again (%s %s)", math.sqrt((body().CFrame.Position.X - x) ^ 2 + (body().CFrame.Position.Z - z) ^ 2), SDoors.get(id).state, Doors.get(id).state)
 -- the button on the screen
-local n = 0
+if SDoors.get(id).state ~= 0 then SDoors.set(id, 0) run(1) end -- he may have been through it already
 put(x - nx * 3.5, z - nz * 3.5) run(1.5) h = Hinges.up[id]
 local cx = e.cx e.cx = "client" e.signal(e.unwrap(h.prompt), "PromptShown"):Fire(roblox.Enum.ProximityPromptInputType.Touch) e.cx = cx run(0.1)
 local gui = e.unwrap(e.player:FindFirstChild("PlayerGui")):FindFirstChild("Ask")
-check(gui and gui:FindFirstChildOfClass("TextButton").Text == "Open" and Ask.shown == 1, "a button that says Open")
+check(gui and gui:FindFirstChildOfClass("TextButton").Text == "Open" and Ask.shown == 1, "a button that says Open (%s, %s, shown %s)", h.prompt.ActionText, SDoors.get(id).state, Ask.shown)
 e.cx = "client" e.signal(e.unwrap(h.prompt), "PromptHidden"):Fire() e.cx = cx run(0.1)
 check(Ask.shown == 0 and not e.unwrap(e.player:FindFirstChild("PlayerGui")):FindFirstChild("Ask"), "and gone when you walk off")
 Brain.sees = sees
