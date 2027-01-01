@@ -82,7 +82,7 @@ for g = 1, games do
 			local l = math.sqrt(dx * dx + dz * dz)
 			local can = Pace.breathe(wind, dt, hunted or fast, rush > 0)
 			local speed = not (hunted or fast) and Pace.walk or not can and Pace.jog or Pace.run + (hunted and rush or 0)
-			if l < 1.2 then step += 1 else me.vx, me.vz = dx / l * speed, dz / l * speed me.x += me.vx * dt me.z += me.vz * dt end
+			if l < 1.2 then step += 1 else load.push(me, dx / l, dz / l, now) me.vx, me.vz = dx / l * speed, dz / l * speed me.x += me.vx * dt me.z += me.vz * dt end
 			me.speed = speed
 		end
 	end

@@ -1,7 +1,7 @@
 # fetches shapes we uploaded as Roblox holds them and makes them ready for the game: the arches and columns (arches.py) into assets/Pool.rbxm, or what stands
 # about in the street (street_shapes.py) into assets/Street.rbxm, or the places to find (finds_shapes.py) into assets/Finds.rbxm,
-# or what people hold (things_shapes.py) into assets/Things.rbxm.
-# python fetch_shapes.py [path to lune] [pool, street, finds or things]
+# or what people hold (things_shapes.py) into assets/Things.rbxm, or the doors (doors_shapes.py) into assets/Doors.rbxm.
+# python fetch_shapes.py [path to lune] [pool, street, finds, things or doors]
 import cloud, json, os, subprocess, sys
 ids = json.load(open(os.path.join(cloud.HERE, 'assets/ids.json'))); what = sys.argv[2] if len(sys.argv) > 2 else 'pool'
 st, res, logs, err, out = cloud.run('''

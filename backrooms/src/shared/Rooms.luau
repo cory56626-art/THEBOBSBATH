@@ -13,6 +13,16 @@ local HALF, CAP = 0.3, 0.288 -- half a wall; ends stop just short of the face th
 local OPEN, WALL, GAP, GATE, DOOR = 0, 1, 2, 3, 4 -- what can be between two squares.  A gate: the way into a pool room or onto the street.  A door: the one of the house
 -- ways only somebody on their knees gets through, and walls they can hide behind.  To him a hole like that is a wall
 local CRAWL, HALFWALL = 5, 6
+-- and a door you can shut (Doors).  Its middle is where he can walk through it
+local LEAF, LEAFWIDE = 7, 3.84
+Rooms.doors = {} :: { [number]: any }
+-- its number says where it is.  state, hinge: Doors.  wide: how far it opens, in degrees.  tint: what the wood is painted with.  bare: no wallpaper over it
+local function hang(b: any): any
+	b.flat = b[3] - b[1] > b[4] - b[2]
+	b.door = (math.floor((b[1] + b[3]) / 24 + 0.1) * 128 + math.floor((b[2] + b[4]) / 24 + 0.1)) * 2 + (b.flat and 1 or 0)
+	Rooms.doors[b.door] = b
+	return b
+end
 Rooms.hole, Rooms.half = 3.9, 3.7 -- how high the hole is, and the low wall
 local HOLE = { 3 + CAP, 9 - CAP } -- where in the 12 studs the hole is.  The wall over it goes on a bit on both sides, so the wallpaper has no break
 local SEED = 7
@@ -101,12 +111,19 @@ local function line(r: () -> number, state: (number) -> number, put: (number, nu
 			put(a <= 0 and 0 or a - CAP, k * C + HOLE[1])
 			put(k * C + 3 - CAP, k * C + 9 + CAP, "crawl")
 			a, b = k * C + 9, (k + 1) * C
+		elseif q == LEAF then
+			local o = (k % 2 == 0 and 5.25 or 6.75) - LEAFWIDE / 2
+			a = a or k * C
+			put(a <= 0 and 0 or a - CAP, k * C + o)
+			put(k * C + o, k * C + o + LEAFWIDE, "door")
+			a, b = k * C + o + LEAFWIDE + CAP, (k + 1) * C
 		elseif q == HALFWALL then
 			done()
 			put(k * C + CAP, (k + 1) * C - CAP, "low")
 		elseif q == DOOR then
 			a = a or k * C
 			put(a <= 0 and 0 or a - CAP, k * C + Street.door[1])
+			put(k * C + Street.door[1], k * C + Street.door[2], "house")
 			a, b = k * C + Street.door[2] + CAP, (k + 1) * C
 		else
 			-- the gap is 1.6 to 2.3 metres wide.  Next to another piece its far edge sits so that the wallpaper runs on without a break
@@ -363,11 +380,30 @@ local function make(px: number, pz: number): Piece
 		end
 		change(2 + math.floor(d() * 2), CRAWL)
 		change(1 + math.floor(d() * 2.5), HALFWALL)
+		-- some of the ways from one room to the next have a door in them, down a hallway most
+		d = dice(px, pz, 33)
+		local beside = { va and va - 1 or -1, va or -1, ha and ha - 1 or -1, ha or -1 }
+		for i = 0, N - 1 do
+			for j = 0, N - 1 do
+				local k = i * N + j + 1
+				local v, h = d(), d()
+				if i < N - 1 and V[k] == GAP and v < ((i == beside[1] or i == beside[2]) and 0.55 or 0.2) then V[k] = LEAF end
+				if j < N - 1 and H[k] == GAP and h < ((j == beside[3] or j == beside[4]) and 0.55 or 0.2) then H[k] = LEAF end
+			end
+		end
 	end
 
 	-- walls as boxes
 	local x0, z0 = px * Rooms.piece, pz * Rooms.piece
 	local function box(what: string?, a: number, b: number, c: number, e: number): Box
+		if what == "house" then return hang({ a, b, c, e, state = -1, hinge = 1, wide = 88, tint = { 74, 104, 84 } })
+		elseif what == "door" then
+			local door = hang({ a, b, c, e, state = 0, hinge = 1 })
+			local d = dice(door.door, 7, 34)
+			local q = d()
+			door.state, door.hinge = q < 0.62 and 0 or q < 0.81 and 1 or -1, d() < 0.5 and 1 or -1
+			return door
+		end
 		return what == "low" and { a, b, c, e, low = true, y1 = Rooms.half, half = true } or what == "crawl" and { a, b, c, e, crawl = true } or { a, b, c, e }
 	end
 	local walls: { Box }, pillars: { Box }, lamps: { { number } } = {}, {}, {}
@@ -426,7 +462,7 @@ local function make(px: number, pz: number): Piece
 	end
 	if yard then for _, l in Street.lamps(pz) do table.insert(lamps, l) end end
 	if find then
-		for _, b in find.walls do table.insert(walls, b) end
+		for _, b in find.walls do table.insert(walls, b.hinge and hang(b) or b) end
 		for _, b in find.pillars do table.insert(pillars, b) end
 		for _, l in find.lamps do table.insert(lamps, l) end
 	end

@@ -4,6 +4,7 @@
 local UserInputService = game:GetService("UserInputService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Place = require(Shared:WaitForChild("Place"))
+local Ask = require(script.Parent:WaitForChild("Ask"))
 local Lean = { now = 0 } -- now: -1 all the way to the left, 1 to the right
 local FAR, ROOM = 2.1, 0.55 -- studs your head goes out; studs it stays away from a wall
 local left, right = false, false -- a key is down
@@ -27,7 +28,7 @@ function Lean.load(buttons: { [number]: GuiButton }, show: (number) -> (), press
 	end
 	UserInputService.InputBegan:Connect(function(i, used)
 		if used then return end
-		if i.KeyCode == Enum.KeyCode.Q or i.KeyCode == Enum.KeyCode.ButtonL1 then left = true elseif i.KeyCode == Enum.KeyCode.E or i.KeyCode == Enum.KeyCode.ButtonR1 then right = true end
+		if i.KeyCode == Enum.KeyCode.Q or i.KeyCode == Enum.KeyCode.ButtonL1 then left = true elseif i.KeyCode == Enum.KeyCode.E and Ask.shown == 0 or i.KeyCode == Enum.KeyCode.ButtonR1 then right = true end
 	end)
 	-- wherever the finger is by then
 	UserInputService.InputEnded:Connect(function(i)

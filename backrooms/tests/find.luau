@@ -26,7 +26,7 @@ for seed = PART * 15 - 14, PART * 15 do
 		if g then
 			local dx, dz = g[1] - me.x, g[2] - me.z
 			local l = math.sqrt(dx * dx + dz * dz)
-			if l < 1 then step += 1 else me.vx, me.vz = dx / l * 12, dz / l * 12 me.x += me.vx / 30 me.z += me.vz / 30 end
+			if l < 1 then step += 1 else load.push(me, dx / l, dz / l, i / 30) me.vx, me.vz = dx / l * 12, dz / l * 12 me.x += me.vx / 30 me.z += me.vz / 30 end
 		end
 		him:update(now, { me })
 		assert(not Place.wet(him.x, him.z), "he is in a pool room")

@@ -16,7 +16,7 @@ for _ = 1, 60 do
 		assert(Ways.sees(a, b) == Ways.sees(b, a), "he sees you but you don't see him")
 		-- a way that goes round outside what he knows can look longer from one end
 		if math.abs(Ways.far(a, b) - Ways.far(b, a)) > 2 then other += 1 end
-		assert(Ways.sees(a, b) == Place.clear(Ways.x[a], Ways.z[a], Ways.x[b], Ways.z[b]))
+		assert(Ways.sees(a, b) == Place.clear(Ways.x[a], Ways.z[a], Ways.x[b], Ways.z[b], nil, true)) -- as if every door were shut
 		if a ~= b and Ways.far(a, b) < 255 then local r = Ways.route(a, b, function(k) return Ways.sees(k, b) and 3 or 1 end) assert(r[#r] == b, "the way doesn't get there") end
 	end
 end

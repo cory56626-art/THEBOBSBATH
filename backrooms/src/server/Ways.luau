@@ -206,13 +206,13 @@ function Ways.about(a: number, b: number): number
 end
 function Ways.sees(a: number, b: number): boolean
 	local i = slot(a, b)
-	if not i then return Place.clear(X[a], Z[a], X[b], Z[b]) end
+	if not i then return Place.clear(X[a], Z[a], X[b], Z[b], nil, true) end
 	local m, n = maps[a], maps[b]
-	if not m and not n then return Place.clear(X[a], Z[a], X[b], Z[b]) end
+	if not m and not n then return Place.clear(X[a], Z[a], X[b], Z[b], nil, true) end
 	local v = m and buffer.readu8(m, AREA + i) or 0
 	if v == 0 and n then v = buffer.readu8(n, AREA * 2 - 1 - i) end
 	if v == 0 then
-		v = Place.clear(X[a], Z[a], X[b], Z[b]) and 2 or 1
+		v = Place.clear(X[a], Z[a], X[b], Z[b], nil, true) and 2 or 1
 		if m then buffer.writeu8(m, AREA + i, v) end
 		if n then buffer.writeu8(n, AREA * 2 - 1 - i, v) end
 	end

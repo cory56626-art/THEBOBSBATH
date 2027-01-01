@@ -87,8 +87,9 @@ local IN = 1.1
 local function within(b, x: number, z: number): boolean
 	return x > b[1] - IN and x < b[3] + IN and z > b[2] - IN and z < b[4] + IN
 end
--- without r it is a look: low things (Rooms, low) don't stop it.  With r it is a walk, and they do
-function Place.clear(x0: number, z0: number, x1: number, z1: number, r: number?): boolean
+-- without r it is a look: low things (Rooms, low) don't stop it, and a door does while it is shut (Doors).  With r it is a walk, and it is the other way round.
+-- shut: as if every door were shut
+function Place.clear(x0: number, z0: number, x1: number, z1: number, r: number?, shut: boolean?): boolean
 	local fat = r or 0
 	local d = math.max(math.abs(x1 - x0), math.abs(z1 - z0))
 	local n = math.max(1, math.ceil(d / 6))
@@ -99,11 +100,21 @@ function Place.clear(x0: number, z0: number, x1: number, z1: number, r: number?)
 		if list ~= last then
 			last = list
 			for _, b in list do
+				if b.door and (r or b.state ~= 0 and not shut) then continue end
 				if (r or not b.low) and hits(b, x0, z0, x1, z1, fat) and not (b.crawl and (within(b, x0, z0) or within(b, x1, z1))) then return false end
 			end
 		end
 	end
 	return true
+end
+-- the shut door somebody who goes from here to there would walk into
+function Place.gate(x0: number, z0: number, x1: number, z1: number): any
+	for _, list in { near(x0, z0), near(x1, z1) } do
+		for _, b in list do
+			if b.door and b.state == 0 and hits(b, x0, z0, x1, z1, 0.05) then return b end
+		end
+	end
+	return nil
 end
 -- is this under the wall with the hole?  Nobody can stand up there
 function Place.under(x: number, z: number): boolean
@@ -177,7 +188,7 @@ function Place.reach(x: number, z: number, dx: number, dz: number, most: number)
 	while t < best do
 		local px, pz = x + dx * (t + 0.01), z + dz * (t + 0.01)
 		for _, b in near(px, pz) do
-			if b.low or b.crawl then continue end -- through the hole you see the floor of the next room
+			if b.low or b.crawl or b.door and b.state ~= 0 then continue end -- through the hole you see the floor of the next room
 			local lo, hi = 0, best
 			if math.abs(dx) < 1e-9 then
 				if x <= b[1] or x >= b[3] then continue end
@@ -209,6 +220,7 @@ function Place.push(x: number, z: number, r: number): (number, number)
 	for _ = 1, 3 do
 		local moved = false
 		for _, b in near(x, z) do
+			if b.door then continue end
 			local cx, cz = math.clamp(x, b[1], b[3]), math.clamp(z, b[2], b[4])
 			local dx, dz = x - cx, z - cz
 			local d = math.sqrt(dx * dx + dz * dz)
@@ -241,6 +253,7 @@ local function look(c: number): number
 		if x <= ROOM or z <= ROOM or x >= W - ROOM or z >= D - ROOM then v = 2
 		else
 			for _, b in near(x, z) do
+				if b.door then continue end
 				local dx, dz = x - math.clamp(x, b[1], b[3]), z - math.clamp(z, b[2], b[4])
 				if dx * dx + dz * dz < ROOM * ROOM then v = 2 break end
 			end

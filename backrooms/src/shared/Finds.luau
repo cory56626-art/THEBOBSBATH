@@ -171,17 +171,17 @@ do
 	for _, y in { 1.8, 3.6, 5.6, 8, 11, 15, 21, 30 } do box(f, f.solids, "murk", 0.4, FAR, f.w - 0.4, NEAR, { y0 = -y - 0.05, y1 = -y }) end
 	-- the wall you come round, the far wall, and the niche with the door
 	table.insert(f.walls, { f.x + 27, f.z + 75, f.x + 28.2, f.z + f.d })
-	local NICHE0, NICHE1, BACK, DOOR = 4.4, 16.4, 1.5, 10.4
+	local NICHE0, NICHE1, BACK, DOOR, OPENS = 4.4, 16.4, 1.5, 10.4, 1.92
 	table.insert(f.walls, { f.x + 0.3, f.z + 0.3, f.x + NICHE0, f.z + FAR })
 	table.insert(f.walls, { f.x + NICHE1, f.z + 0.3, f.x + f.w - 0.3, f.z + FAR })
-	table.insert(f.walls, { f.x + NICHE0, f.z + 0.3, f.x + DOOR - 1.75, f.z + BACK })
-	table.insert(f.walls, { f.x + DOOR + 1.75, f.z + 0.3, f.x + NICHE1, f.z + BACK })
-	panel(f, "wall", DOOR - 1.75, 0.8, DOOR + 1.75, BACK, 7.4, H, SOUTH)
-	box(f, f.solids, "shine", DOOR - 1.75, 0.32, DOOR + 1.75, 0.42, { y0 = 0, y1 = 7.4, color = { 92, 244, 124 } })
-	stand(f, "Frame", DOOR, 0, BACK - 0.25, 0)
-	stand(f, "Leaf", DOOR + 1.66, 0.02, BACK + 0.32, math.rad(-80))
-	low(f, DOOR + 1.6, BACK, DOOR + 2.5, BACK + 3.6, 7.4, false)
+	table.insert(f.walls, { f.x + NICHE0, f.z + 0.3, f.x + DOOR - OPENS, f.z + BACK })
+	table.insert(f.walls, { f.x + DOOR + OPENS, f.z + 0.3, f.x + NICHE1, f.z + BACK })
+	box(f, f.solids, "shine", DOOR - OPENS, 0.32, DOOR + OPENS, 0.42, { y0 = 0, y1 = 8.48, color = { 92, 244, 124 } })
+	-- a door like all the others (Rooms hangs it), and it stands open
+	local leaf = { f.x + DOOR - OPENS, f.z + BACK - 0.6, f.x + DOOR + OPENS, f.z + BACK, state = 1, hinge = -1, wide = 96 }
+	table.insert(f.walls, leaf)
 	light(f, DOOR, 4.2, BACK + 1.2, 0.4, 11, { 0.25, 1, 0.45 }, 2)
+	f.lamps[#f.lamps].behind = leaf -- it comes through the door
 	f.door = { f.x + DOOR, f.z + BACK, 1.75 } -- its middle, and half as wide as it is
 end
 

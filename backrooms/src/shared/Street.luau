@@ -51,7 +51,7 @@ end
 
 -- THE YARD.  The house front stands along z = FRONT, from the west wall to CORNER; right of it (as you come: left) a hallway leads past it
 local ROWS = 5 -- of squares: how deep the yard is
-local FRONT, CORNER, DOOR0, DOOR1 = ROWS * 12, 96, 14, 18.4
+local FRONT, CORNER, DOOR0, DOOR1 = ROWS * 12, 96, 13.83, 17.67
 Street.rows = ROWS
 local WINDOW0, WINDOW1, SILL, LINTEL, HEAD = 36, 66, 2.55, 7.65, 8.5
 -- which of the squares between the rooms of this piece (V, H as in Rooms) are fixed.  put(kind, i, j, state)
@@ -69,7 +69,7 @@ function Street.plan(put: (number, number, number, number) -> ())
 		if j < 11 then put(2, 8, j, OPEN) end
 	end
 end
-Street.door = { DOOR0 - 12, DOOR1 - 12 } -- state 4: the house door, from here to here in its square
+Street.door = { DOOR0 - 12, DOOR1 - 12 } -- state 4: the house door, from here to here in its square (Doors).  It stands open, out into the yard
 
 type Low = { any } -- x0, z0, x1, z1, low = true: too low to hide behind, too big to walk through
 type Thing = any -- kind = "thing": shape, x, y, z, yaw, tip, roll, color, solid
@@ -156,20 +156,14 @@ do
 	low(x - 0.3, z - 0.3, x + 0.3, z + 0.3, 7.8)
 end
 
--- the yard: lawns, the house's lantern, its door standing open, a garden chair, a wire fence that keeps nobody out
+-- the yard: lawns, the house's lantern, a garden chair, a wire fence that keeps nobody out
 local boards: { any } = {} -- more boxes for the yard's piece
-local WHITE, GREEN = { 206, 200, 184 }, { 17, 26, 21 }
+local WHITE = { 206, 200, 184 }
 do
 	local function at(shape: string, x: number, y: number, z: number, yaw: number, color: { number }, more: any?) return thing(shape, X0 + x, y, Z1 + z, yaw, color, more) end
 	for _, l in { { "LawnA", 46.9, 42.7, 47 }, { "LawnB", 121.6, 18.9, 23 }, { "LawnC", 23.15, 7.15, 23 } } do
 		at(l[1] :: any, l[2] :: any, 0.08, l[3] :: any, 0, { 255, 255, 255 }, { solid = false, r = l[4], flat = true })
 	end
-	-- the door opens outward and stands against the lantern's side
-	local yaw = math.rad(98)
-	local hx, hz = DOOR0 + 0.05, FRONT - 0.98
-	at("Door", hx + math.cos(yaw) * 2.05 - math.sin(yaw) * 0.116, 4.4, hz - math.sin(yaw) * 2.05 - math.cos(yaw) * 0.116, yaw, GREEN, { solid = false })
-	at("Pane", hx + math.cos(yaw) * 2.05, 4.71, hz - math.sin(yaw) * 2.05, yaw, { 6, 8, 7 }, { solid = false, glass = true })
-	low(X0 + hx - 0.7, Z1 + hz - 4.1, X0 + hx + 0.1, Z1 + hz, 8)
 	at("Lantern", 25.4, 6.15, FRONT - 0.8 - 0.337, 0, { 24, 22, 18 }, { solid = false })
 	at("Flame", 25.4, 6.093, FRONT - 0.8 - 0.42, 0, { 255, 214, 142 }, { solid = false, glow = true })
 	table.insert(lamps[Street.pz + Street.halls], { X0 + 25.4, Z1 + FRONT - 0.8 - 0.42, 1, y = 6.1, lantern = true })
@@ -194,9 +188,9 @@ do
 	wood(CORNER + 0.45, F0 - 0.1, CORNER + 0.9, F0 + 0.5, 0, H)
 	for _, x in { DOOR0 - 0.36, DOOR1 } do wood(x, F0 - 0.12, x + 0.36, F0 + 0.1, 0, HEAD + 0.36) end
 	wood(DOOR0, F0 - 0.12, DOOR1, F0 + 0.1, HEAD, HEAD + 0.36)
-	board("wood", DOOR0, F0 + 0.1, DOOR0 + 0.08, FRONT + 0.3, 0, HEAD, 15, { color = WHITE })
-	board("wood", DOOR1 - 0.08, F0 + 0.1, DOOR1, FRONT + 0.3, 0, HEAD, 15, { color = WHITE })
-	board("wood", DOOR0, F0 + 0.1, DOOR1, FRONT + 0.3, HEAD, H, 15, { color = WHITE })
+	-- the sides of the hole in the boards; the door has its own frame behind them
+	board("wood", DOOR0 - 0.02, F0 + 0.1, DOOR0 + 0.04, F1, 0, HEAD, 15, { color = WHITE })
+	board("wood", DOOR1 - 0.04, F0 + 0.1, DOOR1 + 0.02, F1, 0, HEAD, 15, { color = WHITE })
 	local DARK = { 62, 56, 46 }
 	wood(WINDOW0 - 0.3, F0 - 0.16, WINDOW1 + 0.3, F0 + 0.1, SILL - 0.3, SILL)
 	wood(WINDOW0 - 0.3, F0 - 0.10, WINDOW1 + 0.3, F0 + 0.1, LINTEL, LINTEL + 0.3)

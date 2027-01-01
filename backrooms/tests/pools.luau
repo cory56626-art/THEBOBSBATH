@@ -31,7 +31,7 @@ for k = 1, 60 do
 		if begun and way and way[step] then
 			local dx, dz = way[step][1] - me.x, way[step][2] - me.z
 			local d = math.sqrt(dx * dx + dz * dz)
-			if d < 0.7 then step += 1 me.vx, me.vz = 0, 0 else me.vx, me.vz = dx / d * Pace.run, dz / d * Pace.run me.x += me.vx / 60 me.z += me.vz / 60 end
+			if d < 0.7 then step += 1 me.vx, me.vz = 0, 0 else load.push(me, dx / d, dz / d, 0) me.vx, me.vz = dx / d * Pace.run, dz / d * Pace.run me.x += me.vx / 60 me.z += me.vz / 60 end
 		else
 			me.vx, me.vz = 0, 0
 		end

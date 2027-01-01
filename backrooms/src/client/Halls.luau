@@ -12,6 +12,7 @@ local Pools = require(Shared:WaitForChild("Pools"))
 local Street = require(Shared:WaitForChild("Street"))
 local Finds = require(Shared:WaitForChild("Finds"))
 local Glow = require(Shared:WaitForChild("Glow"))
+local Hinges = require(script.Parent:WaitForChild("Hinges"))
 local Lamps = require(script.Parent:WaitForChild("Lamps"))
 local Glass = require(script.Parent:WaitForChild("Glass"))
 
@@ -340,8 +341,20 @@ local function hatch(b: any): Instance
 	end
 	return p
 end
+-- a door (Hinges), and the bit of wall over it
+local function doorway(b: any): Instance
+	local m = Hinges.hang(b)
+	local low, sx, sz = 8.48, b[3] - b[1], b[4] - b[2]
+	local p = part("Lintel", Vector3.new(sx, H - low, sz), Vector3.new((b[1] + b[3]) / 2, (H + low) / 2, (b[2] + b[4]) / 2), YELLOW)
+	for _, n in b.flat and { Enum.NormalId.Front, Enum.NormalId.Back } or { Enum.NormalId.Left, Enum.NormalId.Right } do
+		paper(p, n, "wall", 3, 3, 1)
+		paper(p, n, "grime", 12, H, 2)
+	end
+	p.Parent = m
+	return m
+end
 local function put(b: any): Instance
-	local make = b.kind and MAKE[b.kind] or b.crawl and hatch or Halls.wall
+	local make = b.kind and MAKE[b.kind] or b.crawl and hatch or b.door and doorway or Halls.wall
 	return make(b)
 end
 -- one of each, to have the pictures here before they are needed
@@ -353,6 +366,7 @@ function Halls.samples(): { Instance }
 	table.insert(out, i)
 	table.insert(out, Halls.lamp({ 0, 0, 1 }))
 	table.insert(out, Halls.lamp({ 0, 0, 0 }))
+	for _, p in ReplicatedStorage:WaitForChild("Bodies"):WaitForChild("Doors"):GetChildren() do table.insert(out, p) end
 	for _, p in shapes do table.insert(out, p) end
 	b.color, b.y1 = { 255, 255, 255 }, 3
 	for _, k in { "tall", "head", "boards", "slab", "wire" } do table.insert(out, MAKE[k](b)) end
@@ -412,6 +426,7 @@ local function findLamp(l: any): Part
 	g.Enabled, g.Shadows = false, false
 	g.Parent = p
 	p:SetAttribute("Far", how.far)
+	p:SetAttribute("Door", l.behind and l.behind.door)
 	return p
 end
 

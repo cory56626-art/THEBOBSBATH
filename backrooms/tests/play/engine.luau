@@ -259,7 +259,7 @@ function Engine.open(placeFile: string, options: any)
 	for class, names in {
 		Instance = "Changed ChildAdded ChildRemoved DescendantAdded DescendantRemoving AncestryChanged Destroying AttributeChanged", BasePart = "Touched TouchEnded", RemoteEvent = "OnServerEvent OnClientEvent", UnreliableRemoteEvent = "OnServerEvent OnClientEvent", BindableEvent = "Event",
 		RunService = "Heartbeat RenderStepped PreRender PreSimulation PostSimulation PreAnimation Stepped", UserInputService = "InputBegan InputChanged InputEnded TouchStarted TouchMoved TouchEnded WindowFocusReleased WindowFocused LastInputTypeChanged GamepadConnected GamepadDisconnected JumpRequest TextBoxFocused TextBoxFocusReleased TouchTap",
-		Players = "PlayerAdded PlayerRemoving", ProximityPrompt = "Triggered", TextChatCommand = "Triggered", TextChatService = "MessageReceived", ScriptContext = "Error", Humanoid = "Died StateChanged HealthChanged Running FreeFalling Landed Jumping", GuiButton = "Activated MouseButton1Click MouseButton1Down MouseButton1Up", GuiObject = "InputBegan InputEnded InputChanged MouseEnter MouseLeave", AudioPlayer = "Ended Looped", HapticEffect = "Ended", AudioTextToSpeech = "Ended Looped",
+		Players = "PlayerAdded PlayerRemoving", ProximityPrompt = "Triggered PromptShown PromptHidden PromptButtonHoldBegan PromptButtonHoldEnded", TextChatCommand = "Triggered", TextChatService = "MessageReceived", ScriptContext = "Error", Humanoid = "Died StateChanged HealthChanged Running FreeFalling Landed Jumping", GuiButton = "Activated MouseButton1Click MouseButton1Down MouseButton1Up", GuiObject = "InputBegan InputEnded InputChanged MouseEnter MouseLeave", AudioPlayer = "Ended Looped", HapticEffect = "Ended", AudioTextToSpeech = "Ended Looped",
 		Player = "CharacterAdded CharacterRemoving Chatted Idled", TextBox = "FocusLost Focused", GuiService = "MenuOpened MenuClosed",
 	} do EVENTS[class] = {} for n in string.gmatch(names, "%S+") do EVENTS[class][n] = true end end
 	local up = {}
@@ -401,7 +401,7 @@ function Engine.open(placeFile: string, options: any)
 	}
 	METHODS.BasePart = {
 		SetNetworkOwner = function() end, ApplyImpulse = function() end, ApplyAngularImpulse = function() end, ApplyImpulseAtPosition = function() end, GetMass = function() return 1 end, CanSetNetworkOwnership = function() return true end,
-		GetPivot = function(s) return raw[s].CFrame end, PivotTo = function(s, cf) s.CFrame = cf end,
+		GetPivot = function(s) return raw[s].CFrame * raw[s].PivotOffset end, PivotTo = function(s, cf) s.CFrame = cf * raw[s].PivotOffset:Inverse() end,
 	}
 	METHODS.Model = {
 		GetPivot = function(s)
@@ -677,6 +677,7 @@ function Engine.open(placeFile: string, options: any)
 			return { SetAsync = function(_, k, v) slow() d[k] = serde.encode("json", v) slow() end, GetAsync = function(_, k) slow() local v = d[k] and serde.decode("json", d[k]) or nil slow() return v end, UpdateAsync = function(_, k, f) slow() local v = f(d[k] and serde.decode("json", d[k]) or nil) if v ~= nil then d[k] = serde.encode("json", v) end slow() return v end, RemoveAsync = function(_, k) slow() d[k] = nil end }
 		end,
 	}
+	METHODS.ProximityPrompt = { InputHoldBegin = function(i) signal(i, "PromptButtonHoldBegan"):Fire() if i.HoldDuration == 0 then signal(i, "Triggered"):Fire(e.cx == "client" and wrap(unwrap(Players.LocalPlayer)) or nil) end end, InputHoldEnd = function(i) signal(i, "PromptButtonHoldEnded"):Fire() end }
 	METHODS.PhysicsService = { RegisterCollisionGroup = function() end, CollisionGroupSetCollidable = function() end }
 	METHODS.TweenService = { Create = function(_, i, _, g) return { Play = function() for k, v in g do i[k] = v end end, Cancel = function() end, Completed = signal(i, "tween") } end }
 

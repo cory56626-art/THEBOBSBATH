@@ -161,7 +161,7 @@ for game_ = PART > 0 and PART * 3 - 2 or 1, PART > 0 and PART * 3 or 12 do
 				local dx, dz = p[1] - me.x, p[2] - me.z
 				local l = math.sqrt(dx * dx + dz * dz)
 				if l < 1 then step += 1; if step > #way then way = nil end
-				else me.x += dx / l * speed * dt; me.z += dz / l * speed * dt; me.speed = speed me.dx, me.dz = dx / l * speed, dz / l * speed end
+				else load.push(me, dx / l, dz / l, now) me.x += dx / l * speed * dt; me.z += dz / l * speed * dt; me.speed = speed me.dx, me.dz = dx / l * speed, dz / l * speed end
 			end
 			-- your screen sees him about 0.15 s late, so count the touch from where he was
 			if b.mode == "run" and (me.x - b.x) ^ 2 + (me.z - b.z) ^ 2 < Brain.TOUCH ^ 2 then local fx, fz, fy = Place.face(me.x, me.z, b.x, b.z, b.yaw); b:catch(1, fx, fz, fy, now); caught += 1; touched = true; assert(Place.clear(me.x, me.z, fx, fz), "he stands behind a wall") end

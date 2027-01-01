@@ -10,6 +10,7 @@ local Pace = require(Shared:WaitForChild("Shared"):WaitForChild("Pace"))
 local Kill = require(Shared:WaitForChild("Shared"):WaitForChild("Kill"))
 local Look = require(Shared:WaitForChild("Shared"):WaitForChild("Look"))
 local Power = require(Shared:WaitForChild("Shared"):WaitForChild("Power"))
+local Doors = require(Shared:WaitForChild("Shared"):WaitForChild("Doors"))
 local Ways = require(script.Parent:WaitForChild("Ways"))
 local Mind = require(script.Parent:WaitForChild("Mind"))
 
@@ -34,6 +35,7 @@ local TRACKS = 46 -- studs from which he sees wet footprints on the carpet (Wet)
 local HOT = 20 -- seconds he keeps searching hard after the last sight of you
 local STROLLS = 7 -- seconds he walks about before he gets restless and goes looking again
 local FAST, LOPE, SLOW = 25.2, 14.1, 3.05 -- his three gaits, studs a second
+local HANDS: { [string]: number } = { run = 2, prowl = 4.4, walk = 3.4 } -- studs before a shut door: that is where he goes through it, or puts a hand on it
 
 local function wrap(a: number): number
 	return (a + math.pi) % (2 * math.pi) - math.pi
@@ -120,7 +122,11 @@ function Brain:go(kind: string, now: number, dt: number, rate: number, low: numb
 	local err = wrap(toward(p[1] - self.x, p[2] - self.z) - self.yaw)
 	self.yaw = wrap(self.yaw + math.clamp(err, -rate * dt, rate * dt))
 	far *= math.clamp(math.cos(wrap(toward(p[1] - self.x, p[2] - self.z) - self.yaw)) * 1.25, low, 1)
-	self.x, self.z = Place.dry(Place.push(self.x - math.sin(self.yaw) * far, self.z - math.cos(self.yaw) * far, Place.girth - 0.15))
+	local sx, sz = -math.sin(self.yaw), -math.cos(self.yaw)
+	-- a shut door.  After somebody he goes straight through it, and it is never a door again; otherwise he opens it and leaves it open
+	local b = Place.gate(self.x, self.z, self.x + sx * (far + HANDS[kind]), self.z + sz * (far + HANDS[kind]))
+	if b then Doors.set(b.door, (kind == "run" and Doors.GONE or Doors.OPEN) * -Doors.side(b, self.x, self.z), 0) end
+	self.x, self.z = Place.dry(Place.push(self.x + sx * far, self.z + sz * far, Place.girth - 0.15))
 end
 
 -- nobody is anywhere near and nobody can see him: he is somewhere else now, walking about.  tx, tz: the part of the building where he has a feeling somebody could be

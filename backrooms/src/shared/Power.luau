@@ -121,7 +121,7 @@ function Power.box(k: number): Box?
 	if m and m.style ~= "pool" and m.style ~= "street" and not Power.never(k) then
 		for _, w in m.walls do
 			local dx, dz = w[3] - w[1], w[4] - w[2]
-			if w.low or w.crawl or w.place or math.min(dx, dz) > 0.61 or math.max(dx, dz) < 7 then continue end
+			if w.low or w.crawl or w.door or w.place or math.min(dx, dz) > 0.61 or math.max(dx, dz) < 7 then continue end
 			local flat = dx > dz -- runs along x
 			local long = math.max(dx, dz)
 			for _, side in { -1, 1 } do

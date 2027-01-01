@@ -13,7 +13,7 @@ const crew = (what, shapes) => { // a helper in the background, or here if the b
 const start = async () => {
 	const say = $('#say'), draw = Draw($('canvas')), touch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window
 	document.body.classList.toggle('touch', touch)
-	const server = crew('server'), shapes = Object.assign({}, ...await Promise.all(['street.json', 'finds.json'].map(f => fetch(f).then(r => r.json())))); for (const k in shapes) if (shapes[k].of) shapes[k] = { ...shapes[shapes[k].of], ...shapes[k] }
+	const server = crew('server'), shapes = Object.assign({}, ...await Promise.all(['street.json', 'finds.json', 'doors.json'].map(f => fetch(f).then(r => r.json())))); for (const k in shapes) if (shapes[k].of) shapes[k] = { ...shapes[shapes[k].of], ...shapes[k] }
 	const baker = crew('baker', shapes)
 	const NAMES = ['run', 'walk', 'prowl', 'slam', 'tread', 'scream', 'kill', 'drag', 'stomp', 'hum', 'drop']
 	const Assets = load('shared/Assets'); for (const n of NAMES) Sounds.byId[Assets['$' + n]] = n

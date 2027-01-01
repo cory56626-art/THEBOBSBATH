@@ -23,6 +23,8 @@ local Wet = require(Shared:WaitForChild("Wet"))
 local Power = require(Shared:WaitForChild("Power"))
 local Switch = require(script.Parent:WaitForChild("Switch"))
 local Boxes = require(script.Parent:WaitForChild("Boxes"))
+local Doors = require(Shared:WaitForChild("Doors"))
+local Keeper = require(script.Parent:WaitForChild("Keeper"))
 
 -- what the copies of people's bodies (client Limp) are made of: it goes through everything
 PhysicsService:RegisterCollisionGroup("Ghost")
@@ -55,6 +57,8 @@ local go = remote("RemoteEvent", "Go") -- you are somewhere else all of a sudden
 
 local aim = remote("RemoteEvent", "Aim") -- your flashlight is on or off, how far up you look, how tired you are, whether you are on your knees, how far you lean: for what the others see of you, and he
 
+local door = remote("RemoteEvent", "Door") -- you want this one open, or shut.  And what has happened to one: its number, its state, and who did it (0: him)
+
 local rooms = Instance.new("Folder")
 rooms.Name = "Rooms"
 Build(rooms)
@@ -71,6 +75,7 @@ repeat first = Place.spot(random:NextInteger(12, Place.squares - 13), random:Nex
 local him = Brain.new(first[1], first[2], random:NextNumber(-3, 3), workspace:GetServerTimeNow(), random)
 local roam = Roam.new(random)
 local switch = Switch.new(random, workspace:GetServerTimeNow())
+local keeper = Keeper.new()
 roam.before = function(p: any, now: number): number return switch:before(p, now) end
 repeat until Ways.warm(him.x, him.z, 0.1) -- he knows his way about where he stands before anybody is here
 
@@ -214,6 +219,7 @@ Players.PlayerRemoving:Connect(function(p)
 	if life then Tapes.write(p, away and "left, he wasn't here" or string.format("left, he was %.0f studs away (%s)", life.far, him.mode)) end
 	lives[p] = nil
 	switch:forget(p.UserId)
+	keeper:forget(p.UserId)
 	looks[p] = nil
 	aimed[p] = nil
 	spoke[p] = nil
@@ -248,7 +254,7 @@ hello.OnServerInvoke = function(player: Player)
 		Tapes.write(player, boss and "this is the owner" or "this is a tester")
 		if not boss and Spots.keeps(player) then said:FireClient(player, "You are a tester: what you write in this chat is saved with the game's notes, so the owner can read it later. Write /nolog to turn that off.") end
 	end
-	return told(), life and life.tape or 1, names, Best.of(player)
+	return told(), life and life.tape or 1, names, Best.of(player), Doors.text()
 end
 
 local function rootOf(player: Player): BasePart?
@@ -298,6 +304,21 @@ Boxes.build(rooms, function(player: Player, k: number)
 	local life, root, b = lives[player], rootOf(player), Power.box(k)
 	if not life or not life.awake or not root or not b or (root.Position.X - b.x) ^ 2 + (root.Position.Z - b.z) ^ 2 > 14 * 14 then return end
 	if switch:fix(k, workspace:GetServerTimeNow()) then Tapes.write(player, "threw a breaker") end
+end)
+
+door.OnServerEvent:Connect(function(player: Player, id: unknown)
+	local life, root = lives[player], rootOf(player)
+	if not life or not life.awake or not root then return end
+	local all = { { x = him.x, z = him.z } }
+	for p, l in lives do
+		local r = p ~= player and l.awake and rootOf(p)
+		if r then table.insert(all, { x = r.Position.X, z = r.Position.Z }) end
+	end
+	if not keeper:ask(player.UserId, root.Position.X, root.Position.Z, id, workspace:GetServerTimeNow(), all) then
+		-- your screen may already show it the other way
+		local d = type(id) == "number" and Doors.get(id) or nil
+		if d then door:FireClient(player, id, d.state, -1) end
+	end
 end)
 
 -- to another place in the building, all of a sudden.  why: "fell", "door", or nothing for the test menu
@@ -432,6 +453,11 @@ RunService.Heartbeat:Connect(function()
 		mode:FireAllClients(told())
 		Tapes.all(string.format("he: %s%s", him.mode, him.why ~= "" and " (" .. him.why .. ")" or ""))
 	end
+	for _, n in keeper:news(now) do
+		door:FireAllClients(n.id, n.state, n.by)
+		if n.by == 0 and math.abs(n.state) == Doors.GONE then Tapes.all("he went through a door") end
+	end
+	keeper:mend(now, people)
 	if now - sent > 0.045 then
 		sent = now
 		buffer.writef64(packet, 0, now)

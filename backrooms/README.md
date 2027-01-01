@@ -81,6 +81,9 @@ Running takes breath (`Pace.breathe`): 12 seconds flat out, 8 to get it back, an
 ## The tape
 Under NO SIGNAL it says how long this tape was and your longest one. `src/server/Best.luau` keeps the longest in the DataStore `BackroomsBest`.
 
+## Doors
+Some of the ways between rooms have a door (`LEAF` in `src/shared/Rooms.luau`), and so do the house and the green light. `src/shared/Doors.luau` is the list everybody shares, `src/server/Keeper.luau` decides who may open or shut one, `src/client/Hinges.luau` swings them, `src/client/Ask.luau` is the button and `src/client/Creaks.luau` the sound (made of recordings the game already had). A shut door stops every look. Walking, Remainder opens it; when he is after somebody he goes straight through it in one go, and it stays broken until nobody has been near for a while. The shapes are made by `tools/doors_shapes.py`, which also sends a ray through every spot of the leaf to see that there is no hole. `tests/play/doors.luau` and `tests/doorway.luau` (on a real server) check it all.
+
 ## The owner's test menu
 A small "Test" button at the top (or the T key, then a number) that takes the owner straight to a place: `src/server/Spots.luau` has the list, `src/client/Menu.luau` draws it. **Only whoever owns the game and the people they have let in get it**: that list is kept by the game itself (`tools/testers.py add ID`), never in these files, and the server asks it again every time: nobody else is sent the list, so nobody else has a button, and the server asks who you are at every tap. `tests/play/menu.luau` (`PART=1` to `4`) presses everything, and has somebody else try
 

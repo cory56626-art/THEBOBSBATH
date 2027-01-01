@@ -42,4 +42,14 @@ local function away(me: { x: number, z: number }): { number }
 		di, dj = math.random(-9, 9), math.random(-9, 9)
 	end
 end
-return setmetatable({ extra = extra, dry = dry, away = away }, { __call = function(_, p) return load(p) end })
+-- somebody at me.x, me.z goes that way (dx, dz: one stud long) and pushes open the door in front of them.  Smashed ones are whole again after a while, as in the game (Keeper)
+local smashed = {}
+local function push(me: { x: number, z: number }, dx: number, dz: number, now: number)
+	local Place, Doors = load("shared/Place"), load("shared/Doors")
+	local b = Place.gate(me.x, me.z, me.x + dx * 2.5, me.z + dz * 2.5)
+	if b then Doors.set(b.door, -Doors.side(b, me.x, me.z), 1) end
+	for _, n in Doors.news do if math.abs(n.state) == Doors.GONE then smashed[n.id] = now end end
+	table.clear(Doors.news)
+	for id, at in smashed do if now - at > 200 or now < at then Doors.again(id) smashed[id] = nil end end
+end
+return setmetatable({ extra = extra, dry = dry, away = away, push = push }, { __call = function(_, p) return load(p) end })

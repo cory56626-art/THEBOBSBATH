@@ -25,7 +25,7 @@ WANT = dict(body=('remainder3.fbx', 'Model', 'Remainder body'), wall=('wall.png'
             plaster=('plaster.png', 'Image', 'Old plaster'), plaster_n=('plaster_n.png', 'Image', 'Old plaster, bumps'), plaster_r=('plaster_r.png', 'Image', 'Old plaster, matt'),
             wood=('wood.png', 'Image', 'Pale wood'), wood_n=('wood_n.png', 'Image', 'Pale wood, bumps'), wood_r=('wood_r.png', 'Image', 'Pale wood, matt'),
             cloth=('cloth.png', 'Image', 'Upholstery'), cloth_n=('cloth_n.png', 'Image', 'Upholstery, bumps'), cloth_r=('cloth_r.png', 'Image', 'Upholstery, matt'),
-            beige=('beige.png', 'Image', 'Beige carpet'), olive=('olive.png', 'Image', 'Olive wallpaper'), finds=('finds.glb', 'Model', 'Courtyard, arches and furniture'), things=('things.glb', 'Model', 'Flashlight'))
+            beige=('beige.png', 'Image', 'Beige carpet'), olive=('olive.png', 'Image', 'Olive wallpaper'), finds=('finds.glb', 'Model', 'Courtyard, arches and furniture'), things=('things.glb', 'Model', 'Flashlight'), doors=('doors.glb', 'Model', 'Door'))
 def one(k):
     f, kind, name = WANT[k]
     try: return k, cloud.upload(os.path.join(d, f), kind, name)
