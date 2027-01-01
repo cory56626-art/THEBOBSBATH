@@ -89,7 +89,7 @@ for i = 1, math.floor(mins * 60 * 60) do
 	local blue = Him.mine and Him.time - Him.mine.since >= Kill.OFF
 	local many = 0
 	for _, body in e.unwrap(e.workspace):GetChildren() do
-		if body.Name ~= "Body" or not body:FindFirstChild("Torso") then continue end
+		if body.Name ~= "Body" or not body:FindFirstChild("Torso") or body:GetAttribute("Light") ~= nil then continue end -- (the Familiar has one of its own)
 		many += 1
 		for _, p in body:GetChildren() do
 			if p:IsA("BasePart") and p.Name ~= "HumanoidRootPart" then

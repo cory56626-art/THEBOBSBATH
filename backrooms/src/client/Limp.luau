@@ -96,13 +96,9 @@ function Limp.new(character: Model): any
 			d.LocalTransparencyModifier = 1
 		end
 	end
-	self.skull = {} :: { any }
-	for _, j in self.joints do
-		if j.name ~= "Neck" then continue end
-		table.insert(self.skull, j.part)
-		for _, d in j.part:GetDescendants() do if d:IsA("Decal") then table.insert(self.skull, d) end end
-		for _, e in self.extras do if e.on == j.part then table.insert(self.skull, e.part) end end
-	end
+	-- while it happens to you, you don't see any of yourself
+	self.all = {} :: { any }
+	for _, d in copy:GetDescendants() do if d:IsA("BasePart") or d:IsA("Decal") then table.insert(self.all, d) end end
 	self.seen = 0
 	self.from = self.root.CFrame
 	copy.Name = "Body"
@@ -146,7 +142,7 @@ function Limp:put(cf: CFrame, pose: { [string]: CFrame }, w: number, settle: num
 	local seen = hide and 1 or 0
 	if self.seen ~= seen then
 		self.seen = seen
-		for _, d in self.skull do d.LocalTransparencyModifier = seen end
+		for _, d in self.all do d.LocalTransparencyModifier = seen end
 	end
 end
 

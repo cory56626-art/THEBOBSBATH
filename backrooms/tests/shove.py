@@ -6,7 +6,7 @@ code = lambda n, at='client': open(os.path.join(here, 'src', at, n + '.luau')).r
 SCRIPT = '''
 local floor = Instance.new("Part") floor.Anchored = true floor.Size = Vector3.new(1200, 4, 400) floor.Position = Vector3.new(-900, -2, 0) floor.Parent = workspace
 task.wait(1)
-local given = { Place = { reach = function() return 3 end }, Kill = {} } -- open floor on all sides
+local given = { Place = { reach = function() return 3 end }, Kill = setmetatable({}, { __index = function() return 1 end }), Tall = setmetatable({}, { __index = function() return 1 end }) } -- open floor on all sides
 local function require(m) return given[m.Name] end
 local script = { Parent = { WaitForChild = function(_, name) return { Name = name } end } }
 given.Limp = (function() LIMP
