@@ -36,7 +36,7 @@ local TRACKS = 46 -- studs from which he sees wet footprints on the carpet (Wet)
 local HOT = 20 -- seconds he keeps searching hard after the last sight of you
 local LURKS = 0.4 -- how often he goes and waits for you after he has lost you, instead of looking for you
 local STROLLS = 7 -- seconds he walks about before he gets restless and goes looking again
-local FAST, LOPE, SLOW = 25.2, 14.1, 3.05 -- his three gaits, studs a second
+local FAST, LOPE, SLOW = Beat.FAST, 14.1, 3.05 -- his three gaits, studs a second
 local GLOW = 120 -- studs from which he notices the light of a flashlight on a wall, if he can see that wall
 local HANDS: { [string]: number } = { run = 2, prowl = 4.4, walk = 3.4 } -- studs before a shut door: that is where he goes through it, or puts a hand on it
 
@@ -46,7 +46,7 @@ end
 local function toward(dx: number, dz: number): number
 	return math.atan2(-dx, -dz)
 end
-Brain.wrap, Brain.toward, Brain.TOUCH = wrap, toward, TOUCH
+Brain.wrap, Brain.toward, Brain.TOUCH, Brain.FAST = wrap, toward, TOUCH, FAST
 
 function Brain.new(x: number, z: number, yaw: number, now: number, random: any)
 	local self = setmetatable({

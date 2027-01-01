@@ -306,7 +306,7 @@ hello.OnServerInvoke = function(player: Player)
 		Tapes.write(player, boss and "this is the owner" or "this is a tester")
 		if not boss and Spots.keeps(player) then said:FireClient(player, "You are a tester: what you write in this chat is saved with the game's notes, so the owner can read it later. Write /nolog to turn that off.") end
 	end
-	return told(), life and life.tape or 1, names, Best.of(player), Doors.text(), friendTold(), stillTold()
+	return told(), life and life.tape or 1, names, Best.of(player), Doors.text(), friendTold(), stillTold(), names and Spots.kinds() or nil
 end
 
 local function rootOf(player: Player): BasePart?
@@ -583,6 +583,7 @@ end)
 Boxes.build(rooms, function(player: Player, k: number)
 	local life, root, b = lives[player], rootOf(player), Power.box(k)
 	if not life or not life.awake or not root or not b or (root.Position.X - b.x) ^ 2 + (root.Position.Z - b.z) ^ 2 > 14 * 14 then return end
+	if not Place.clear(root.Position.X, root.Position.Z, b.x + b.nx * 0.7, b.z + b.nz * 0.7) then return end -- not through the wall
 	if switch:fix(k, workspace:GetServerTimeNow()) then Tapes.write(player, "threw a breaker") end
 end)
 
@@ -640,7 +641,21 @@ local function gone(player: Player, life: Life, p: Vector3, now: number)
 end
 
 go.OnServerEvent:Connect(function(player: Player, which: unknown)
-	if not Spots.may(player) or type(which) ~= "number" then return end
+	if not Spots.may(player) then return end
+	if typeof(which) == "Instance" then
+		-- to somebody else who is here
+		local to, life = which :: Player, lives[player]
+		local other, at = lives[to], lives[to] and to ~= player and rootOf(to)
+		if not life or not life.awake or not rootOf(player) or not other or not other.awake or not at then return end
+		local p = (at :: BasePart).Position
+		if p.Y < -4 then return end -- they are falling into one of the pits
+		local x, z, yaw = Spots.beside(p.X, p.Z)
+		if not x then return end
+		Tapes.write(player, "test menu: to another player")
+		send(player, life, Vector3.new(x, 3.2, z), yaw)
+		return
+	end
+	if type(which) ~= "number" then return end
 	local life, spot, body = lives[player], Spots.list[which], player.Character
 	if not life or not life.awake or not spot or not body or not rootOf(player) then return end
 	Tapes.write(player, "test menu: " .. spot.name)

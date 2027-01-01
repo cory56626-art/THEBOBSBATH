@@ -3,6 +3,7 @@
 -- real recordings, out of the sound library Roblox gives every game (Pro Sound Effects).  Behind a wall it is quieter and duller, like everything else.
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Place = require(Shared:WaitForChild("Place"))
+local Mix = require(script.Parent:WaitForChild("Mix"))
 local Stretch = {}
 local LOUD, FAR = 1.25, 120 -- how loud, and how many studs off you still hear it
 local IN, OUT = 0.02, 0.16 -- seconds
@@ -27,7 +28,7 @@ function Stretch.load(): { Instance }
 		s.RollOffMode, s.RollOffMinDistance, s.RollOffMaxDistance = Enum.RollOffMode.InverseTapered, 11, FAR
 		s.PlaybackRegionsEnabled = true
 		s.PlaybackRegion = NumberRange.new(r[2], r[2] + r[6] * r[3] + 0.05)
-		s.PlaybackSpeed, s.Volume = r[3], 0
+		s.PlaybackSpeed, s.Volume, s.SoundGroup = r[3], 0, Mix.him
 		local eq = Instance.new("EqualizerSoundEffect")
 		eq.LowGain, eq.MidGain, eq.HighGain = 1, 0, -5
 		eq.Parent = s

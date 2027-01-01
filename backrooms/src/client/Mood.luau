@@ -13,6 +13,7 @@ local Street = require(Shared:WaitForChild("Street"))
 local Finds = require(Shared:WaitForChild("Finds"))
 local Office = require(Shared:WaitForChild("Office"))
 local Power = require(Shared:WaitForChild("Power"))
+local Mix = require(script.Parent:WaitForChild("Mix"))
 
 local Mood = { kind = "dim", wet = 0, street = 0, near = 0, dull = 0, find = 0, hush = 0, lit = 1, hum = 1 } -- hush: how much of the hum of the lamps is gone for good here.  lit: how light it is where you are, the way your eyes see it.  hum: how much of it the lamps round you make
 local FAR = 70 -- studs from a doorway you can still just hear the water
@@ -71,13 +72,13 @@ function Mood.load(): { Instance }
 	dull = Instance.new("EqualizerSoundEffect")
 	dull.LowGain, dull.MidGain, dull.HighGain = 0, 0, 0
 	dull.Parent = group
-	group.Parent = SoundService
+	group.Parent = Mix.all
 	local hall = Instance.new("SoundGroup")
 	hall.Name = "Hall"
 	local echo = Instance.new("ReverbSoundEffect")
 	echo.DecayTime, echo.Density, echo.Diffusion, echo.DryLevel, echo.WetLevel = 3.2, 1, 1, 0, -7
 	echo.Parent = hall
-	hall.Parent = SoundService
+	hall.Parent = Mix.all
 
 	at, drop = Instance.new("Attachment"), Instance.new("Attachment")
 	at.Name, drop.Name = "Laps", "Drop"

@@ -1,6 +1,7 @@
 --!strict
 -- Turns the electricity off and on (shared Power).  Every now and then it fails where somebody is, and very rarely everywhere at once.  It comes back by itself after a minute or so,
--- or as soon as somebody throws the breaker.  Most of the times Remainder comes it fails first, but it fails far more often without him.
+-- or as soon as somebody throws the breaker.  More often than not it fails just before Remainder comes, but it also fails without him.
+-- People who are together share one clock.  Until version 188 everybody had their own, so two of them walking about together had nearly twice as many: 28 in 43 minutes, and they said so.
 -- No Roblox objects in here, so a test can play hours of it.
 local Shared = script.Parent.Parent:FindFirstChild("ReplicatedStorage") or game:GetService("ReplicatedStorage")
 local Power = require(Shared:WaitForChild("Shared"):WaitForChild("Power"))
@@ -8,14 +9,16 @@ local Rooms = require(Shared:WaitForChild("Shared"):WaitForChild("Rooms"))
 
 local Switch = {}
 Switch.__index = Switch
-Switch.FIRST = { 80, 140 } -- seconds after somebody came in until the first time
-Switch.NEXT = { 130, 260 } -- and from one to the next
+Switch.FIRST = { 150, 260 } -- seconds after somebody came in until the first time
+Switch.NEXT = { 250, 400 } -- and from one to the next
+Switch.AFTER = { 140, 250 } -- that long after he has brought the dark with him
+Switch.NEAR = 260 -- studs: this near to each other, and it is the same dark for both of them
 Switch.LONG = { 45, 80 } -- how long it stays off if nobody does anything
 Switch.MOST = 120 -- and never longer than this
-Switch.ALL = { 840, 1500 } -- the whole building
+Switch.ALL = { 1500, 2400 } -- the whole building
 Switch.ALLONG = { 50, 75 }
 Switch.SAFE = 75 -- a breaker somebody has thrown holds this long at least
-Switch.VISITS = 0.75 -- how often Remainder brings the dark with him
+Switch.VISITS = 0.6 -- how often Remainder brings the dark with him
 local P = Rooms.pieces
 
 export type Person = { id: number, x: number, z: number, vx: number?, vz: number?, wet: boolean?, office: boolean? } -- office: Remainder stays out of there too, but the lights do fail
@@ -27,6 +30,8 @@ function Switch.new(random: any, now: number)
 		since = {} :: { [number]: number },
 		safe = {} :: { [number]: number },
 		due = {} :: { [number]: number },
+		last = {} :: { [number]: number }, -- when it was last dark round them
+		people = {} :: { Person },
 		after = nil :: { id: number, till: number }?, -- the dark he brings goes where this person goes
 		all = now + random:NextNumber(Switch.ALL[1], Switch.ALL[2]),
 		news = {} :: { string }, -- for the notes
@@ -70,6 +75,7 @@ function Switch:everywhere(now: number)
 	local long = range(self, Switch.ALLONG)
 	for k = 1, Power.count do self:off(k, now, now + long + self.random:NextNumber(0, 3)) end
 	self.all = now + range(self, Switch.ALL)
+	for _, p in self.people do self.due[p.id] = math.max(self.due[p.id] or 0, now + range(self, Switch.AFTER)) end
 	table.insert(self.news, "the power is off everywhere")
 end
 
@@ -81,10 +87,18 @@ function Switch:fix(k: number, now: number): boolean
 	return true
 end
 
+-- it has just been dark where this one is: everybody who is with them has had it too
+function Switch:had(p: Person, till: number)
+	self.due[p.id] = till
+	for _, q in self.people do
+		if q.id ~= p.id and (q.x - p.x) ^ 2 + (q.z - p.z) ^ 2 < Switch.NEAR * Switch.NEAR then self.due[q.id] = math.max(self.due[q.id] or 0, till) end
+	end
+end
 -- Remainder is about to come for somebody.  Seconds he should wait first
 function Switch:before(p: Person, now: number): number
-	self.due[p.id] = now + range(self, Switch.NEXT) -- not another one right after it
-	if self.random:NextNumber(0, 1) >= Switch.VISITS then return 0 end
+	-- not one of them right after the other, with him or without
+	if self.random:NextNumber(0, 1) >= Switch.VISITS or now - (self.last[p.id] or -math.huge) < Switch.AFTER[1] then return 0 end
+	self:had(p, math.max(self.due[p.id] or 0, now + range(self, Switch.AFTER)))
 	local long = self.random:NextNumber(75, 115)
 	self.after = { id = p.id, till = now + long }
 	if self:area(p.x, p.z, now, long) then table.insert(self.news, "the power is off round somebody, and he comes") end
@@ -94,6 +108,8 @@ end
 function Switch:step(now: number, people: { Person })
 	if now < self.look then return end
 	self.look = now + 0.25
+	self.people = people
+	for _, p in people do if Power.out(Power.at(p.x, p.z)) then self.last[p.id] = now end end
 	for k, t in self.till do
 		-- and then it holds for a moment: it used to fail again in the same instant now and then, and was off for longer than it ever should be
 		if now > t then self:on(k, now) self.safe[k] = math.max(self.safe[k] or 0, now + 12) end
@@ -115,7 +131,7 @@ function Switch:step(now: number, people: { Person })
 			if p.wet and not p.office or Power.out(Power.at(p.x, p.z)) then
 				self.due[p.id] = now + 15 -- it can't fail in there, or it has already
 			else
-				self.due[p.id] = now + range(self, Switch.NEXT)
+				self:had(p, now + range(self, Switch.NEXT))
 				-- now and then it is only somewhere near
 				local near = self.random:NextNumber(0, 1) < 0.25
 				local a = self.random:NextNumber(0, 2 * math.pi)
@@ -129,5 +145,5 @@ function Switch:step(now: number, people: { Person })
 end
 -- he has gone away again: no more of it
 function Switch:over() self.after = nil end
-function Switch:forget(id: number) self.due[id] = nil end
+function Switch:forget(id: number) self.due[id], self.last[id] = nil, nil end
 return Switch

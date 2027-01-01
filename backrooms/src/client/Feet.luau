@@ -6,6 +6,7 @@ local SoundService = game:GetService("SoundService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Ground = require(Shared:WaitForChild("Ground"))
 
+local Mix = require(script.Parent:WaitForChild("Mix"))
 local Feet = {}
 -- recording, from, to (0: as long as it is), how loud to make them all alike
 local TAKES: { [string]: { { number } } } = {
@@ -71,7 +72,7 @@ local function groupOf(name: string, wet: number?): SoundGroup
 		r.DecayTime, r.Density, r.Diffusion, r.DryLevel, r.WetLevel = 2.4, 1, 1, 0, wet
 		r.Parent = g
 	end
-	g.Parent = SoundService
+	g.Parent = name == "Heart" and Mix.all or Mix.steps -- (your heart is none)
 	return g
 end
 local function voice(id: number, from: number, to: number, parent: Instance, group: SoundGroup, far: number, tone: boolean?): Voice

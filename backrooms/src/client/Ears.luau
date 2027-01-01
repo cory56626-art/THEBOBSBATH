@@ -8,6 +8,7 @@ local Assets = require(Shared:WaitForChild("Assets"))
 local Beat = require(Shared:WaitForChild("Beat"))
 local Place = require(Shared:WaitForChild("Place"))
 local Pools = require(Shared:WaitForChild("Pools"))
+local Mix = require(script.Parent:WaitForChild("Mix"))
 
 local Ears = {}
 local METRE = 3
@@ -70,10 +71,10 @@ function Ears.load(root: BasePart): { Instance }
 	top.Threshold, top.Ratio, top.Attack, top.Release, top.GainMakeup = -0.5, 50, 0.001, 0.09, 0
 	top.Priority = 2
 	top.Parent = group
-	group.Parent = SoundService
+	group.Parent = Mix.him
 	room = Instance.new("SoundGroup")
 	room.Name = "Room"
-	room.Parent = SoundService
+	room.Parent = Mix.all
 
 	local feet, mouth = Instance.new("Attachment"), Instance.new("Attachment")
 	feet.Position, mouth.Position = Vector3.new(0, 1.2, 0), Vector3.new(0, 7, 0)
@@ -95,22 +96,23 @@ function Ears.start()
 end
 
 -- keep a looping sound exactly where his feet are
-local function hold(s: Sound, at: number)
+-- rate: how fast that loop goes by (Beat)
+local function hold(s: Sound, at: number, rate: number)
 	local length = s.TimeLength
 	if length <= 0 then return end
 	at %= length
 	if not s.IsPlaying then
 		s:Play()
 		s.TimePosition = at
-		s.PlaybackSpeed = 1
+		s.PlaybackSpeed = rate
 		return
 	end
 	local off = (s.TimePosition - at + length / 2) % length - length / 2
 	if math.abs(off) > 0.14 then
 		s.TimePosition = at
-		s.PlaybackSpeed = 1
+		s.PlaybackSpeed = rate
 	else
-		s.PlaybackSpeed = math.abs(off) > 0.025 and (off > 0 and 0.985 or 1.015) or 1
+		s.PlaybackSpeed = rate * (math.abs(off) > 0.025 and (off > 0 and 0.985 or 1.015) or 1)
 	end
 end
 
@@ -162,7 +164,7 @@ function Ears.step(dt: number, ear: Vector3, hx: number, hz: number, mode: strin
 		for _, other in { run, walk, prowl } do
 			if other ~= s and other.IsPlaying then other:Stop() end
 		end
-		hold(s, Beat.at(mode, age, from))
+		hold(s, Beat.at(mode, age, from), Beat[mode].rate)
 		s.Volume = LOUD[mode] * db(far) * math.clamp(age / 0.05, 0, 1)
 		playing, lastAge, lastFrom = mode, age, from
 		if ringing then ringing:Stop(); ringing = nil end

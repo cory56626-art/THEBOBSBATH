@@ -6,6 +6,7 @@ local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Assets = require(Shared:WaitForChild("Assets"))
 local Place = require(Shared:WaitForChild("Place"))
 
+local Mix = require(script.Parent:WaitForChild("Mix"))
 local Ends = {}
 local OWN = Assets.kill
 -- recording, from (seconds), how fast, how loud, seconds after the touch, how long, and what its low, middle and high parts get, in dB
@@ -43,7 +44,7 @@ function Ends.load(): { Instance }
 	local lid = Instance.new("CompressorSoundEffect")
 	lid.Threshold, lid.Ratio, lid.Attack, lid.Release, lid.GainMakeup = -4, 50, 0.001, 0.09, 4.5
 	lid.Parent = group
-	group.Parent = SoundService
+	group.Parent = Mix.him
 	local out: { Instance } = { group }
 	for name, score in SCORES do
 		voices[name] = {}

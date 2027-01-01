@@ -1,5 +1,5 @@
 --!strict
--- The breaker boxes on the walls, one for every piece that has electricity (Power.box).  While it is off a small red light burns on its box: that is what you look for in the dark.
+-- The breaker boxes on the walls, one for every piece that has electricity (Power.box).  While it is off a red light burns on its box, and on the floor and the walls round it: that is what you look for in the dark.
 -- Hold the button for three seconds and the lever goes up, with a clunk you hear a few rooms away.
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Power = require(Shared:WaitForChild("Power"))
@@ -39,10 +39,10 @@ function Boxes.build(parent: Instance, thrown: (Player, number) -> ())
 		local pivot = at * CFrame.new(-0.12, -0.05, -0.4)
 		local up, down = pivot * CFrame.Angles(math.rad(38), 0, 0) * CFrame.new(0, 0, -0.26), pivot * CFrame.Angles(math.rad(-38), 0, 0) * CFrame.new(0, 0, -0.26)
 		local lever = part(m, "Lever", Vector3.new(0.13, 0.13, 0.52), up, Color3.fromRGB(118, 34, 28), Enum.Material.SmoothPlastic)
-		local eye = part(m, "Eye", Vector3.new(0.13, 0.13, 0.13), at * CFrame.new(-0.36, 0.62, -0.39), Color3.fromRGB(34, 62, 36), Enum.Material.SmoothPlastic)
+		local eye = part(m, "Eye", Vector3.new(0.2, 0.2, 0.2), at * CFrame.new(-0.36, 0.62, -0.39), Color3.fromRGB(34, 62, 36), Enum.Material.SmoothPlastic)
 		eye.Shape = Enum.PartType.Ball
 		local glow = Instance.new("PointLight")
-		glow.Color, glow.Range, glow.Brightness, glow.Shadows, glow.Enabled = Color3.fromRGB(255, 38, 22), 9, 0.9, false, false
+		glow.Color, glow.Range, glow.Brightness, glow.Shadows, glow.Enabled = Color3.fromRGB(255, 38, 22), 15, 1.7, false, false
 		glow.Parent = eye
 		local prompt = Instance.new("ProximityPrompt")
 		prompt.ActionText, prompt.ObjectText = "Power back on", ""

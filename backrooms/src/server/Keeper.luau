@@ -2,6 +2,7 @@
 -- The doors as the server sees them: who may open and shut one, and when a smashed one is whole again.
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Doors = require(Shared:WaitForChild("Doors"))
+local Place = require(Shared:WaitForChild("Place"))
 local Keeper = {}
 Keeper.__index = Keeper
 local REACH = 9 -- studs from the middle of it
@@ -20,6 +21,9 @@ function Keeper:ask(who: number, x: number, z: number, id: unknown, now: number,
 	if not d or math.abs(d.state) == Doors.GONE then return false end
 	local cx, cz = Doors.at(d)
 	if (x - cx) ^ 2 + (z - cz) ^ 2 > REACH * REACH then return false end
+	local nx, nz = select(3, Doors.at(d))
+	local s = Doors.side(d, x, z) * 0.9
+	if not Place.clear(x, z, cx + nx * s, cz + nz * s) then return false end -- not through a wall
 	if d.lock then
 		self.did[who] = now
 		return false, true

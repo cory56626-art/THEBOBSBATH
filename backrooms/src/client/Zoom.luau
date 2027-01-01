@@ -4,7 +4,7 @@
 local UserInputService = game:GetService("UserInputService")
 local Keys = require(script.Parent:WaitForChild("Keys"))
 local Zoom = { on = false, now = 0 } -- now: 0 all the way out, 1 all the way in
-Zoom.most = 4.2 -- times bigger
+Zoom.most = 3 -- times bigger.  It was 4.2, and too much
 local IN, OUT = 1.15, 0.55 -- seconds from one end to the other
 local shown: (boolean) -> () = function() end
 local go = 0 -- how fast the lens is moving

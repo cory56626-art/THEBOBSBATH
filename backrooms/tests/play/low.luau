@@ -99,15 +99,16 @@ do
 	put(620, 300) e.me.yaw = 0.5 run(1)
 	local far = fov()
 	tapped() run(0.35) local half = fov() run(1.6) local near = fov()
-	check(far > 64 and half < far - 8 and half > near + 8 and near > 14 and near < 20, "zoom button: %.0f degrees, %.0f on the way, %.1f zoomed in", far, half, near)
+	check(far > 64 and half < far - 6 and half > near + 6 and near > 23.5 and near < 27, -- three times as big and no more
+		 "zoom button: %.0f degrees, %.0f on the way, %.1f zoomed in", far, half, near)
 	local function spun() local was = e.camera.CFrame.LookVector e.me.spin = 0.02 run(0.25) e.me.spin = nil local l = e.camera.CFrame.LookVector return math.deg(math.acos(math.clamp(was:Dot(l), -1, 1))) end
 	local slow = spun()
-	e:key("C", true) run(1) check(Legs.low and fov() < 20, "and it stays in on your knees") e:key("C", true) run(0.6)
+	e:key("C", true) run(1) check(Legs.low and fov() < 28, "and it stays in on your knees") e:key("C", true) run(0.6)
 	tapped() run(1) check(math.abs(fov() - far) < 0.5, "out again")
 	local quick = spun()
-	check(quick / slow > 3.6 and quick / slow < 4.9, "the same move of your thumb turns you %.1f degrees zoomed in, %.1f otherwise", slow, quick)
+	check(quick / slow > 2.6 and quick / slow < 3.5, "the same move of your thumb turns you %.1f degrees zoomed in, %.1f otherwise", slow, quick)
 	e:key("Z", true) run(1.8) local key_ = fov() e.me.move = V.new(1, 0, 0) e:key("LeftShift", true) run(1.5) local ran = fov() e:key("LeftShift", false) e.me.move = V.zero run(1)
-	check(key_ < 20 and ran > 64, "the key does it too, and running takes it out")
+	check(key_ < 28 and ran > 64, "the key does it too, and running takes it out")
 end
 -- what he sees of somebody behind a low wall
 local seen, hid, near_ = 0, 0, 0

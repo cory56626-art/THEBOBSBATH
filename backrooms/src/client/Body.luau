@@ -16,6 +16,7 @@ local EYE = 4.55 -- how high the camera is held (Main)
 local SHORT = 0.5 -- studs off the top of your chest, or it would fill the picture as soon as you look down
 local rad = math.rad
 local again = 0
+local LIMBS: { [string]: boolean } = { Torso = true, Head = true, ["Left Arm"] = true, ["Right Arm"] = true, ["Left Leg"] = true, ["Right Leg"] = true } -- what Gait moves
 
 local function ss(x: number): number
 	x = math.clamp(x, 0, 1)
@@ -81,7 +82,7 @@ local function make(character: Model): You?
 			end
 		end
 		if off then d.LocalTransparencyModifier = 1 end
-		local limb = on and on.Parent == character and on:IsA("BasePart") and on.Name ~= "HumanoidRootPart" and on or chest
+		local limb = on and on.Parent == character and on:IsA("BasePart") and LIMBS[on.Name] and on or chest
 		if of == chest then d.Size -= Vector3.new(0, SHORT, 0) end
 		table.insert(you.bits, { part = d, on = limb.Name, off = off, rel = limb.CFrame:Inverse() * of.CFrame })
 		table.insert(you.parts, d)

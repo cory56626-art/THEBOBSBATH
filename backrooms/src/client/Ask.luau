@@ -1,6 +1,9 @@
 --!strict
--- The small round button that hangs at whatever you can open, shut or throw: a word to tap, or the key to press.  Roblox decides which one you are close to (ProximityPrompt).
+-- The small round button that hangs at whatever you can open, shut or throw: a word to tap, or the key to press.  Roblox decides which one you are close to (ProximityPrompt),
+-- and we whether there is a wall in between: a button on the wrong side of a wall looked like a breaker nobody can see.
 local Players = game:GetService("Players")
+local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local Place = require(Shared:WaitForChild("Place"))
 local Keys = require(script.Parent:WaitForChild("Keys"))
 local Ask = { shown = 0, changed = function() end } -- how many there are on the screen: while there is one, E belongs to it (Lean)
 local WHITE, BLACK = Color3.new(1, 1, 1), Color3.new(0, 0, 0)
@@ -72,10 +75,15 @@ local function show(prompt: ProximityPrompt, how: Enum.ProximityPromptInputType)
 	end
 end
 
-local all: { [ProximityPrompt]: boolean } = {}
+type One = { at: Attachment | BasePart, far: number, spot: (number, number) -> (number, number), open: boolean }
+local all: { [ProximityPrompt]: One } = {}
 table.insert(Keys.changed, function() for p in all do p.KeyboardKeyCode = Keys.of("use") end end)
-function Ask.add(prompt: ProximityPrompt)
-	all[prompt] = true
+local function where(at: Attachment | BasePart): Vector3 return at:IsA("Attachment") and at.WorldPosition or (at :: BasePart).Position end
+-- spot: the point that has to be in plain sight, for somebody whose eyes are at x, z
+function Ask.add(prompt: ProximityPrompt, spot: (number, number) -> (number, number))
+	local one: One = { at = prompt.Parent :: any, far = prompt.MaxActivationDistance, spot = spot, open = false }
+	all[prompt] = one
+	prompt.MaxActivationDistance = 0 -- until you have been seen to see it (step)
 	prompt.KeyboardKeyCode = Keys.of("use")
 	prompt.Style = Enum.ProximityPromptStyle.Custom
 	local hide: (() -> ())? = nil
@@ -99,4 +107,24 @@ function Ask.add(prompt: ProximityPrompt)
 		away()
 	end)
 end
+-- a few times a second.  eye: your eyes
+local again = 0
+function Ask.step(now: number, eye: Vector3)
+	if now < again then return end
+	again = now + 0.1
+	for prompt, one in all do
+		local p = where(one.at)
+		local d = (p.X - eye.X) ^ 2 + (p.Z - eye.Z) ^ 2
+		local open = false
+		if d < (one.far + 6) ^ 2 then
+			local x, z = one.spot(eye.X, eye.Z)
+			open = Place.clear(eye.X, eye.Z, x, z)
+		end
+		if open ~= one.open then
+			one.open = open
+			prompt.MaxActivationDistance = open and one.far or 0
+		end
+	end
+end
+Ask.state = function() return all end
 return Ask

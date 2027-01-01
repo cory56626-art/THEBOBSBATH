@@ -24,7 +24,7 @@ for i, s in Spots.list do
 	if s.him or s.dark or s.friend or s.still then continue end -- (play/finds.luau, play/dark.luau, play/familiar.luau, play/figure.luau)
 	tap(button) e:frame(1 / 60)
 	check(list.Visible and button.Text == "Close" and button.Modal, "open")
-	local b for _, c in list:GetChildren() do if c.Text == s.name then b = c end end
+	local b for _, c in list:GetChildren() do if c.Name == s.name then b = c end end
 	tap(b) run(1.5)
 	local p = at(e.player)
 	local far = s.x and math.sqrt((p.X - s.x) ^ 2 + (p.Z - s.z) ^ 2) or 0
@@ -33,6 +33,29 @@ for i, s in Spots.list do
 	local turn = s.yaw and math.abs((yaw - s.yaw + math.pi) % (2 * math.pi) - math.pi) or 0
 	local pool = i <= 7 -- the pits and the office are kept from him like the pool rooms, but they are dry
 	check(far < 0.5 and (floor ~= nil) == pool and Place.wet(p.X, p.Z) == (pool or s.name == "The pits" or s.name:find("ffice") ~= nil) and (not floor or floor > -2) and not list.Visible and Halls.there(p.X, p.Z) and turn < math.rad(3), "%s: %.1f studs off, floor at %s, %d pieces up, looking %.0f degrees off", s.name, far, tostring(floor), Halls.parts, math.deg(turn))
+end
+-- on every screen: nothing beside it, all of it can be reached by scrolling, and nothing on top of anything else
+local Menu = e:require(e.client.Menu, "client")
+for _, q in { { 474, 419, "a small phone" }, { 667, 375, "a phone" }, { 844, 390, "a longer phone" }, { 1180, 820, "the iPad" }, { 1920, 1080, "a monitor" } } do
+	e.view = require("@lune/roblox").Vector2.new(q[1], q[2])
+	tap(button) e:frame(1 / 60)
+	local across, one, wide, high = Menu.sizes(q[1], q[2])
+	local to, set = Menu.middle(q[1]) + 42, q[1] - 164 - 88
+	local pad = gui.Parent:FindFirstChild("Tape"):FindFirstChild("Pad")
+	check(not pad.Visible, "   and your other buttons are out of the way")
+	check(to <= set - 4 and to - 84 >= 120, "on %s: the button is clear of the settings (%.0f to %.0f) and of Roblox's own", q[3], to - 84, to)
+	local boxes, low, over = {}, 0, 0
+	for _, c in list:GetChildren() do
+		if not e.unwrap(c):IsA("GuiObject") or not c.Visible then continue end
+		local x, y, w, h = c.Position.X.Offset, c.Position.Y.Offset, c.Size.X.Offset, c.Size.Y.Offset
+		for _, o in boxes do if x < o[1] + o[3] - 0.01 and x + w > o[1] + 0.01 and y < o[2] + o[4] - 0.01 and y + h > o[2] + 0.01 then over += 1 end end
+		table.insert(boxes, { x, y, w, h }) low = math.max(low, y + h)
+		if x < 0 or x + w > wide + 0.01 then over += 1 end
+	end
+	local size, canvas = list.Size, list.CanvasSize.Y.Offset
+	check(over == 0 and wide <= q[1] - 10 and 58 + size.Y.Offset <= q[2] - 10 and canvas >= low and #boxes > #Spots.list + 6 and one >= 140, "on %s (%d x %d): %d next to each other, %.0f wide each, %.0f high and %.0f to scroll through", q[3], q[1], q[2], across, one, size.Y.Offset, canvas)
+	tap(button) e:frame(1 / 60)
+	check(pad.Visible, "   shut: there again")
 end
 -- rubbish instead of a number
 local was = at(e.player)

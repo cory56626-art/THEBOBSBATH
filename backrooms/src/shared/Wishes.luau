@@ -2,16 +2,18 @@
 -- What everybody can set for themselves (client Options): what there is, how it is the first time you come in, and what a kept one may look like.
 -- The server checks with the same file what a device sends it (server Kept).
 local Wishes = {}
-export type Wishes = { vhs: boolean, buzz: boolean, sway: number, turn: number, size: number, hold: boolean, kneel: boolean, keys: { [string]: string } }
+export type Wishes = { vhs: boolean, loud: number, buzz: number, him: number, steps: number, sway: number, turn: number, size: number, hold: boolean, kneel: boolean, keys: { [string]: string } }
 -- what has a key of its own, in the order of the list.  name, words, and the key it starts with
 Wishes.keys = {
 	{ "run", "Run", "LeftShift" }, { "crouch", "Crouch", "C" }, { "light", "Flashlight", "F" }, { "zoom", "Zoom", "Z" }, { "left", "Lean left", "Q" }, { "right", "Lean right", "E" },
 	{ "use", "Open and use", "E" }, { "options", "Settings", "Tab" }, { "test", "Test menu", "T" },
 }
 -- the sliders: from, to, in steps of, and where it starts
-Wishes.slides = { sway = { 0, 1.5, 0.1, 1 }, turn = { 0.3, 2.5, 0.1, 1 }, size = { 0.7, 1.4, 0.1, 1 } }
+-- loud: everything.  buzz: the motor of the camcorder, which was all the way up until version 188 (too loud).  him: all the monsters.  steps: everybody's feet
+Wishes.slides = { loud = { 0, 1, 0.05, 1 }, buzz = { 0, 1, 0.05, 0.4 }, him = { 0, 1, 0.05, 1 }, steps = { 0, 1, 0.05, 1 },
+	sway = { 0, 1.5, 0.1, 1 }, turn = { 0.3, 2.5, 0.1, 1 }, size = { 0.7, 1.4, 0.1, 1 } }
 -- the switches
-Wishes.switches = { vhs = true, buzz = true, hold = true, kneel = false }
+Wishes.switches = { vhs = true, hold = true, kneel = false }
 -- every key somebody may pick: not the ones you walk with, and not the ones Roblox needs (Escape, the chat)
 Wishes.allowed = {} :: { [string]: string }
 for k in ("B C E F G H I J K L M N O P Q R T U V X Y Z"):gmatch("%a") do Wishes.allowed[k] = k end
@@ -58,6 +60,7 @@ function Wishes.read(from: unknown): Wishes
 	for k in Wishes.switches do if type(f[k]) == "boolean" then w[k] = f[k] end end
 	for k, v in Wishes.slides do
 		local n = f[k]
+		if k == "buzz" and n == false then n = 0 end -- it was a switch once: off stays off
 		if type(n) == "number" and n == n then w[k] = math.round(math.clamp(n, v[1], v[2]) / v[3]) * v[3] end
 	end
 	if type(f.keys) == "table" then

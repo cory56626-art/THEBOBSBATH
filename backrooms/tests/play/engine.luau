@@ -606,7 +606,7 @@ function Engine.open(placeFile: string, options: any)
 	end
 	GET.GuiBase2d = { AbsoluteSize = function(i) local _, s = absolute(i) return s end, AbsolutePosition = function(i) return (absolute(i)) end }
 	GET.TextLabel = { TextBounds = function(i) return roblox.Vector2.new(#i.Text * 8, 16) end }
-	GET.Camera = { ViewportSize = function() return view end }
+	GET.Camera = { ViewportSize = function() return e.view or view end }
 	METHODS.Camera = {
 		WorldToScreenPoint = function(s, p) return METHODS.Camera.WorldToViewportPoint(s, p) end,
 		WorldToViewportPoint = function(s, p) local c = raw[s] local l = c.CFrame:PointToObjectSpace(p) local k = view.Y / 2 / math.tan(math.rad(c.FieldOfView) / 2) local z = math.max(-l.Z, 0.01) return V3.new(view.X / 2 + l.X / z * k, view.Y / 2 - l.Y / z * k, -l.Z), l.Z < 0 end,
@@ -617,7 +617,7 @@ function Engine.open(placeFile: string, options: any)
 	}
 	GET.Humanoid = { MoveDirection = function(i) return store(i).move or V3.zero end, FloorMaterial = function(i) return store(i).floor or RE.Material.Air end }
 	METHODS.Player = { Kick = function(_, m) print("KICK", m) end, GetNetworkPing = function() return 0.05 end, LoadCharacter = function() end, IsFriendsWith = function() return false end }
-	GET.Player = { Character = function(i) return wrap(store(i).character) end, UserId = function(i) if i.Name == "Tester" then return 1 end local n = 7 for k = 1, #i.Name do n = n * 31 % 99991 + string.byte(i.Name, k) end return n end, DisplayName = function(i) return i.Name end }
+	GET.Player = { DisplayName = function(i) return i.Name end, Character = function(i) return wrap(store(i).character) end, UserId = function(i) if i.Name == "Tester" then return 1 end local n = 7 for k = 1, #i.Name do n = n * 31 % 99991 + string.byte(i.Name, k) end return n end, DisplayName = function(i) return i.Name end }
 	SET.Player = { Character = function(i, v, w) store(i).character = v if v then signal(i, "CharacterAdded"):Fire(w) end end }
 
 	-- services -------------------------------------------------------------------------------------------------

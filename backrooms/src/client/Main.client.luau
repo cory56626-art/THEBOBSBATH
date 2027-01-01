@@ -54,6 +54,7 @@ local Keys = require(Client:WaitForChild("Keys"))
 local Options = require(Client:WaitForChild("Options"))
 local Vhs = require(Client:WaitForChild("Vhs"))
 local Motor = require(Client:WaitForChild("Motor"))
+local Mix = require(Client:WaitForChild("Mix"))
 local Doors = require(Shared:WaitForChild("Doors"))
 local Power = require(Shared:WaitForChild("Power"))
 local net = ReplicatedStorage:WaitForChild("Net")
@@ -85,7 +86,8 @@ local tape_ = Vhs.load()
 local kept = net:WaitForChild("Kept") :: any
 Options.load(function(w: any)
 	Vhs.set(w.vhs)
-	Motor.on = w.buzz
+	Motor.on = w.buzz > 0 and w.loud > 0
+	Mix.set(w)
 	Eyes.sway, Eyes.turn = w.sway, w.turn
 	Screen.size(w.size)
 	Legs.hold, Legs.kneel = w.hold, w.kneel
@@ -95,6 +97,7 @@ task.spawn(function() Options.take(kept:InvokeServer()) end)
 -- the pointer: a warm little light, so faint that you mostly don't see it.  A ring round it where there is something to open, and only in the settings it is solid
 local faint, reach, solid = "rbxassetid://" .. Assets.faint, "rbxassetid://" .. Assets.reach, "rbxassetid://" .. Assets.dot
 local function pointer()
+	Screen.aside(Options.open or Menu.open)
 	UserInputService.MouseIcon = if Options.open or Menu.open then solid elseif Ask.shown > 0 then reach else faint
 end
 Ask.changed, Options.changed, Menu.changed = pointer, pointer, pointer
@@ -110,8 +113,12 @@ door.OnClientEvent:Connect(function(id: number, state: number, by: number)
 end)
 local function switches(m: Instance)
 	if m.Name ~= "Breaker" and m.Name ~= "Bottle" then return end
-	local p = m:WaitForChild(m.Name == "Bottle" and "Glass" or "Case"):WaitForChild("ProximityPrompt")
-	Ask.add(p :: ProximityPrompt)
+	local on = m:WaitForChild(m.Name == "Bottle" and "Glass" or "Case") :: BasePart
+	-- (a box hangs on one side of a wall: you have to see the front of it)
+	local out = on.CFrame.LookVector * (m.Name == "Bottle" and 0 or 0.7)
+	local x, z = on.Position.X + out.X, on.Position.Z + out.Z
+	Ask.add(on:WaitForChild("ProximityPrompt") :: ProximityPrompt, function() return x, z end)
+	if m.Name == "Breaker" then (on:WaitForChild("Clunk") :: Sound).SoundGroup = Mix.all end
 end
 for _, m in rooms:GetChildren() do task.spawn(switches, m) end
 rooms.ChildAdded:Connect(switches)
@@ -206,6 +213,7 @@ local function reached(at: any, since: number, sure: boolean)
 	held = { at = at, from = cam.CFrame, since = since, sure = sure, off = false, how = "rip", body = nil }
 	Body.drop() -- from here on it is one of the Remains
 	Torch.set(false)
+	Torch.shade(nil, false)
 	Feet.hush()
 	Him.take({ since = since, x = at.x, z = at.z, yaw = at.yaw })
 	Ears.taken()
@@ -222,6 +230,7 @@ local function kept(at: any, since: number, sure: boolean, how: string)
 	held = { at = at, from = cam.CFrame, since = since, sure = sure, off = false, how = how, body = nil }
 	Body.drop()
 	Torch.set(false)
+	Torch.shade(nil, false)
 	Feet.hush()
 	if how == "slam" then Still.take(at, since) else Familiar.take(at, since) end
 	Screen.play(false)
@@ -275,7 +284,7 @@ mode.OnClientEvent:Connect(function(info: any)
 		end
 	end
 end)
-local info, tape, places, best, open, friend, figure = hello:InvokeServer()
+local info, tape, places, best, open, friend, figure, kinds = hello:InvokeServer()
 if figure then Still.did(figure) end
 if friend and friend.mode ~= "none" then Familiar.did(friend) end
 Doors.read(open or "")
@@ -286,9 +295,9 @@ local go = net:WaitForChild("Go") :: any
 if places then
 	Said.load(net:WaitForChild("Said"))
 	Options.testers()
-	Menu.load(places, function(i: number)
+	Menu.load(places, kinds or {}, function(i: number | Player)
 		if held then return end
-		if not places[i]:find(", now$") and not places[i]:find("^Blackout") then fresh = os.clock() end -- black, and it comes back up when you are there
+		if type(i) ~= "number" or not places[i]:find(", now$") and not places[i]:find("^Blackout") then fresh = os.clock() end -- black, and it comes back up when you are there
 		go:FireServer(i)
 	end, function(name: string)
 		Lamps.turned = name == "Darker" and 0.55 or name == "Brighter" and 1.7 or 1
@@ -465,6 +474,7 @@ RunService:BindToRenderStep("Tape", Enum.RenderPriority.Camera.Value + 1, functi
 			pulse += (hard - pulse) * (1 - math.exp(-dt * (hard > pulse and 1.4 or 0.16)))
 			Feet.heart(pulse)
 			if self_ then Others.put(self_, Gait.pose(gait), false) end
+			Torch.shade(character, Torch.held > 0)
 			local arm = Body.step(os.clock(), dt, cam, character, gait, Torch.arm(cam.CFrame, Vector3.new(math.cos(2 * math.pi * gait.phase) * 0.05, math.cos(4 * math.pi * gait.phase) * 0.06, 0) * (gait.run + 0.4 * gait.walk)), Torch.held, sunk)
 			Torch.step(os.clock(), dt, cam.CFrame, arm, wind.tired, character, Legs.low, Lean.now)
 		end
@@ -479,6 +489,7 @@ RunService:BindToRenderStep("Tape", Enum.RenderPriority.Camera.Value + 1, functi
 	eyeWas = cam.CFrame.Position
 	local going = root and root.AssemblyLinearVelocity or Vector3.zero
 	if root and human and not held then Hinges.step(root.Position.X, root.Position.Z, human.MoveDirection.X, human.MoveDirection.Z, speed > 14) end
+	Ask.step(os.clock(), eyeWas)
 	Halls.step(os.clock(), eyeWas.X, eyeWas.Z, going.X, going.Z, jump)
 	Lamps.step(os.clock(), dt, eyeWas, jump)
 	Mood.step(os.clock(), dt, eyeWas, jump, h ~= nil and h.off)

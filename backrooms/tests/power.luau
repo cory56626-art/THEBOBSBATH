@@ -23,43 +23,67 @@ local h, c = {}, os.clock()
 math.randomseed(1)
 for _ = 1, 4000 do local v = Power.level(math.random() * 1440, math.random() * 1440) local q = v < 0.05 and 1 or v < 0.7 and 2 or 3 h[q] = (h[q] or 0) + 1 end
 check(h[1] > 700 and h[1] < 1300 and h[3] > 1700, "dark in %.0f%% of the place, half dark in %.0f%%, light in %.0f%% (%d%% of the lamps work); asking costs %.3f ms", h[1] / 40, h[2] / 40, h[3] / 40, lit / n * 100, (os.clock() - c) / 4)
--- three hours with three people in it
-local function rng(s) local function r() s = (s * 1103515245 + 12345) % 2147483648 return s / 2147483648 end return { NextNumber = function(_, a, b) return a + (b - a) * r() end, NextInteger = function(_, a, b) return a + math.floor(r() * (b - a + 1)) end } end
+-- hours of it, with Remainder coming by now and then.  Together: they walk about as one group; if not, everybody is somewhere else
+local function rng(s) local function r() s = (s * 1103515245 + 12345) % 2147483648 return s / 2147483648 end return { NextNumber = function(_, a, b) return a + (b - a) * r() end, NextInteger = function(_, a, b) return math.floor(a + (b - a + 1) * r()) end } end
 local R = rng(5)
-local sw = Switch.new(R, 0)
-local people = { { id = 1, x = 700, z = 1200 }, { id = 2, x = 900, z = 300 }, { id = 3, x = 200, z = 200 } }
-local off, times, all, was, longest, since, pool = { 0, 0, 0 }, { 0, 0, 0 }, 0, {}, 0, {}, false
-for i = 1, 3 * 3600 * 2 do
-	local now = i / 2
-	if i % 40 == 0 then for _, p in people do local list = Place.around(p.x, p.z, 50, 170) local s = list[R:NextInteger(1, #list)] p.x, p.z = s[1], s[2] end end
-	sw:step(now, people)
-	local out = 0
-	for k = 1, 100 do
-		if Power.out(k) then
-			out += 1
-			since[k] = since[k] or now
-			longest = math.max(longest, now - since[k])
-			if Power.always(k) or Power.never(k) then pool = true end
-		else since[k] = nil end
+local function hours(many, together, long)
+	for k = 1, Power.count do if Power.out(k) then Power.set(k, true, 0) end end
+	local sw, people = Switch.new(R, 0), {}
+	local function near(p) local list = Place.around(p.x, p.z, 50, 170) local s = list[R:NextInteger(1, #list)] return s[1], s[2] end
+	for i = 1, many do local p = { id = i, x = 700, z = 1200 } for _ = 1, together and 0 or 9 * i do p.x, p.z = near(p) end people[i] = p end
+	local r = { off = 0, times = 0, all = 0, longest = 0, pool = false, news = 0, kinds = {} }
+	local was, since, due, visits = {}, {}, {}, 0
+	for i = 1, long * 2 do
+		local now = i / 2
+		if i % 40 == 0 then
+			if together then
+				local x, z = near(people[1])
+				for _, p in people do p.x, p.z = x + R:NextNumber(-8, 8), z + R:NextNumber(-8, 8) end
+			else for _, p in people do p.x, p.z = near(p) end end
+		end
+		-- he comes for one of them, two to four minutes after the last time (Roam)
+		for _, p in people do due[p.id] = due[p.id] or now + R:NextNumber(150, 240) end
+		sw:step(now, people)
+		for _, p in people do
+			if now > due[p.id] then
+				visits += 1
+				sw:before(p, now)
+				for _, q in people do if q == p or together then due[q.id] = now + 80 + R:NextNumber(130, 210) end end
+			end
+		end
+		local out = 0
+		for k = 1, 100 do
+			if Power.out(k) then
+				out += 1
+				since[k] = since[k] or now
+				r.longest = math.max(r.longest, now - since[k])
+				if Power.always(k) or Power.never(k) then r.pool = true end
+			else since[k] = nil end
+		end
+		if out > 60 and not was.all then r.all += 1 end
+		was.all = out > 60
+		for q, p in people do
+			local o = Power.out(Power.at(p.x, p.z))
+			if o then r.off += 0.5 if not was[q] then r.times += 1 end end
+			was[q] = o
+		end
 	end
-	if out > 60 and not was.all then all += 1 end
-	was.all = out > 60
-	for q, p in people do
-		local o = Power.out(Power.at(p.x, p.z))
-		if o then off[q] += 0.5 if not was[q] then times[q] += 1 end end
-		was[q] = o
-	end
+	r.news, r.part, r.times = #sw.news, r.off / many / long, r.times / many
+	r.visits = visits
+	return r
 end
-local sum, part = times[1] + times[2] + times[3], (off[1] + off[2] + off[3]) / (9 * 3600)
-check(part > 0.12 and part < 0.4, "the lights are off where somebody is %.0f%% of the time, %.1f times in ten minutes", part * 100, sum / 54)
-check(all >= 5 and all <= 14, "everywhere at once: %d times in three hours", all)
-check(longest < 130, "never longer than %.0f s in a row", longest)
-check(not pool, "never in the pool rooms")
+local SESSION = 43 * 60 -- the user and their brother on 1 January: 28 of them, "a little excessive"
+for _, t in { { 1, true }, { 2, true }, { 6, true }, { 2, false }, { 3, false } } do
+	local r = hours(t[1], t[2], SESSION * 8)
+	local times, news = r.times / 8, r.news / 8
+	check(r.longest < 130 and not r.pool and r.part > 0.1 and r.part < 0.35, "%d people%s: off where they are %.0f%% of the time, never longer than %.0f s, never in the pool rooms", t[1], t[2] and " together" or ", each on their own", r.part * 100, r.longest)
+	if t[2] then check(news > 8 and news < 15, "   43 minutes: it fails %.1f times (it was 28 for two), he comes %.1f times, and the whole building goes %.1f times", news, r.visits / 8, r.all / 8) else check(times < 16, "   43 minutes: dark round each of them %.1f times", times) end
+end
 -- the breaker
 local k = Power.at(700, 700)
 while not Power.box(k) do k += 1 end
 local b = Power.box(k)
-sw:off(k, 20000, 20100) check(Power.out(k), "off")
+local sw = Switch.new(R, 0) sw:off(k, 20000, 20100) check(Power.out(k), "off")
 check(sw:fix(k, 20005) and not Power.out(k), "somebody throws the breaker: on")
 check(not sw:off(k, 20020, 20100) and not Power.out(k), "and it holds for a while")
 check(not sw:fix(k, 20021), "nothing to do for somebody who tries again")

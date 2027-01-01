@@ -5,6 +5,7 @@ local SoundService = game:GetService("SoundService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Assets = require(Shared:WaitForChild("Assets"))
 local Place = require(Shared:WaitForChild("Place"))
+local Mix = require(script.Parent:WaitForChild("Mix"))
 local Creaks = {}
 -- Each time one of the ways it can sound.  recording, from, to (seconds), how fast, how loud, under 400 / up to 4000 / above that in dB, seconds after the beginning
 local TAKES: { [string]: { { { any } } } } = {
@@ -48,7 +49,7 @@ end
 function Creaks.load(): { Instance }
 	group = Instance.new("SoundGroup")
 	group.Name = "Doors"
-	group.Parent = SoundService
+	group.Parent = Mix.all
 	local out = {}
 	for _, kind in { "open", "shut", "smash", "locked" } do
 		for i = 1, 4 do

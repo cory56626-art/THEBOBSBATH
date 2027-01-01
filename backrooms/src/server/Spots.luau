@@ -1,5 +1,5 @@
 --!strict
--- The test menu (src/client/Menu.luau): places to go straight to.  Only the owner of the game gets the list and is moved, and whoever the owner has let in.
+-- The test menu (src/client/Menu.luau): places and people to go straight to.  Only the owner of the game gets the list and is moved, and whoever the owner has let in.
 -- Who that is isn't written down here: it is kept by the game (the store below), where only the owner can change it (tools/testers.py).
 local Storage = script.Parent.Parent:FindFirstChild("ReplicatedStorage") or game:GetService("ReplicatedStorage")
 local Shared = Storage:WaitForChild("Shared")
@@ -7,6 +7,7 @@ local Pools = require(Shared:WaitForChild("Pools"))
 local Street = require(Shared:WaitForChild("Street"))
 local Finds = require(Shared:WaitForChild("Finds"))
 local Office = require(Shared:WaitForChild("Office"))
+local Place = require(Shared:WaitForChild("Place"))
 
 export type Spot = { name: string, x: number?, z: number?, yaw: number?, him: boolean?, dark: string?, odd: boolean?, nook: boolean?, friend: boolean?, turns: boolean?, still: boolean?, comes: boolean? }
 local Spots = { list = {} :: { Spot }, beyond = {} :: { Spot } }
@@ -98,5 +99,37 @@ function Spots.names(player: Player): { string }?
 	local out = {}
 	for _, s in Spots.list do table.insert(out, s.name) end
 	return out
+end
+-- the heading each of them is under
+function Spots.kinds(): { string }
+	local out = {}
+	for _, s in Spots.list do table.insert(out, (s.him or s.friend or s.still) and "Monsters" or s.dark and "Power" or "Places") end
+	return out
+end
+-- is there a floor?  Not over one of the pits, and not in one of the deep wells
+local function solid(x: number, z: number): boolean
+	local f = Finds.at(x, z)
+	if not f or f.name ~= "pits" then return (Pools.floor(x, z) or 0) > -4 end
+	for _, q in f.floors do
+		if x - f.x > q[1] + 0.9 and x - f.x < q[3] - 0.9 and z - f.z > q[2] + 0.9 and z - f.z < q[4] - 0.9 then return true end
+	end
+	return false
+end
+-- a place to stand next to somebody, and which way to look to see them.  nil: there is no room
+function Spots.beside(x: number, z: number): (number?, number, number)
+	-- (they may be in a crawl space: then in front of it)
+	local nook = Place.nook(x, z)
+	if nook then
+		local d = nook.door_
+		return d[1] + d[3] * 6, d[2] + d[4] * 6, math.atan2(d[3], d[4])
+	end
+	for _, far in { 5, 4, 6.5, 8, 3 } do
+		for i = 0, 11 do
+			local a = i * math.pi / 6
+			local sx, sz = x + math.sin(a) * far, z + math.cos(a) * far
+			if Place.clear(x, z, sx, sz) and Place.clear(x, z, sx, sz, Place.girth) and solid(sx, sz) then return sx, sz, math.atan2(sx - x, sz - z) end
+		end
+	end
+	return nil, 0, 0
 end
 return Spots

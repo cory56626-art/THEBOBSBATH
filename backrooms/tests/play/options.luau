@@ -31,13 +31,17 @@ local L = e.game:GetService("Lighting")
 local tape, blur, over = L:FindFirstChild("Tape"), L:FindFirstChild("Soft"), pg:FindFirstChild("Vhs")
 check(C.Vhs.on and over.Enabled and tape.Enabled, "the VHS filter is on at first")
 local function loud() local n = 0 for _, v in C.Motor.state() do if v.s.IsPlaying then n += v.s.Volume end end return n end
+-- (how loud a slider lets something be: every group it is in)
+local SS = e.unwrap(e.game:GetService("SoundService"))
+local function through(g) local v = 1 while g and g:IsA("SoundGroup") do v *= g.Volume g = g.Parent end return v end
 run(2) check(loud() > 1 and C.Motor.much == 1, "and the camcorder buzzes (%.2f)", loud())
+local buzz = SS.Everything.Camcorder
+check(math.abs(through(buzz) - 0.4) < 1e-6, "at less than half of what it was (%.2f)", through(buzz))
 local least, most = 9, 0
 for _ = 1, 60 * 20 do run(1 / 60) least, most = math.min(least, loud()), math.max(most, loud()) end
 check(least > 0.5 and most < 3.5, "for 20 s without a gap: %.2f to %.2f", least, most)
 click(list.vhs.Press) run(0.1) check(not C.Vhs.on and not over.Enabled and not tape.Enabled and not blur.Enabled, "switched off: nothing of it is left")
-click(list.buzz.Press) run(1) check(loud() == 0, "the buzz off: silent")
-click(list.vhs.Press) click(list.buzz.Press) run(1.5) check(over.Enabled and blur.Enabled and loud() > 1, "and both on again")
+click(list.vhs.Press) run(0.2) check(over.Enabled and blur.Enabled, "and on again")
 -- a slider, by finger
 local function drag(row, u)
 	local track = row.Track
@@ -49,6 +53,21 @@ local function drag(row, u)
 	e:fire("UserInputService", "InputEnded", f, true) run(0.05)
 	return f
 end
+-- the volume
+drag(list.buzz, 0) run(1) check(loud() == 0 and through(buzz) == 0, "the buzz all the way down: silent")
+drag(list.buzz, 1) run(1.5) check(loud() > 1 and through(buzz) == 1, "all the way up: as loud as it used to be")
+drag(list.him, 0.5) check(math.abs(through(SS.Everything.Monsters) - 0.5) < 1e-6 and through(SS.Everything.Footsteps) == 1, "monsters at half, and nothing else")
+drag(list.steps, 0) check(through(SS.Everything.Footsteps) == 0 and through(buzz) == 1, "no footsteps")
+drag(list.loud, 0.25) check(math.abs(through(SS.Everything.Monsters) - 0.125) < 1e-6 and math.abs(through(buzz) - 0.25) < 1e-6, "everything at a quarter: all of it")
+-- and there is nothing anywhere that no slider reaches
+do
+	local out = {}
+	local function look(i) for _, d in i:GetDescendants() do if d:IsA("Sound") then local g = d.SoundGroup while g and g.Parent and g.Parent:IsA("SoundGroup") do g = g.Parent end if not g or g ~= SS.Everything then out[d.Name] = (out[d.Name] or 0) + 1 end end end end
+	look(SS) look(e.unwrap(workspace or e.game:GetService("Workspace")))
+	local names = {} for n, c in out do table.insert(names, n .. " " .. c) end
+	check(#names == 0, "every sound in the game is on a slider%s", #names > 0 and ", but not " .. table.concat(names, ", ") or "")
+end
+drag(list.loud, 1) drag(list.him, 1) drag(list.steps, 1) drag(list.buzz, 0.4) run(1)
 local f = drag(list.turn, 1) check(math.abs(C.Options.wishes.turn - 2.5) < 1e-6 and C.Eyes.turn == C.Options.wishes.turn, "look speed all the way up: %.1f", C.Eyes.turn)
 f.Position = V.new(0, 0, 0) e:fire("UserInputService", "InputChanged", f, true) run(0.05) check(C.Eyes.turn > 2, "a finger that has let go moves nothing")
 drag(list.turn, 0) check(math.abs(C.Eyes.turn - 0.3) < 1e-6, "all the way down: %.1f", C.Eyes.turn)

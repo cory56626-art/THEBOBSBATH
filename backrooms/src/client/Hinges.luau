@@ -114,7 +114,11 @@ function Hinges.hang(d: any): Model
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.ObjectText, prompt.HoldDuration, prompt.MaxActivationDistance, prompt.RequiresLineOfSight = "", 0, 6.5, false
 	prompt.Parent = knob
-	Ask.add(prompt)
+	-- from your side of it: a shut door stops every look, and so does the wall it is in
+	Ask.add(prompt, function(x: number, z: number): (number, number)
+		local side = Doors.side(d, x, z)
+		return cx + nx * side * 0.9, cz + nz * side * 0.9
+	end)
 	-- turned this way it opens to +x or +z
 	local tip = base.LookVector
 	local h: Hung = { d = d, model = m, leaf = nil, brass = nil, block = block, prompt = prompt, base = base, way = tip.X * nx + tip.Z * nz > 0 and 1 or -1, angle = aim(d, d.state), from = 0, to = 0, since = 0, long = 1, bits = nil }

@@ -135,6 +135,8 @@ function Screen.load(touch: boolean)
 end
 
 function Screen.size(k: number) big.Scale = k end
+-- out of the way while there is a list open: on a small phone they lay right on top of it, and got the finger that was meant for something in it
+function Screen.aside(on: boolean) pad.Visible = not on end
 function Screen.black(on: boolean, words: string?)
 	black.BackgroundTransparency = 0
 	black.Visible = on

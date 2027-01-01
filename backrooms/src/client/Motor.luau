@@ -2,6 +2,7 @@
 -- The little motor in the camcorder in your hand, and the hiss of the tape.  You hear it all the time, wherever you are, and hardly notice it until it is gone.
 -- Off in the settings (Options).  Two recordings the owner of the game picked ("buzz_1"), out of the sound library Roblox gives every game (Pro Sound Effects): the motor of a small old computer, and a television without a picture
 local SoundService = game:GetService("SoundService")
+local Mix = require(script.Parent:WaitForChild("Mix"))
 local Motor = { on = true, much = 0 }
 -- recording, the steady part of it (from, to, in seconds), how loud, and under 400 / up to 4000 / above that in dB
 local TAKES = { { 9117868129, 20, 33.5, 1.8, { -3, 3, 0 } }, { 9126097384, 3, 17, 0.05, { -16, -2, 2 } } }
@@ -20,6 +21,7 @@ function Motor.load(): { Instance }
 			local eq = Instance.new("EqualizerSoundEffect")
 			eq.LowGain, eq.MidGain, eq.HighGain = t[5][1], t[5][2], t[5][3]
 			eq.Parent = s
+			s.SoundGroup = Mix.tape
 			s.Parent = SoundService
 			table.insert(voices, { s = s, t = t })
 			if i == 1 then table.insert(out, s) end

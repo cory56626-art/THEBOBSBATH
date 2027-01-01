@@ -8,6 +8,7 @@ local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Assets = require(Shared:WaitForChild("Assets"))
 local Place = require(Shared:WaitForChild("Place"))
 local Howls = require(script.Parent:WaitForChild("Howls"))
+local Mix = require(script.Parent:WaitForChild("Mix"))
 local Howl = {}
 local WALL = 19 -- dB a wall takes off him
 local STEPS, SCREAM, LOW = 1.25, 1.05, 0.38 -- how loud: his feet, the voice, and the second one under it
@@ -70,7 +71,7 @@ local function sound(id: number, g: SoundGroup, parent: Instance, from: number, 
 end
 
 function Howl.load(root: BasePart): { Instance }
-	all = group("Still", SoundService, 1)
+	all = group("Still", Mix.him, 1)
 	dull = tone(all, 0, 0, 0)
 	local lid = Instance.new("CompressorSoundEffect")
 	lid.Threshold, lid.Ratio, lid.Attack, lid.Release, lid.GainMakeup = -0.5, 50, 0.001, 0.09, 0

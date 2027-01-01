@@ -10,7 +10,8 @@ end
 local function same(a, b) for k, v in a do if type(v) == "table" then if not same(v, b[k]) then return false end elseif b[k] ~= v then return false end end return true end
 local first = W.fresh()
 check(not clash(first.keys) and same(W.read(first), first) and same(W.read(nil), first), "how it starts is fine, and nothing at all gives you that")
-check(first.vhs and first.buzz and first.sway == 1 and first.turn == 1, "the filter and the buzz are on at first")
+check(first.vhs and first.buzz == 0.4 and first.loud == 1 and first.sway == 1 and first.turn == 1, "the filter and the buzz are on at first")
+check(W.read({ buzz = false }).buzz == 0 and W.read({ buzz = true }).buzz == 0.4 and math.abs(W.read({ buzz = 0.7 }).buzz - 0.7) < 1e-9, "whoever had switched the buzz off still doesn't hear it")
 -- rubbish
 local junk = { 1, "x", true, -1e9, 1e9, 0 / 0, math.huge, {}, { keys = 3 }, { keys = { run = 5, zoom = "W", light = "Escape", nothing = "Q" } }, { vhs = "yes", sway = "1", turn = 0 / 0, size = {} }, { sway = math.huge, turn = -math.huge, size = 0 } }
 local fine = true

@@ -3,6 +3,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 local Keys = require(script.Parent:WaitForChild("Keys"))
+local Mix = require(script.Parent:WaitForChild("Mix"))
 local SoundService = game:GetService("SoundService")
 local GRIP = CFrame.new(0, -1.1, -0.2) * CFrame.Angles(math.rad(-90), 0, 0) -- in the hand, at the end of the arm
 local WARM = Color3.fromRGB(255, 244, 214)
@@ -78,6 +79,7 @@ function Torch.load(button: GuiButton?, show: (boolean) -> (), pressed: (InputOb
 		local eq = Instance.new("EqualizerSoundEffect")
 		eq.LowGain, eq.MidGain, eq.HighGain = -30, 4, 4
 		eq.Parent = s
+		s.SoundGroup = Mix.all
 		s.Parent = SoundService
 		clicks[name] = s
 		table.insert(need, s)
@@ -124,6 +126,27 @@ function Torch.step(now: number, dt: number, eye: CFrame, hand: CFrame?, tired: 
 		tell(sentOn, sentPitch, sentTired, low, lean)
 	end
 	nearestWas, nearest = nearest, math.huge
+end
+-- Your real body, which you never see, throws a shadow like everybody else's.  But the light of your own flashlight starts at your eyes: walking and turning, your arm
+-- went in and out of it, and its shadow flashed up on the wall at the other end of the room.  So as long as the light is up, nothing of you throws one on your own screen
+local dark: { [BasePart]: boolean } = {} -- what has none now, and whether it had one before
+local darkOf: Model? = nil
+local darkAt = 0
+function Torch.shade(character: Model?, lit: boolean)
+	if not lit or character ~= darkOf then
+		for p, was in dark do if was then p.CastShadow = true end end
+		if next(dark) then table.clear(dark) end
+		darkOf, darkAt = nil, 0
+	end
+	if not lit or not character or os.clock() < darkAt then return end
+	-- (a hat can come in later than you do)
+	darkOf, darkAt = character, os.clock() + 1
+	for _, d in character:GetDescendants() do
+		if d:IsA("BasePart") and dark[d] == nil then
+			dark[d] = d.CastShadow
+			d.CastShadow = false
+		end
+	end
 end
 -- a new body doesn't know any of it yet
 function Torch.again()

@@ -90,7 +90,7 @@ function Bottles.take(b: any, now: number): boolean
 	show(b, false)
 	return true
 end
-function Bottles.near(b: any, x: number, z: number): boolean return (b.x - x) ^ 2 + (b.z - z) ^ 2 < REACH * REACH end
+function Bottles.near(b: any, x: number, z: number): boolean return (b.x - x) ^ 2 + (b.z - z) ^ 2 < REACH * REACH and Place.clear(x, z, b.x, b.z) end
 local look = 0
 function Bottles.step(now: number, people: { any })
 	if now < look then return end
