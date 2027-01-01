@@ -11,7 +11,7 @@ local Loose = require(script.Parent:WaitForChild("Loose"))
 
 local Him = {}
 local LATE = 0.1 -- everything about him is shown this long after it happens, so there is always a next position to move toward
-local FADE = { walk = 0.55, run = 0.32, prowl = 0.5, rest = 0.16, stand = 0.6, halt = 0.12, kill = 0.13, drag = 0.22 }
+local FADE = { walk = 0.55, run = 0.32, prowl = 0.5, rest = 0.16, stand = 0.6, halt = 0.12, kill = 0.13, done = 0.5 }
 local N = #Clip.bones
 local names = Clip.bones
 
@@ -32,7 +32,7 @@ Him.root = CFrame.new()
 Him.head = Vector3.new(0, 8, 0)
 Him.mine = nil :: any -- set while he has you: { since, x, z, yaw }
 Him.plan = nil :: any -- how this kill goes (Kill), while there is one
-Him.hand = CFrame.new() -- the hand he drags you with
+Him.hand = CFrame.new() -- the long hand, the one he has you with
 Him.playing = "stand" -- what his body does, and since when: during a kill that is more than one thing
 Him.age, Him.from = 0, nil :: number?
 
@@ -86,7 +86,7 @@ function Him.load(from: Model)
 	faceLocal = w:VectorToObjectSpace(Vector3.new(0, 0, -1))
 	Him.base = (root:FindFirstChild("Root") :: Bone).CFrame
 	Loose.load(names, rest, parent, Him.base)
-	for _, n in { "run", "prowl", "walk", "rest", "stand", "halt", "kill", "drag" } do Clip.load(n) end
+	for _, n in { "run", "prowl", "walk", "rest", "stand", "halt", "kill" } do Clip.load(n) end
 	model.Parent = workspace
 end
 Him.base = CFrame.new()
@@ -157,17 +157,10 @@ local function ending(plan: any, u: number): (CFrame, string, number, number?)
 	return CFrame.new(x, 0, z) * CFrame.Angles(0, yaw, 0) * CFrame.new(0, 0, left), clip, t, from
 end
 
--- works out how this kill goes, a little at a time.  Until it has (a quarter of a second), only its beginning is needed, and that is always the same
+-- how this kill goes
 local planned = nil :: any
 local function planFor(at: any): any
-	if not planned or planned.x ~= at.x or planned.z ~= at.z or planned.yaw ~= at.yaw then
-		local p = { x = at.x, z = at.z, yaw = at.yaw, bx = at.x - math.sin(at.yaw) * Kill.BODY, bz = at.z - math.cos(at.yaw) * Kill.BODY } :: any
-		planned = p
-		task.spawn(function()
-			local ready = Kill.plan(at.x, at.z, at.yaw, function() task.wait() end)
-			for k, v in ready do p[k] = v end
-		end)
-	end
+	if not planned or planned.x ~= at.x or planned.z ~= at.z or planned.yaw ~= at.yaw then planned = Kill.plan(at.x, at.z, at.yaw) end
 	return planned
 end
 
@@ -206,7 +199,7 @@ function Him.step(serverNow: number, dt: number, target: Vector3?)
 	local clip, at, from = mode, age, now.from
 	if mode == "catch" then
 		Him.plan = planFor(Him.mine or now)
-		cf, clip, at, from = ending(Him.plan, Him.plan.stomp and age or math.min(age, Kill.TURN - 0.05))
+		cf, clip, at, from = ending(Him.plan, age)
 		if age < 0.16 then cf = handover:Lerp(cf, ease(age / 0.16)) end
 	else
 		Him.plan = nil
@@ -216,13 +209,7 @@ function Him.step(serverNow: number, dt: number, target: Vector3?)
 	Him.root = cf
 
 	-- how
-	if clip ~= Him.playing and mode == "catch" and age > 0.2 then
-		-- from one part of the kill to the next
-		for i = 1, N do frozen[i] = shown[i] end
-		useFrozen, turned = true, t - at
-	elseif mode ~= "catch" or age <= 0.2 then
-		turned = since
-	end
+	turned = since
 	Him.playing, Him.age, Him.from = clip, at, from
 	Clip.mode(clip, at, Beat, a, from)
 	local fade = FADE[clip] or 0.3
@@ -249,13 +236,7 @@ function Him.step(serverNow: number, dt: number, target: Vector3?)
 	local head = upTo(HEAD)
 	local want = Vector3.zero
 	local fast = mode == "run"
-	if mode == "catch" then
-		-- in the middle of it, he finds the camera
-		local p = Him.plan
-		target = p.stomp and age > 2.6 and age < Kill.TURN - 0.05 and Vector3.new(p.lx, Kill.LENS, p.lz) or nil
-		fast = target ~= nil
-	end
-	if target and (mode == "run" or mode == "stand" or mode == "rest" or mode == "catch") then
+	if target and (mode == "run" or mode == "stand" or mode == "rest") then
 		local dir = target - head.Position
 		if dir.Magnitude > 0.5 then
 			local from, to = head:VectorToWorldSpace(faceLocal).Unit, dir.Unit
@@ -278,7 +259,7 @@ function Him.step(serverNow: number, dt: number, target: Vector3?)
 			done = s[2]
 		end
 	end
-	standing += ((mode == "halt" or mode == "rest" or mode == "stand") and 1 or -1) * dt / 0.4
+	standing += ((mode == "halt" or mode == "rest" or mode == "stand" or mode == "done") and 1 or -1) * dt / 0.4
 	standing = math.clamp(standing, 0, 1)
 	if math.abs(gaze) > 1e-3 then
 		if standing > 0 then swing(Vector3.yAxis, gaze * standing, STANDING) end
@@ -304,7 +285,7 @@ function Him.step(serverNow: number, dt: number, target: Vector3?)
 		end
 	end
 
-	Loose.step(dt, cf, a, mode == "catch", mode == "catch" and clip == "drag")
+	Loose.step(dt, cf, a, mode == "catch")
 	Him.head = upTo(HEAD).Position
 
 	local palm = cf * Him.base

@@ -30,7 +30,7 @@ local vel, vel2, acc = Vector3.zero, Vector3.zero, Vector3.zero
 local rate, rate2 = 0, 0
 local lean, leaning, pitch, pitching = 0, 0, 0, 0
 local fresh = true
-local weight, swinging = 0, 0
+local weight = 0
 Loose.lean = 0
 
 local function wrap(x: number): number
@@ -66,7 +66,7 @@ function Loose.load(names_: { string }, rest_: { CFrame }, parent_: { number }, 
 			local w = p[1] * 2 * math.pi
 			local c = child[i]
 			local d = c and rest[c].Position or Vector3.new(0, 0.3, 0)
-			table.insert(soft, { i = i, k = w * w, c = 2 * p[2] * w, far = math.rad(p[3]), along = d.Magnitude > 1e-3 and d.Unit or Vector3.yAxis, long = d.Magnitude, floor = CARPET[n:gsub("^Left", ""):gsub("^Right", "")], left = n:sub(1, 4) == "Left" })
+			table.insert(soft, { i = i, k = w * w, c = 2 * p[2] * w, far = math.rad(p[3]), along = d.Magnitude > 1e-3 and d.Unit or Vector3.yAxis, long = d.Magnitude, floor = CARPET[n:gsub("^Left", ""):gsub("^Right", "")] })
 		end
 		turn[i], spin[i], aim[i], world[i] = CFrame.identity, Vector3.zero, CFrame.identity, CFrame.identity
 	end
@@ -83,15 +83,15 @@ local function heading(r: CFrame): number
 end
 
 -- cf: where he stands.  a: how the clips turn every bone; comes back with the weight in it
--- hold: 0 he is free, 1 every part has to be exactly where the clip says (he has somebody in his hands).  free: ... but his left arm may swing
-function Loose.step(dt: number, cf: CFrame, a: { CFrame }, hold: boolean, free: boolean)
+-- hold: every part has to be exactly where the clip says (he has somebody in his hands)
+function Loose.step(dt: number, cf: CFrame, a: { CFrame }, hold: boolean)
 	local p = cf.Position
 	local _, y = cf:ToOrientation()
 	if fresh or dt > 0.25 or (p - at).Magnitude > 4 then
 		fresh, at, yaw = true, p, y
 		vel, vel2, acc, rate, rate2 = Vector3.zero, Vector3.zero, Vector3.zero, 0, 0
 		lean, leaning, pitch, pitching = 0, 0, 0, 0
-		weight, swinging = 0, 0
+		weight = 0
 	end
 	dt = math.max(dt, 1 / 1000)
 
@@ -108,8 +108,6 @@ function Loose.step(dt: number, cf: CFrame, a: { CFrame }, hold: boolean, free: 
 	if fresh then acc = Vector3.zero end
 	weight = math.clamp(weight + (hold and -dt / 0.12 or dt / 0.35), 0, 1)
 	local w = weight * weight * (3 - 2 * weight)
-	swinging = math.max(weight, math.clamp(swinging + (free and dt / 0.3 or -dt / 0.12), 0, 1)) -- the arm that holds nobody
-	local other = swinging * swinging * (3 - 2 * swinging)
 
 	-- into the corner, and with his whole body: the hips go over, the feet stay down
 	local face = cf.LookVector
@@ -144,12 +142,11 @@ function Loose.step(dt: number, cf: CFrame, a: { CFrame }, hold: boolean, free: 
 	end
 	for _, s in soft do
 		local i = s.i
-		local much = s.left and other or w
 		local up = parent[i]
 		local from = (up == 0 and root or world[up]) * rest[i]
 		local goal = from * a[i]
 		local R = goal.Rotation
-		if fresh or much <= 0 then
+		if fresh or w <= 0 then
 			turn[i], spin[i], aim[i] = R, Vector3.zero, R
 			world[i] = goal
 			continue
@@ -184,7 +181,7 @@ function Loose.step(dt: number, cf: CFrame, a: { CFrame }, hold: boolean, free: 
 		local swung = arc(q * turn[i]:Inverse())
 		if swung.Magnitude > FASTEST * dt then q = by(swung * (FASTEST * dt / swung.Magnitude)) * turn[i] end
 		turn[i], spin[i] = q:Orthonormalize(), o
-		local z = much >= 1 and q or R:Lerp(q, much)
+		local z = w >= 1 and q or R:Lerp(q, w)
 		a[i] = from:Inverse() * (CFrame.new(goal.Position) * z)
 		world[i] = from * a[i]
 	end

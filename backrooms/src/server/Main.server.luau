@@ -111,7 +111,7 @@ end
 
 local function told()
 	local at = him.mode == "catch" and him.at or him
-	return { mode = him.mode, since = him.since, who = him.who, from = him.from, x = at.x, z = at.z, yaw = at.yaw, count = him.count, after = him.why == "done with you" or nil }
+	return { mode = him.mode, since = him.since, who = him.who, from = him.from, x = at.x, z = at.z, yaw = at.yaw, count = him.count }
 end
 
 -- the next tape: not far from where the last one ended, so you can go on with what you were looking at, but out of his sight and well away from him
@@ -304,10 +304,7 @@ local function taken(player: Player)
 	if not life then return end
 	over(player, life)
 	local since = him.since
-	task.spawn(function()
-		local plan = Kill.plan(him.at.x, him.at.z, him.at.yaw, function() task.wait() end)
-		if him.mode == "catch" and him.since == since and not him.plan_ then him.plan_ = plan end
-		task.wait(math.max(0, since + plan.done - workspace:GetServerTimeNow()))
+	task.delay(math.max(0, since + Kill.DONE - workspace:GetServerTimeNow()), function()
 		if lives[player] then wake(player) end
 	end)
 end

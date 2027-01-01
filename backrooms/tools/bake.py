@@ -5,7 +5,7 @@ from concurrent.futures import ProcessPoolExecutor
 H = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, H + '/../remainder/source')
 from shots5 import RUN_T, RUN_L; from wshots import WT, WL
 from gait5 import *; from gait7 import Walk7 as Walk; from gait9 import Run9 as Run, Lope9; from split import bone_names; from rig5 import P0 as REST, NB
-from kill6 import Kill, Drag, lens, turned, STILL, SLAM, TURN, GO; from scipy.spatial.transform import Rotation as Ro
+from kill7 import Rip, lens, PULL, PULL2, RIP, LET, FACE, OFF, END; from scipy.spatial.transform import Rotation as Ro
 SC = 3.                                                       # studs in a metre
 from pace import RUN_X, RUN_V, WALK_X, PROWL_X, PROWL_V                         # how much quicker than the test videos he goes in the game
 B = json.load(open(H + '/assets/bones.json'))['bones']; N = bone_names()
@@ -51,16 +51,12 @@ def stops(kind):
     if kind == 'stand': d = [0.] * (n + 1)
     if kind in ('left', 'right'): d = [0.] * len(d)
     return dict(name=kind, hz=n / (u1 - u0), loop=kind == 'stand', dist=d, fr=o, side=side)
-def kill():                                                   # from the touch until he runs off with you
-    r = Kill(RUN_X, RUN_V); xs = r.xs; hz = 60; n = int(round((GO + .2) * hz)); o = []; d = []; cam = []; x0 = float(np.interp(r.t0, r.t, r.P['x']))
-    for i in range(n + 1):
-        u = i / hz; x = float(np.interp(r.t0 + u, r.t, r.P['x'])); L = lens(np.array([u]))[0]; w1, w2, w3 = float(ss((u - SLAM - .1) / .2)), float(ss((u - 2.62) / .22)), float(ss((u - TURN) / .2)); at = L * (1 - w1) + V(1.2, 0, .2) * w1; at = at * (1 - w2) + V(3.3, 0, .15) * w2; at = at * (1 - w3) + V(30, 0, 1.3) * w3
-        o.append(local(r.state(r.t0 + u, look=V(xs, 0, 0) + at), x)[0]); d.append(x - x0); cam.append(L)
-    return dict(name='kill', hz=hz, loop=False, dist=d, fr=o, extra='\tlens = { %s },\n' % ', '.join('%g' % round(float(q) * SC, 3) for c in cam[:int(round(SLAM * hz)) + 1] for q in c))
-def drag(secs=2.2):                                           # the run, with your ankle in the hand behind him.  It starts where every run starts
-    L = RUN_L / RUN_X; lead = 7.75 / 8.102 * L; r = Drag(RUN_X, RUN_V, secs); hz = 60; n = int(secs * hz); return dict(name='drag', hz=hz, loop=False, dist=[RUN_V * i / hz for i in range(n + 1)], fr=[local(r.state(lead + i / hz, look=V(RUN_V * (lead + i / hz) + 30, 0, 1.3)), RUN_V * (lead + i / hz))[0] for i in range(n + 1)])
-def one(k): return loop(k) if k in ('run', 'walk', 'prowl') else kill() if k == 'kill' else drag() if k == 'drag' else stops(k)
-KINDS = ['run', 'prowl', 'walk', 'rest', 'stand', 'halt', 'kill', 'drag']
+def kill():                                                   # from the touch until he stands there with nothing in his hands
+    r = Rip(RUN_X, RUN_V); hz = 60; n = int(round(END * hz)); o = []; d = []; cam = []; x0 = float(np.interp(r.t0, r.t, r.P['x']))
+    for i in range(n + 1): u = i / hz; x = float(np.interp(r.t0 + u, r.t, r.P['x'])); o.append(local(r.state(r.t0 + u, look=r.look(u)), x)[0]); d.append(x - x0); cam.append(lens(np.array([u]))[0])
+    return dict(name='kill', hz=hz, loop=False, dist=d, fr=o, extra='\tlens = { %s },\n' % ', '.join('%g' % round(float(q) * SC, 3) for c in cam for q in c))
+def one(k): return loop(k) if k in ('run', 'walk', 'prowl') else kill() if k == 'kill' else stops(k)
+KINDS = ['run', 'prowl', 'walk', 'rest', 'stand', 'halt', 'kill']
 def pack(clips):
     allp = np.concatenate([np.array(c['fr'])[:, :, :3, 3] for c in clips.values()]); mv = [i for i in range(NB) if np.ptp(allp[:, i], axis=0).max() > .004 or np.abs(allp[:, i]).max() > .004]; print('bones that also shift:', [ORDER[i] for i in mv])
     os.makedirs(H + '/src/shared/Clips', exist_ok=True); info = []
@@ -72,7 +68,7 @@ def pack(clips):
             for b in mv: out += struct.pack('<hhh', *[int(round(x * 4000)) for x in F[i, b, :3, 3]])
         d = [round(x * SC, 4) for x in c['dist']]; txt = base64.b64encode(bytes(out)).decode(); cut = [txt[i:i + 90000] for i in range(0, len(txt), 90000)]
         open(f'{H}/src/shared/Clips/{k}.luau', 'w').write('-- made by tools/bake.py\nreturn {\n\tframes = %d,\n\thz = %.6f,\n\tloop = %s,\n\tdist = { %s },\n%s\tdata = {\n%s\t},\n}\n' % (n, c['hz'], 'true' if c['loop'] else 'false', ', '.join('%g' % x for x in d), c.get('extra', ''), ''.join('\t\t"%s",\n' % x for x in cut))); info.append((k, n, round(n / c['hz'], 3), 'travel %.2f studs' % d[-1], c.get('side')))
-    open(H + '/src/shared/Clips/init.luau', 'w').write('-- made by tools/bake.py: the order the bones are packed in, which of them also shift, and when each foot lands (seconds into the sound)\nreturn {\n\tbones = { %s },\n\tmoves = { %s },\n\trunLength = %.6f,\n\trunSteps = { %s },\n\tprowlLength = %.6f,\n\tprowlSteps = { %s },\n\twalkLength = %.6f,\n\twalkSteps = { %s },\n\t-- the same steps in the sound files of the test videos, for the last one before he stands still\n\trunLast = { %s },\n\twalkLast = { %s },\n\t-- the kill, seconds after the touch: he winds up, the floor, he turns, he runs\n\tkill = { still = %g, slam = %g, turn = %g, go = %g },\n}\n' % (', '.join('"%s"' % x for x in ORDER), ', '.join(str(i + 1) for i in mv), RUN_L / RUN_X, ', '.join('%.5g' % (x / RUN_X) for x in RUN_T), RUN_L / PROWL_X, ', '.join('%.5g' % (x / PROWL_X) for x in RUN_T), WL / WALK_X, ', '.join('%.5g' % (x / WALK_X) for x in WT), ', '.join('%g' % x for x in RUN_T), ', '.join('%g' % x for x in WT), STILL, SLAM, TURN, GO))
+    open(H + '/src/shared/Clips/init.luau', 'w').write('-- made by tools/bake.py: the order the bones are packed in, which of them also shift, and when each foot lands (seconds into the sound)\nreturn {\n\tbones = { %s },\n\tmoves = { %s },\n\trunLength = %.6f,\n\trunSteps = { %s },\n\tprowlLength = %.6f,\n\tprowlSteps = { %s },\n\twalkLength = %.6f,\n\twalkSteps = { %s },\n\t-- the same steps in the sound files of the test videos, for the last one before he stands still\n\trunLast = { %s },\n\twalkLast = { %s },\n\t-- the kill, seconds after the touch: he pulls, he pulls again, it comes off, he lets the rest of you drop, he turns you to his face, you see nothing more, he stands there\n\tkill = { pull = %g, again = %g, rip = %g, let = %g, face = %g, off = %g, over = %g },\n}\n' % (', '.join('"%s"' % x for x in ORDER), ', '.join(str(i + 1) for i in mv), RUN_L / RUN_X, ', '.join('%.5g' % (x / RUN_X) for x in RUN_T), RUN_L / PROWL_X, ', '.join('%.5g' % (x / PROWL_X) for x in RUN_T), WL / WALK_X, ', '.join('%.5g' % (x / WALK_X) for x in WT), ', '.join('%g' % x for x in RUN_T), ', '.join('%g' % x for x in WT), PULL, PULL2, RIP, LET, FACE, OFF, END))
     for i in info: print(*i)
 if __name__ == '__main__':
     with ProcessPoolExecutor(4) as ex: C = dict(zip(KINDS, ex.map(one, KINDS)))

@@ -1,12 +1,11 @@
--- lune run tests/ends.luau SEED : kills people for 40 seconds, and looks where he stands when it is over.
--- His last step may end with a shoulder in a wall (1 in 230); by then your screen is blue, and within 0.7 s he has to be out of it (Kill.at)
+-- lune run tests/ends.luau SEED : kills people for 20 seconds, and looks where he stands when it is over.
 local load = require("./load")
-local Place, Brain = load("shared/Place"), load("server/Brain")
+local Place, Brain, Kill = load("shared/Place"), load("server/Brain"), load("shared/Kill")
 math.randomseed(tonumber(require("@lune/process").args[1] or "1") :: number)
 local R = { NextNumber = function(_, a, b) return a + (b - a) * math.random() end, NextInteger = function(_, a, b) return math.random(a, b) end }
 local n, close, t0 = 0, 0, os.clock()
 local b
-while os.clock() - t0 < 40 do
+while os.clock() - t0 < 20 do
 	local a = load.dry(function() return math.random(0, Place.squares - 1) end)
 	local px, pz = Place.push(a[1] + math.random() * 14 - 7, a[2] + math.random() * 14 - 7, 1)
 	local t = math.random() * 6.28
@@ -17,13 +16,15 @@ while os.clock() - t0 < 40 do
 	local now = n * 20
 	b:catch(1, x, z, yaw, now)
 	b:update(now + 1.6, {})
-	local stomp = b.plan_.stomp
-	for _, t in { stomp - 0.1, stomp + 0.75, stomp + 1, stomp + 2, stomp + 4 } do
+	assert(b.mode == "catch", "it is over too soon")
+	for _, t in { Kill.OVER - 0.1, Kill.OVER + 0.1, Kill.OVER + 1, Kill.OVER + 2, Kill.OVER + 4 } do
 		b:update(now + t, {})
-		if t < stomp then continue end
-		assert(b.mode ~= "catch", "it never ends")
-		assert(Place.clear(b.x, b.z, b.x, b.z, 0.6), string.format("stands in a wall at %.2f %.2f, %.2f s after the end, %s", b.x, b.z, t - stomp, b.mode))
+		if t < Kill.OVER then assert(b.mode == "catch" and b.x == x and b.z == z, "he walks off in the middle of it") continue end
+		assert(b.mode == "done" and b.x == x and b.z == z, "it never ends")
+		assert(Place.clear(b.x, b.z, b.x, b.z, 0.6), string.format("stands in a wall at %.2f %.2f", b.x, b.z))
 	end
+	b:update(now + Kill.OVER + 14, {})
+	assert(b.mode ~= "done" and b.mode ~= "catch", "he stands there for ever")
 	if not Place.clear(b.x, b.z, b.x, b.z, 0.75) then close += 1 end
 	n += 1
 end

@@ -1,8 +1,9 @@
 --!strict
--- Your body once he has it.  A copy of your avatar with every joint in our hands: hanging, hitting the floor, clawing at the carpet, dragged off by one leg.
--- It lives only on this screen, moved by the same clock as him, so his hand never lets go of the ankle.
+-- A body that somebody has.  A copy of your avatar with every joint in our hands: hanging by the head and then without one (Kill), or with its face on the wrong side (Tall).
+-- It lives only on this screen, moved by the same clock as whoever has it, so the hand never lets go of it.
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Kill = require(Shared:WaitForChild("Kill"))
+local Tall = require(Shared:WaitForChild("Tall"))
 
 local Limp = {}
 Limp.__index = Limp
@@ -68,7 +69,7 @@ function Limp.new(character: Model): any
 		if p and on then
 			local joint = { part = p, on = on, a = CFrame.new(j[4]), b = CFrame.new(-j[5]), name = j[3], start = CFrame.new() }
 			table.insert(self.joints, joint)
-			if j[3]:find("Hip") or j[3]:find("Shoulder") then table.insert(self.limbs, { on = on, a = joint.a, parts = { p }, held = j[3] == "RightHip" }) end
+			if j[3]:find("Hip") or j[3]:find("Shoulder") then table.insert(self.limbs, { on = on, a = joint.a, parts = { p } }) end
 		end
 	end
 	local known = { [self.root] = true }
@@ -95,129 +96,128 @@ function Limp.new(character: Model): any
 			d.LocalTransparencyModifier = 1
 		end
 	end
+	self.skull = {} :: { any }
+	for _, j in self.joints do
+		if j.name ~= "Neck" then continue end
+		table.insert(self.skull, j.part)
+		for _, d in j.part:GetDescendants() do if d:IsA("Decal") then table.insert(self.skull, d) end end
+		for _, e in self.extras do if e.on == j.part then table.insert(self.skull, e.part) end end
+	end
+	self.seen = 0
 	self.from = self.root.CFrame
-	self.leg, self.across = 2.75, 0.5 -- from the middle of you to the ankle he holds you by
 	copy.Name = "Body"
 	copy.Parent = workspace
 	return self
 end
 
-local LIE = 0.62 -- how high the middle of a body lies
-
--- plan, u: which second of the kill.  hand: where his hand is.  held: where he holds you while you hang
-function Limp:step(plan: Kill.Plan, u: number, dt: number, hand: CFrame, held: CFrame)
+-- cf: where the middle of it is.  head: where that is, once it is off.  w: how much of it is ours already, the rest is how it stood.  hide: it is the head you look out of
+function Limp:put(cf: CFrame, pose: { [string]: CFrame }, w: number, settle: number, head: CFrame?, hide: boolean)
 	-- the original keeps out of sight, whatever the game does to it
 	for _, d in self.hid do d.LocalTransparencyModifier = 1 end
-	local f = Vector3.new(-math.sin(plan.yaw), 0, -math.cos(plan.yaw))
-	local up = Vector3.yAxis
-	local pose: { [string]: CFrame } = {}
-	local cf: CFrame
-	local wave = function(speed: number, seed: number): number return math.noise(u * speed, seed) * 2 end
-	if u < Kill.SLAM then
-		-- off the floor, face to face with him, legs kicking at nothing
-		local kick = ss((u - 0.25) / 0.3) * (1 - 0.75 * ss((u - 1.05) / 0.5))
-		local hang = held * CFrame.new(0, -2.05, 0.15)
-		if u < Kill.STILL then hang += Vector3.new(0, math.max(0, self.from.Y - hang.Y), 0) end -- never down through the floor
-		local w = ss(u / 0.28)
-		cf = self.from:Lerp(hang, w)
-		for _, s in { 1, -1 } do
-			local n = s == 1 and "Right" or "Left"
-			pose[n .. "Hip"] = CFrame.Angles(rad(18 + 42 * math.sin(u * 15 + s * 1.5) * kick), 0, rad(6 * s))
-			pose[n .. "Knee"] = CFrame.Angles(rad(-28 - 34 * (1 + math.sin(u * 15 + s * 1.5 + 1)) * kick), 0, 0)
-			pose[n .. "Shoulder"] = CFrame.Angles(rad(112 + 14 * wave(5, s + 4) * kick), 0, rad(-14 * s))
-			pose[n .. "Elbow"] = CFrame.Angles(rad(38 + 20 * wave(6, s + 9) * kick), 0, 0)
-		end
-		pose.Neck = CFrame.Angles(rad(12), 0, 0)
-		for k, v in pose do pose[k] = CFrame.new():Lerp(v, w) end
-		if u > Kill.STILL then
-			-- and down, on your front, head toward where the camera goes
-			local d = ss((u - Kill.STILL - 0.16) / (Kill.SLAM - Kill.STILL - 0.16)) ^ 1.6
-			local flat = CFrame.fromMatrix(Vector3.new(plan.bx, LIE, plan.bz), f:Cross(up), f, up)
-			cf = cf:Lerp(flat, d)
-		end
-	else
-		local t = u - Kill.SLAM
-		local taken = ss((u - Kill.TURN + 0.05) / 0.3) -- his hand closes on the ankle and lifts it
-		local flat = CFrame.fromMatrix(Vector3.new(plan.bx, LIE + 0.55 * math.exp(-t * 9) * math.abs(math.sin(t * 15)), plan.bz), f:Cross(up), f, up)
-		if taken <= 0 then
-			cf = flat
-			self.tail = nil
-		elseif u > plan.gone then
-			-- round the corner he lets go, and you stay where you are
-			local p, w = self.root.CFrame, 1 - math.exp(-dt * 9)
-			local way = Vector3.new(p.UpVector.X, 0, p.UpVector.Z).Unit
-			cf = p:Lerp(CFrame.fromMatrix(Vector3.new(p.X, LIE, p.Z), way:Cross(up), way, up), w)
-		else
-			-- a rope with your weight on it: the foot goes where the hand goes, the rest of you comes after
-			local ankle = hand.Position
-			local chest = self.tail or Vector3.new(plan.bx, 0, plan.bz) + f * 0.9
-			local gap = Vector3.new(chest.X - ankle.X, 0, chest.Z - ankle.Z)
-			local reach = math.sqrt(math.max(1, (self.leg + 0.9) ^ 2 - (ankle.Y - LIE) ^ 2))
-			local d = gap.Magnitude
-			if d > reach then chest = Vector3.new(ankle.X, 0, ankle.Z) + gap / d * reach end
-			chest = Vector3.new(chest.X, LIE + 0.16 * math.abs(wave(9, 3)) * ss((u - Kill.GO) / 0.3), chest.Z)
-			self.tail = chest
-			local along = (chest - ankle).Unit
-			local side = along:Cross(up).Unit
-			local drawn = CFrame.fromMatrix(ankle + along * self.leg, side, along, side:Cross(along)) * CFrame.Angles(0, rad(16 * wave(4, 7)) * ss((u - Kill.GO) / 0.4), 0) * CFrame.new(-self.across, 0, 0)
-			cf = flat:Lerp(drawn, taken)
-		end
-		-- knocked out for a moment.  Then you lift your head, reach for the camera, and he pulls
-		local wake = ss((t - 0.42) / 0.45)
-		local claw = ss((u - Kill.TURN - 0.02) / 0.25) * (1 - ss((u - plan.gone) / 0.3))
-		wake *= 1 - ss((u - plan.gone) / 0.4)
-		local beat = u * 13
-		pose.Neck = CFrame.Angles(rad(8 + 48 * wake + 8 * wave(5, 1) * claw), rad(30 * (1 - wake) + 16 * wave(3, 2) * claw), 0)
-		pose.Waist = CFrame.Angles(rad(6 + 12 * wake), rad(10 * wave(3, 5) * claw), rad(8 * wave(4, 6) * claw))
-		local reach = wake * (1 - claw)
-		pose.RightShoulder = CFrame.Angles(rad(70 + 95 * reach + (88 + 24 * math.sin(beat)) * claw), 0, rad(-34 * (1 - reach) * (1 - claw) - 8))
-		pose.RightElbow = CFrame.Angles(rad(70 * (1 - reach) * (1 - claw) + 12 + (22 - 22 * math.cos(beat)) * claw), 0, 0)
-		pose.LeftShoulder = CFrame.Angles(rad(38 + 40 * wake * (1 - claw) + (122 - 24 * math.sin(beat)) * claw), 0, rad(50 * (1 - claw) + 8))
-		pose.LeftElbow = CFrame.Angles(rad(48 * (1 - claw) + 12 + (22 + 22 * math.cos(beat)) * claw), 0, 0)
-		pose.RightWrist = CFrame.Angles(rad(-20 * claw), 0, 0)
-		pose.RightHip = CFrame.Angles(rad(10 * (1 - taken)), 0, rad(12 * (1 - taken)))
-		pose.RightKnee = CFrame.Angles(rad(-24 * (1 - taken)), 0, 0)
-		pose.LeftHip = CFrame.Angles(rad(-4 + (18 + 16 * wave(6, 8)) * claw), 0, rad(-14 - 14 * claw - 10 * wave(5, 11) * claw))
-		pose.LeftKnee = CFrame.Angles(rad(-14 - (34 + 26 * wave(6, 12)) * claw), 0, 0)
-	end
-	-- your arms and legs are one piece each: they point to where the hand or the foot would be if they bent
-	for _, side in { "Left", "Right" } do
-		local e, k = pose[side .. "Elbow"], pose[side .. "Knee"]
-		if e then pose[side .. "Shoulder"] *= CFrame.new():Lerp(e, 0.5) end
-		if k then pose[side .. "Hip"] *= CFrame.new():Lerp(k, 0.5) end
-	end
 	self.root.CFrame = cf
-	local settle = ss(u / 0.28)
 	for _, j in self.joints do
-		local want = pose[j.name] or CFrame.new()
+		if head and j.name == "Neck" then
+			j.part.CFrame = head
+			continue
+		end
+		local want = CFrame.new():Lerp(pose[j.name] or CFrame.new(), w)
 		if settle < 1 then want = j.start:Lerp(want, settle) end
 		j.part.CFrame = j.on.CFrame * j.a * want * j.b
 	end
 	-- arms and legs lie on the carpet, not in it
-	do
-		for _, limb in self.limbs do
-			if limb.held and u > Kill.TURN - 0.1 then continue end
-			local pivot = (limb.on.CFrame * limb.a).Position
-			for _ = 1, 2 do
-				local low, at = 0, nil :: Vector3?
-				for _, p in limb.parts do
-					local c, h = p.CFrame, p.Size / 2
-					local under = c.Y - (math.abs(c.RightVector.Y) * h.X + math.abs(c.UpVector.Y) * h.Y + math.abs(c.LookVector.Y) * h.Z) * 0.8
-					if under < low then low, at = under, c.Position end
-				end
-				if not at then break end
-				local arm = at - pivot
-				local axis = arm:Cross(up)
-				if axis.Magnitude < 0.05 then break end
-				local turn = CFrame.new(pivot) * CFrame.fromAxisAngle(axis.Unit, math.min(0.6, -low / math.max(0.5, axis.Magnitude))) * CFrame.new(-pivot)
-				for _, p in limb.parts do p.CFrame = turn * p.CFrame end
+	for _, limb in self.limbs do
+		local pivot = (limb.on.CFrame * limb.a).Position
+		for _ = 1, 2 do
+			local low, at = 0, nil :: Vector3?
+			for _, p in limb.parts do
+				local c, h = p.CFrame, p.Size / 2
+				local under = c.Y - (math.abs(c.RightVector.Y) * h.X + math.abs(c.UpVector.Y) * h.Y + math.abs(c.LookVector.Y) * h.Z) * 0.8
+				if under < low then low, at = under, c.Position end
 			end
+			if not at then break end
+			local arm = at - pivot
+			local axis = arm:Cross(Vector3.yAxis)
+			if axis.Magnitude < 0.05 then break end
+			local turn = CFrame.new(pivot) * CFrame.fromAxisAngle(axis.Unit, math.min(0.6, -low / math.max(0.5, axis.Magnitude))) * CFrame.new(-pivot)
+			for _, p in limb.parts do p.CFrame = turn * p.CFrame end
 		end
 	end
 	for _, e in self.extras do e.part.CFrame = e.on.CFrame * e.off end
+	local seen = hide and 1 or 0
+	if self.seen ~= seen then
+		self.seen = seen
+		for _, d in self.skull do d.LocalTransparencyModifier = seen end
+	end
+end
+
+-- HE TAKES YOUR HEAD.  plan, u: which second of it (Kill).  mine: it is your own head, and you are in it
+function Limp:torn(plan: Kill.Plan, u: number, mine: boolean?)
+	local pose: { [string]: CFrame } = {}
+	local wave = function(speed: number, seed: number): number return math.noise(u * speed, seed) * 2 end
+	local hang, over = Kill.body(plan, u)
+	local w = ss(u / 0.2)
+	local off = u - Kill.RIP + 0.09
+	-- your legs kick at nothing, your hands are at his arm.  At every pull all of it goes stiff.  And then there is nobody in it
+	local stiff = math.exp(-((u - Kill.PULL - 0.09) / 0.1) ^ 2) + math.exp(-((u - Kill.AGAIN - 0.09) / 0.1) ^ 2) + math.exp(-((u - Kill.RIP) / 0.09) ^ 2)
+	local kick = ss((u - 0.2) / 0.25) * (1 - ss(off / 0.1)) * (1 - 0.8 * math.min(1, stiff))
+	local alive = 1 - ss(off / 0.16)
+	local limp = 1 - alive
+	local swing = off > 0 and math.exp(-off * 2.4) * math.sin(off * 9) or 0
+	local flung = math.sin(math.clamp(over * 1.15, 0, 1) * math.pi) -- falling, the arms come after
+	local lies = ss((over - 0.55) / 0.45)
+	for _, s in { 1, -1 } do
+		local n = s == 1 and "Right" or "Left"
+		-- your arms and legs are one piece each: they point to where the hand or the foot would be if they bent
+		local knee = CFrame.Angles(rad((-28 - 34 * (1 + math.sin(u * 16 + s * 1.5 + 1))) * kick - 30 * flung * limp), 0, 0)
+		local elbow = CFrame.Angles(rad((26 + 20 * wave(6, s + 9)) * alive), 0, 0)
+		pose[n .. "Hip"] = CFrame.Angles(rad((14 + 44 * math.sin(u * 16 + s * 1.5)) * kick + 10 * swing * limp - 8 * stiff * alive + 34 * limp * (1 - lies) * flung), 0, rad(6 * s * alive + (s == 1 and 7 or 15) * s * lies)) * CFrame.new():Lerp(knee, 0.5)
+		pose[n .. "Shoulder"] = CFrame.Angles(rad((128 + 16 * wave(5, s + 4)) * alive * ss((u - 0.1) / 0.3) + (16 * swing + 118 * flung) * limp), 0, rad(-16 * s * alive + (s == 1 and 62 or 38) * s * lies)) * CFrame.new():Lerp(elbow, 0.5)
+	end
+	pose.Neck = CFrame.Angles(rad(10), 0, 0)
+	self:put(self.from:Lerp(hang, w), pose, w, ss(u / 0.28), off > 0 and Limp.head(plan, u) or nil, mine == true and u < Kill.OFF)
+end
+
+-- your head, once it is off: in his hand, and after that on the floor
+local OPENS = Kill.OFF + 0.3
+function Limp.head(plan: Kill.Plan, u: number): CFrame
+	local held = Kill.lens(plan, math.min(u, OPENS)) * CFrame.Angles(0, math.pi, 0) * CFrame.Angles(rad(8), 0, rad(9 * math.exp(-math.max(0, u - Kill.RIP) * 2) * math.sin(u * 11)))
+	local t = u - OPENS
+	if t <= 0 then return held end
+	-- past the rest of you, and it rolls out
+	local high = held.Y - 0.6
+	local lands = math.sqrt(2 * high / 52)
+	local dx, dz = plan.rx - held.X, plan.rz - held.Z
+	local far = math.max(0.1, math.sqrt(dx * dx + dz * dz))
+	local gone = t < lands and 0.62 * t / lands or 1 - 0.38 * math.exp(-(t - lands) * 3.2)
+	local s = t - lands
+	local y = s < 0 and high - 26 * t * t or s < 0.26 and 26 * s * (0.26 - s) * 1.6 or 0
+	return CFrame.new(held.X + dx * gone, 0.6 + y, held.Z + dz * gone) * CFrame.fromAxisAngle(Vector3.new(dz / far, 0, -dx / far), gone * far * 1.6) * held.Rotation
+end
+
+-- IT TURNS YOUR HEAD ROUND.  at: where you stood and where it stands (Tall.spot).  Onto your knees, and then onto your chest.  Your face looks at the ceiling
+function Limp:snapped(at: any, u: number, mine: boolean?)
+	local pose: { [string]: CFrame } = {}
+	local cf, sink, over = Tall.body(at, u)
+	local w = ss(u / 0.07)
+	local turned = ss((u - Tall.SNAP) / 0.06)
+	local t = math.max(0, u - Tall.LET)
+	local lies = ss((over - 0.6) / 0.4)
+	pose.Neck = CFrame.Angles(0, rad(172) * turned, 0) * CFrame.Angles(rad(-12 * turned), 0, rad(24 * turned + 9 * math.exp(-t * 3) * math.sin(t * 15)))
+	local jerk = math.exp(-((u - Tall.SNAP - 0.03) / 0.05) ^ 2)
+	for _, s in { 1, -1 } do
+		local n = s == 1 and "Right" or "Left"
+		pose[n .. "Hip"] = CFrame.Angles(rad(-90 * sink + 90 * over + 14 * jerk), 0, rad((s == 1 and 5 or 11) * s * (sink + lies) / 2))
+		pose[n .. "Shoulder"] = CFrame.Angles(rad(38 * jerk + 55 * math.sin(math.clamp(over * 1.1, 0, 1) * math.pi) + (s == 1 and 150 or 12) * lies), 0, rad(s * (30 * jerk + (s == 1 and 24 or 16) * lies)))
+	end
+	self:put(self.from:Lerp(cf, w), pose, w, ss(u / 0.08), nil, mine == true and u < Tall.OFF)
 end
 
 function Limp:drop()
+	self.copy:Destroy()
+end
+-- it never happened: they get their own body back
+function Limp:undo()
+	for _, d in self.hid do d.LocalTransparencyModifier = 0 end
 	self.copy:Destroy()
 end
 

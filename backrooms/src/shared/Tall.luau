@@ -11,9 +11,8 @@ Tall.TURN = 1.3 -- seconds from looking like your friend to this
 Tall.BACK = 1.1 -- and back again
 Tall.RUN = 23 -- studs a second: your own run, and not a bit less
 Tall.STAND = 5.2 -- how far from you it stands when it has you
-Tall.STROLL = 9 -- how fast it walks off
--- the end, in seconds: your camera falls; what stands there is you; you walk off; no signal; the next tape
-Tall.DROP, Tall.SWAP, Tall.GO, Tall.OFF, Tall.DONE = 2.15, 3.35, 4.45, 6.5, 8.6
+-- the end, and there is hardly anything of it: its hands are at your head, and it is turned round.  No signal.  It lets go of you; the next tape
+Tall.SNAP, Tall.OFF, Tall.LET, Tall.DONE = 0.1, 0.36, 0.42, 2.5
 local FLOOR = -3
 export type State = { phase: number, run: number, foot: number }
 export type Look = { grown: number, bow: number, reach: number, tilt: number, yaw: number, pitch: number, aim: Vector3? }
@@ -108,7 +107,7 @@ function Tall.pose(s: State, l: Look): ({ [string]: CFrame }, { [string]: Vector
 	return pose, size
 end
 
--- where it stands when it has reached somebody at px, pz coming from hx, hz: as straight on as it can, and with room behind it to walk off afterwards.  x, z, yaw
+-- where it stands when it has reached somebody at px, pz coming from hx, hz: as straight on as it can.  x, z, yaw
 function Tall.spot(px: number, pz: number, hx: number, hz: number): (number, number, number)
 	local dx, dz = px - hx, pz - hz
 	local yaw = math.atan2(-dx, -dz)
@@ -118,14 +117,20 @@ function Tall.spot(px: number, pz: number, hx: number, hz: number): (number, num
 		local ux, uz = sin(way), cos(way)
 		local sx, sz = px + ux * Tall.STAND, pz + uz * Tall.STAND
 		if Place.wet(sx, sz) or not Place.clear(px, pz, sx, sz, 0.9) then continue end
-		local score = -math.ceil(i / 2) * 0.5
-		for far = 6, 18, 6 do
-			if Place.clear(sx, sz, sx + ux * far, sz + uz * far, 1.1) then score += 2 else break end
-		end
+		local score = -math.ceil(i / 2)
 		if score > best then best, x, z, a = score, sx, sz, way end
 	end
 	return x, z, a
 end
--- how far it has walked off by then
-function Tall.gone(u: number): number return math.clamp(u - Tall.GO, 0, Tall.OFF - Tall.GO) * Tall.STROLL end
+-- the rest of you, u seconds after the touch: the middle of it, how far your knees have gone (0 to 1), and how far over you are (1: on your chest)
+function Tall.body(at: any, u: number): (CFrame, number, number)
+	local t = u - Tall.LET
+	local lift = 0.35 * ss(u / 0.08) * (1 - math.clamp(t / 0.1, 0, 1) ^ 2)
+	local sink = math.clamp(t / 0.28, 0, 1) ^ 2
+	local over = math.clamp((t - 0.22) / 0.32, 0, 1) ^ 2
+	local since = t - 0.54
+	if since > 0 then over -= 0.05 * math.exp(-since * 9) * math.abs(sin(since * 15)) end
+	local hip = 2 - 1.5 * sink + lift
+	return CFrame.new(at.px, hip, at.pz) * CFrame.Angles(0, at.yaw + pi, 0) * CFrame.Angles(-pi / 2 * over, 0, 0) * CFrame.new(0, 1, 0), sink, over
+end
 return Tall

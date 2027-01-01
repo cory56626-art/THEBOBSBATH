@@ -1,5 +1,5 @@
--- PLACE=game.rbxl PART=1 lune run tests/play/familiar.luau (1: your friend, 2: not your friend, 3: you run, 4: somebody else, 5: its hands, and you die) : the Familiar from beginning to end on a real screen: somebody you know joins, comes along, stops pretending, has you, and walks
--- off looking like you.  In between Remainder comes, and it runs with you
+-- PLACE=game.rbxl PART=1 lune run tests/play/familiar.luau (1: your friend, 2: not your friend, 3: you run, 4: somebody else, 5: its hands, and you die) : the Familiar from beginning to end on a real screen: somebody you know joins, comes along, stops pretending, and has you.
+-- In between Remainder comes, and it runs with you
 local process, roblox = require("@lune/process"), require("@lune/roblox")
 local V, CF = roblox.Vector3, roblox.CFrame
 local Fam, Brain
@@ -174,24 +174,32 @@ t = 0
 local cam = e.camera
 while Show.mode ~= "catch" and t < 12 do run(1 / 60) t += 1 / 60 end
 check(Show.mode == "catch", "it has you after %.1f s", t)
-run(1.4)
-local d = (cam.CFrame.Position - Show.head).Magnitude
-check(d < 2.4 and d > 0.9, "its face is %.1f studs from yours", d)
-check(cam.CFrame.LookVector:Dot((Show.head - cam.CFrame.Position).Unit) > 0.95, "and you look right at it")
-run(Tall.SWAP - 1.4 + 0.3)
-check(cam.CFrame.Position.Y < 0.8, "your camera lies on the floor (%.2f)", cam.CFrame.Position.Y)
-m = body()
-check(m and math.abs(size(m, "Left Leg") - 2) < 0.01, "what stands there is an ordinary body again")
-local a = Show.now().at
-local s0 = math.sqrt((Show.x - a.px) ^ 2 + (Show.z - a.pz) ^ 2)
-run(Tall.OFF - Tall.SWAP - 0.5)
-local s1 = math.sqrt((Show.x - a.px) ^ 2 + (Show.z - a.pz) ^ 2)
-check(s1 > s0 + 8, "and it walks off: %.0f studs, then %.0f", s0, s1)
-local at2 = (Show.head)
-run(4)
+-- and it is over before you know it
+local function blue() for _, d in e.unwrap(e.player:FindFirstChild("PlayerGui")):GetDescendants() do if d.Name == "Blue" then return d.Visible end end return nil end
+local near, turned, before, off = 99, 0, cam.CFrame.LookVector, nil
+for i = 1, 40 do
+	run(1 / 60)
+	if not off then
+		near = math.min(near, (cam.CFrame.Position - Show.head).Magnitude)
+		turned = math.max(turned, math.deg(math.acos(math.clamp(cam.CFrame.LookVector:Dot(before), -1, 1))))
+		if blue() then off = i / 60 end
+	end
+end
+check(near < 2.6, "its face is %.1f studs from yours", near)
+check(turned > 120, "your head goes round: %.0f degrees", turned)
+check(off ~= nil and off < 0.5, "no signal after %.2f s", off or -1)
+local function lying() for _, m in e.game:GetService("Workspace"):GetChildren() do if m.Name == "Body" and m:FindFirstChild("Torso") and not m.Torso:FindFirstChildOfClass("Motor6D") or m.Name == "Body" and m:FindFirstChild("Torso") and m.Torso.Anchored then return m end end return nil end
+run(0.6)
+local left = lying()
+check(left ~= nil and left.Torso.CFrame.Position.Y < 0.9 and left.Torso.CFrame.Position.Y > 0.3, "what is left of you lies on the floor (%.2f)", left and left.Torso.CFrame.Position.Y or -1)
+check(left ~= nil and left.Head.CFrame.LookVector:Dot(left.Torso.CFrame.LookVector) < -0.5, "with its face on the wrong side")
+run(2.6)
 check(tostring(cam.CameraType):find("Custom") ~= nil, "the next tape")
 check(Show.mode == "none" and fam_.mode == "none", "and it isn't there any more (%s)", Show.mode)
-check(Show.mode == "none" and body() == nil and #news == 1, "gone, and not a word about it")
+check(lying() ~= nil, "but you still lie there")
+run(95)
+check(lying() == nil, "and after a while you don't")
+check(#news == 1, "gone, and not a word about it")
 done()
 end
 if PART == 5 then
@@ -241,9 +249,11 @@ if PART == 4 then
 	check(Show.mode == "turn" or Show.mode == "chase", "it turns on them (%s)", Show.mode)
 	t = 0 while Show.mode ~= "catch" and t < 12 do run(0.1) t += 0.1 end
 	check(Show.mode == "catch" and not tostring(e.camera.CameraType):find("Scriptable"), "it has them, and your own picture goes on")
-	run(Tall.SWAP + 0.5)
-	local m = body()
-	check(m ~= nil and math.abs(size(m, "Left Leg") - 2) < 0.01 and e.mate.Character.Head.LocalTransparencyModifier == 1, "then there is only one of them")
+	run(1.6)
+	local there, floor = 0, 9
+	for _, m in e.game:GetService("Workspace"):GetChildren() do if m.Name == "Body" and m:FindFirstChild("Torso") and m.Torso.Anchored then there += 1 floor = m.Torso.CFrame.Position.Y end end
+	check(there == 1 and floor < 0.9, "and they lie there (%d, %.2f studs high)", there, floor)
+	check(e.mate.Character.Head.LocalTransparencyModifier == 1, "once, not twice")
 	run(8) check(e.mate.Character ~= nil and not his().Anchored, "they wake up somewhere else")
 	e:leave2() run(1)
 	done()

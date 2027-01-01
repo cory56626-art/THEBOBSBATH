@@ -26,7 +26,8 @@ local Ears = require(Client:WaitForChild("Ears"))
 local Eyes = require(Client:WaitForChild("Eyes"))
 local Lamps = require(Client:WaitForChild("Lamps"))
 local Halls = require(Client:WaitForChild("Halls"))
-local Limp = require(Client:WaitForChild("Limp"))
+local Remains = require(Client:WaitForChild("Remains"))
+local Ends = require(Client:WaitForChild("Ends"))
 local Body = require(Client:WaitForChild("Body"))
 local Legs = require(Client:WaitForChild("Legs"))
 local Mood = require(Client:WaitForChild("Mood"))
@@ -91,7 +92,7 @@ Power.read(net:GetAttribute("Power") or "", -99)
 -- everything he needs is on your device before you wake up, so he never shows up half loaded
 do
 	local need: { Instance } = { body, rooms:WaitForChild("Carpet"), rooms:WaitForChild("Ceiling") }
-	for _, list in { heard, Halls.samples(), Mood.load(), Feet.load(), Creaks.load(), Sips.load(), Stretch.load(), click } do
+	for _, list in { heard, Halls.samples(), Mood.load(), Feet.load(), Creaks.load(), Sips.load(), Stretch.load(), Ends.load(), click } do
 		for _, s in list do table.insert(need, s) end
 	end
 	local ready = false
@@ -106,10 +107,18 @@ end
 
 local began = workspace:GetServerTimeNow()
 local speed = 0
-local held: { at: any, from: CFrame, since: number, sure: boolean, off: boolean, tall: boolean?, fell: boolean? }? = nil
-local limp: any = nil -- the body he has, yours or somebody else's
+local held: { at: any, from: CFrame, since: number, sure: boolean, off: boolean, tall: boolean?, body: any }? = nil
 local fresh = 0 -- when this tape began, for the fade in
 
+
+-- somebody else gets caught, and you may be looking at it
+local function other(id: number, how: string, at: any, u: number, eye: Vector3)
+	local p = Players:GetPlayerByUserId(id)
+	local c = p and p.Character
+	if p == me or not c then return end
+	local one = Remains.of(c) or u < 3 and Remains.begin(c, how, at, false)
+	if one then Remains.step(one, u, eye) end
+end
 
 local function parts(): (BasePart?, Humanoid?, Model?)
 	local c = me.Character
@@ -134,13 +143,10 @@ local function wakeUp(tape: number)
 	fear, wind, gait, pulse = Pace.calm(), Pace.fresh(), Gait.new(), 0
 	Torch.set(false)
 	Torch.again()
+	-- what is left of you stays where it is
+	for _, one in Remains.all do one.mine = false end
 	held = nil
 	Him.release()
-	Familiar.release()
-	if limp then
-		limp:drop()
-		limp = nil
-	end
 	Eyes.forget()
 	Legs.stop()
 	Legs.crouch(false)
@@ -161,8 +167,8 @@ end
 local function reached(at: any, since: number, sure: boolean)
 	if held then return end
 	local cam = workspace.CurrentCamera
-	held = { at = at, from = cam.CFrame, since = since, sure = sure, off = false }
-	Body.drop() -- from here on it is Limp's
+	held = { at = at, from = cam.CFrame, since = since, sure = sure, off = false, body = nil }
+	Body.drop() -- from here on it is one of the Remains
 	Torch.set(false)
 	Feet.hush()
 	Him.take({ since = since, x = at.x, z = at.z, yaw = at.yaw })
@@ -176,9 +182,10 @@ end
 local function kept(at: any, since: number, sure: boolean)
 	if held then return end
 	local cam = workspace.CurrentCamera
-	held = { at = at, from = cam.CFrame, since = since, sure = sure, off = false, tall = true, fell = false }
+	held = { at = at, from = cam.CFrame, since = since, sure = sure, off = false, tall = true, body = nil }
 	Body.drop()
 	Torch.set(false)
+	Feet.hush()
 	Familiar.take(at, since)
 	Screen.play(false)
 	Menu.play(false)
@@ -309,88 +316,41 @@ RunService:BindToRenderStep("Tape", Enum.RenderPriority.Camera.Value + 1, functi
 	local age = Him.time - n.since
 
 	local h = held
-	if h and h.tall then
-		local u = serverNow - h.since
-		if not h.sure and u > 1.2 then
-			held = nil
-			wakeUp(tape)
-			return
-		end
-		if u < Tall.OFF then Familiar.film(cam, h.at, h.from, u, serverNow % 1000) end
-		-- you can't be seen in your own picture
-		if character then
-			for _, d in character:GetDescendants() do
-				if d:IsA("BasePart") or d:IsA("Decal") then d.LocalTransparencyModifier = 1 end
-			end
-		end
-		Screen.dim(0)
-		if u < Tall.DROP then
-			Feet.heart(1)
-		elseif not h.fell then
-			h.fell = true
-			Feet.hush()
-			Ears.fell()
-		end
-		-- the picture jumps when it lands, and once more.  After that it is somebody else who stands there
-		local land, swap = u - Tall.DROP - 0.36, u - Tall.SWAP
-		Screen.blue(land > 0 and land < 0.05 or swap > -0.05 and swap < 0.09 or u >= Tall.OFF)
-		if u >= Tall.OFF and not h.off then
-			h.off = true
-			Ears.quiet(true)
-			local lasted = h.since - began
-			longest = math.max(longest, lasted)
-			Screen.last(tape, lasted, longest)
-		end
-	elseif h then
-		local u = Him.time - h.since
+	if h then
+		-- THE END.  Remainder's (Kill) or the Familiar's (Tall)
+		local u = (h.tall and serverNow or Him.time) - h.since
 		if not h.sure and u > 1.2 then
 			-- the server says no (somebody else was faster): give you your eyes back
+			if h.body then Remains.undo(h.body) end
 			held = nil
 			wakeUp(tape)
 			return
 		end
-		local plan = Him.plan
-		local stomp = plan and plan.stomp
-		if u < Kill.SLAM or not stomp then
-			Eyes.held(cam, Him.mine, h.from, math.min(u, Kill.SLAM - 0.01), serverNow % 1000, Him.head)
-			Screen.dim(0)
-		elseif u < stomp then
-			if not limp and character then limp = Limp.new(character) end
-			local d = (cam.CFrame.Position - at).Magnitude
-			Eyes.lying(cam, plan, u, Him.playing, Him.age, Him.from, d)
-			-- the picture drops out when it hits the floor, and goes dark under his foot
-			local hit = u - Kill.SLAM
-			Screen.blue(hit > 0.05 and hit < 0.09)
-			Screen.dim(hit < 0.05 and 1 or math.clamp((u - stomp + 0.05) / 0.05, 0, 1))
+		local off = if h.tall then Tall.OFF else Kill.OFF
+		if not h.body and character then h.body = Remains.begin(character, h.tall and "snap" or "rip", h.tall and h.at or Him.plan, true) end
+		if h.body then
+			if not h.tall then h.body.at = Him.plan end
+			Remains.step(h.body, u, cam.CFrame.Position)
+		end
+		Screen.dim(0)
+		if u < off then
+			if h.tall then Familiar.film(cam, h.at, h.from, u, serverNow % 1000) else Eyes.held(cam, Him.plan, h.from, u, serverNow % 1000, Him.head) end
+			if not h.tall then Ears.step(dt, cam.CFrame.Position, at.X, at.Z, Him.playing, Him.age, Him.from) end
 		elseif not h.off then
 			h.off = true
-			Ears.crushed()
+			Ears.stop()
 			Ears.quiet(true)
-			Screen.dim(1)
+			Screen.blue(true)
 			local lasted = h.since - began
 			longest = math.max(longest, lasted)
 			Screen.last(tape, lasted, longest)
-			Screen.blue(true)
 		end
-		if limp and plan and stomp then limp:step(plan, u, dt, Him.hand, Eyes.lens(plan, u)) end
-		if not h.off then Ears.step(dt, cam.CFrame.Position, at.X, at.Z, Him.playing, Him.age, Him.from, u < Kill.SLAM + 0.7) end
 	else
 		local eye = cam.CFrame.Position
-		if n.mode == "catch" then
-			-- somebody else
-			local p = Players:GetPlayerByUserId(n.who)
-			local c = p and p.Character
-			if c and c ~= character and (not limp or limp.of ~= c) then
-				if limp then limp:drop() end
-				limp = Limp.new(c)
-			end
-			local plan = Him.plan
-			if limp and plan and (plan.stomp or age < Kill.TURN - 0.1) then limp:step(plan, age, dt, Him.hand, Eyes.lens(plan, age)) end
-		elseif limp and limp.of.Parent == nil then
-			limp:drop()
-			limp = nil
-		end
-		Ears.ending(n.mode == "catch" or n.mode == "halt" and n.after ~= nil)
+		-- somebody else's
+		if n.mode == "catch" and Him.plan then other(n.who, "rip", Him.plan, age, eye) end
+		local f = Familiar.now()
+		if f.mode == "catch" and f.at then other(f.who, "snap", f.at, serverNow - Familiar.LATE - f.since, eye) end
 		Ears.step(dt, eye, at.X, at.Z, Him.playing, Him.age, Him.from)
 		if n.mode == "run" and age > 0.2 and root then
 			local p = root.Position
@@ -437,6 +397,7 @@ RunService:BindToRenderStep("Tape", Enum.RenderPriority.Camera.Value + 1, functi
 		Screen.dim(math.max(1 - math.clamp((os.clock() - fresh - 0.15) / 0.7, 0, 1), root and math.clamp((-3 - root.Position.Y) / 9, 0, 1) or 0))
 		Screen.clock(serverNow - began)
 	end
+	Remains.tend(dt, cam.CFrame.Position)
 	local jump = (cam.CFrame.Position - eyeWas).Magnitude > 20
 	eyeWas = cam.CFrame.Position
 	local going = root and root.AssemblyLinearVelocity or Vector3.zero

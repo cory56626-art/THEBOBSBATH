@@ -7,7 +7,7 @@ Look.STANDS = 0.35 -- he finishes stopping before he starts to look round
 
 -- how long he looks at one spot, how long it takes him to turn there, and how far round he goes (from, to), in degrees
 local HOW: { [string]: { number } } = {
-	halt = { 0.82, 0.42, 58, 96 }, rest = { 1.15, 0.6, 50, 92 }, stand = { 1.5, 0.8, 30, 80 },
+	done = { 1.3, 0.7, 40, 88 }, halt = { 0.82, 0.42, 58, 96 }, rest = { 1.15, 0.6, 50, 92 }, stand = { 1.5, 0.8, 30, 80 },
 	prowl = { 0.74, 0.44, 18, 62 }, walk = { 1.55, 0.95, 16, 66 },
 }
 
@@ -20,7 +20,7 @@ end
 function Look.at(mode: string, t: number, count: number): number
 	local h = HOW[mode]
 	if not h then return 0 end
-	if mode == "halt" or mode == "rest" then t -= Look.STANDS end
+	if mode == "halt" or mode == "rest" or mode == "done" then t -= Look.STANDS end
 	if t <= 0 then return 0 end
 	local n = math.floor(t / h[1])
 	local first = chance(count, 7) < 0.5 and 1 or -1

@@ -1,12 +1,11 @@
 --!strict
 -- The Familiar on your screen (server Familiar, shared Tall).  While it pretends it is one more body in Others: the same steps, the same flashlight, the same way of walking,
--- so there is nothing to tell them apart by.  And the end, when it has you: that is filmed like everything else.
+-- so there is nothing to tell them apart by.  And the end, when it has you, which is over at once.
 local Players = game:GetService("Players")
 local Looks = game:GetService("ReplicatedStorage"):WaitForChild("Looks")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Gait = require(Shared:WaitForChild("Gait"))
 local Place = require(Shared:WaitForChild("Place"))
-local Power = require(Shared:WaitForChild("Power"))
 local Tall = require(Shared:WaitForChild("Tall"))
 local Others = require(script.Parent:WaitForChild("Others"))
 local Feet = require(script.Parent:WaitForChild("Feet"))
@@ -46,7 +45,6 @@ local tall = Tall.new()
 local was: { at: number, x: number, z: number }? = nil
 local vx, vz = 0, 0
 local tipped, shrunk = 0, -99
-local hid: Model? = nil -- whoever it has become: they aren't there any more
 
 -- a body of its own, held up by nothing but us
 local function take(from: Model): Body?
@@ -165,9 +163,8 @@ local function draw(dt: number, serverNow: number, ear: Vector3)
 		if now_.mode == "none" then
 			drop()
 			table.clear(trail)
-			hid = nil
 		elseif now_.mode == "here" then
-			hid, Familiar.grown = nil, 0
+			Familiar.grown = 0
 			tall = Tall.new()
 			local from = Looks:FindFirstChild(now_.look) or Looks:WaitForChild(now_.look, 5)
 			show(from)
@@ -184,24 +181,8 @@ local function draw(dt: number, serverNow: number, ear: Vector3)
 	local u = t - now_.since
 	local x, z, yaw, pitch, low, light = place(t)
 	if now_.mode == "catch" and now_.at then
-		-- by the clock, the same on every screen
 		local a = now_.at
-		if u > Tall.SWAP and not hid then
-			local p = Players:GetPlayerByUserId(now_.who)
-			hid = p and p.Character or nil
-			show(hid)
-			b = body :: Body
-		end
-		local far = Tall.gone(u)
-		x, z = a.x + math.sin(a.yaw) * far, a.z + math.cos(a.yaw) * far
-		yaw = a.yaw + math.pi * ss((u - Tall.GO + 0.45) / 0.4)
-		low, light = false, u > Tall.GO - 0.1 and Power.level(x, z) < 0.45
-		pitch = -0.62 * ss((u - Tall.SWAP - 0.25) / 0.35) * (1 - ss((u - Tall.GO + 0.45) / 0.3))
-	end
-	if hid then
-		for _, d in hid:GetDescendants() do
-			if d:IsA("BasePart") or d:IsA("Decal") then d.LocalTransparencyModifier = 1 end
-		end
+		x, z, yaw, pitch, low, light = a.x, a.z, a.yaw, 0, false, false
 	end
 	b = b :: Body
 	local w = was
@@ -223,7 +204,7 @@ local function draw(dt: number, serverNow: number, ear: Vector3)
 	local grown = 0
 	if now_.mode == "turn" then grown = math.clamp(u / Tall.TURN, 0, 1)
 	elseif now_.mode == "chase" then grown = 1
-	elseif now_.mode == "catch" then grown = u < Tall.SWAP and 1 or 0
+	elseif now_.mode == "catch" then grown = 1
 	elseif now_.mode == "leave" and Familiar.grown > 0 then grown = math.min(Familiar.grown, 1 - math.clamp((t - shrunk - 0.35) / Tall.BACK, 0, 1)) end
 	Familiar.grown = grown
 	fade(b, ss(grown * 1.15))
@@ -243,16 +224,18 @@ local function draw(dt: number, serverNow: number, ear: Vector3)
 	local target = Players:GetPlayerByUserId(now_.who)
 	local who = target and target.Character and target.Character:FindFirstChild("Head") :: BasePart?
 	local eye = now_.who == (Players.LocalPlayer :: Player).UserId and ear or who and who.Position or ear
-	local has = now_.mode == "catch" and math.clamp(1 - (u - Tall.DROP + 0.1) / 0.55, 0, 1) or 0
-	local bow = has > 0 and ss(u / 0.24) * ss(has) or 0
+	-- at your head before you know it; then it lets go, and looks at what lies there
+	local has = now_.mode == "catch" and ss((u + 0.03) / 0.09) or 0
+	local hands = has * (1 - ss((u - Tall.LET) / 0.4))
+	local bow = has * (1 - 0.35 * ss((u - Tall.LET) / 0.9))
 	local close = now_.mode == "chase" and ss((15 - d) / 9) * 0.55 or 0
 	local head = b.p.root.CFrame:PointToObjectSpace(eye)
 	local hy = (b.m:FindFirstChild("Head") :: BasePart).Position.Y - 3
-	local want = now_.mode == "catch" and 1.9 * Tall.hitch((u - 0.75) / 1.15, 4) * has or now_.mode == "chase" and 0.34 or 0.2 * grown
+	local want = now_.mode == "catch" and 0.34 + 1.1 * Tall.hitch((u - 0.6) / 1.1, 3) or now_.mode == "chase" and 0.34 or 0.2 * grown
 	tipped += (want - tipped) * (1 - math.exp(-dt * 14))
 	local flat = math.sqrt(head.X ^ 2 + head.Z ^ 2)
 	local pose = shaped(b, {
-		grown = grown, bow = bow, reach = math.max(bow, close), tilt = tipped,
+		grown = grown, bow = bow, reach = math.max(hands, close), tilt = tipped,
 		yaw = math.clamp(math.atan2(-head.X, -head.Z), -1.2, 1.2), pitch = math.clamp(math.atan2(head.Y - hy, math.max(0.5, flat)), -1, 0.6), aim = head,
 	})
 	Familiar.head = (b.p.root.CFrame * pose.Head).Position
@@ -273,39 +256,20 @@ function Familiar.take(at: any, since: number)
 end
 -- the server has seen it too: its clock counts from here on
 function Familiar.sure(info: any) now_.count = math.max(now_.count, info.count) end
--- it never happened
-function Familiar.release() hid = nil end
-
--- THE END, u seconds after it reached you.  Its face, as near as it goes; your camera on the floor; and then somebody gets up and walks away.  from: where your camera was
+-- THE END, u seconds after it reached you: its face, its hands on both sides of yours, and then you look down your own back.  from: where your camera was
 function Familiar.film(cam: Camera, at: any, from: CFrame, u: number, clock: number)
-	local sx, sz = math.sin(at.yaw), math.cos(at.yaw)
 	local eye = Vector3.new(at.px, 4.5, at.pz)
-	if u < Tall.DROP then
-		local head = Familiar.head
-		local near = ss((u - 0.3) / 1.5)
-		local p = eye:Lerp(Vector3.new(head.X, head.Y - 0.05, head.Z) - Vector3.new(sx, 0, sz) * 1.5, 0.35 + 0.6 * near)
-		local wild = math.exp(-u / 0.11) + 0.05 + 0.1 * near
-		local function shake(seed: number): number return math.noise(clock * 11, seed) * wild end
-		local view = CFrame.lookAt(p + Vector3.new(shake(3), shake(13), shake(23)) * 0.4, head) * CFrame.Angles(shake(33) * 0.1, shake(43) * 0.1, shake(53) * 0.25)
-		local w = ss(u / 0.17)
-		cam.CFrame = w < 1 and from:Lerp(view, w) or view
-		cam.FieldOfView = 66 - 12 * near
-		return
-	end
-	local side = math.floor(at.px * 7 + at.pz * 3) % 2 == 0 and 1 or -1
-	local rest = CFrame.new(at.px - sx * 0.8 + sz * 0.5 * side, 0.42, at.pz - sz * 0.8 - sx * 0.5 * side) * CFrame.Angles(0, at.yaw + math.pi, 0) * CFrame.Angles(math.rad(19), 0, 0) * CFrame.Angles(0, 0, side * math.rad(9))
-	local k = (u - Tall.DROP) / 0.52
-	if k < 1 then
-		local go = 1 - (1 - k) ^ 1.6
-		local hop = k < 0.66 and 0 or 0.4 * 4 * ((k - 0.66) / 0.34) * (1 - (k - 0.66) / 0.34)
-		local left = (1 - k) ^ 1.4
-		local fall = math.clamp(k / 0.66, 0, 1) ^ 2
-		cam.CFrame = CFrame.new(eye.X + (rest.X - eye.X) * go, eye.Y + (rest.Y - eye.Y) * fall + hop, eye.Z + (rest.Z - eye.Z) * go) * rest.Rotation * CFrame.Angles(4.4 * left, 1.1 * left, -3.2 * left * side)
-	else
-		local s = u - Tall.DROP - 0.52
-		cam.CFrame = rest * CFrame.Angles(0, 0, math.exp(-s * 5) * math.cos(s * 19) * 0.08)
-	end
-	cam.FieldOfView = 70
+	local head = Familiar.head
+	local to = (head - eye)
+	local p = eye + to * math.clamp(1 - 1.7 / math.max(0.1, to.Magnitude), 0, 1) * 0.8 * ss(u / 0.09)
+	local function shake(seed: number): number return math.noise(clock * 14, seed) * 0.05 end
+	local view = CFrame.lookAt(p, head) * CFrame.Angles(shake(33), shake(43), 0)
+	local w = ss(u / 0.06)
+	local round = ss((u - Tall.SNAP) / 0.08)
+	-- over your own shoulder, and all the way round
+	local back = CFrame.new(eye + Vector3.new(0, 0.75, 0) + Vector3.new(-math.sin(at.yaw), 0, -math.cos(at.yaw)) * -0.55) * CFrame.Angles(0, at.yaw + math.pi - math.rad(172) * round, 0) * CFrame.Angles(-0.95 * round, 0, 0) * CFrame.Angles(0, 0, 0.42 * round)
+	cam.CFrame = (w < 1 and from:Lerp(view, w) or view):Lerp(back, round)
+	cam.FieldOfView = 66 - 6 * ss(u / 0.09) + 20 * round
 end
 Familiar.LATE = LATE
 Familiar.now = function(): any return now_ end

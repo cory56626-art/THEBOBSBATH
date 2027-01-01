@@ -11,7 +11,7 @@ local e = require("./world")(process.env.PLACE or "game.rbxl", { before = functi
 end })
 local Him = e:require(e.client.Him, "client")
 local Place = e:require(e.game:GetService("ReplicatedStorage").Shared.Place, "client")
-local HIS = { run = true, walk = true, prowl = true, slam = true, tread = true, scream = true, kill = true, drag = true, stomp = true }
+local HIS = { run = true, walk = true, prowl = true, slam = true, tread = true, scream = true }
 local t, bad = 40 / 60, 0
 local first, here, seen, hunted, near = nil, nil, nil, nil, math.huge
 local function wrong(...) bad += 1 if bad < 6 then print(string.format("  WRONG at %.1f s: ", t) .. string.format(...)) end end

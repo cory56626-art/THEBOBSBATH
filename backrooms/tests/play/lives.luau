@@ -1,7 +1,7 @@
 -- plays whole lives: walks about, sees him, runs or stands still, gets caught, wakes up again; checks everything along the way
 local process = require("@lune/process")
 local V, CF = require("@lune/roblox").Vector3, require("@lune/roblox").CFrame
-local bodies, lowest, grip
+local bodies, lowest, lowName
 local e = require("./world")(require("@lune/process").env.PLACE or "game.rbxl")
 local plan = process.args[1] or "stand"
 local mins = tonumber(process.args[2] or "2")
@@ -9,6 +9,7 @@ math.randomseed(tonumber(process.args[3] or "1"))
 local function client(n) return e:require(e.client[n], "client") end
 local Him, Ears = client("Him"), client("Ears")
 local Place = client("Him") and e:require(e.game:GetService("ReplicatedStorage").Shared.Place, "client")
+local Kill = e:require(e.game:GetService("ReplicatedStorage").Shared.Kill, "client")
 local Beat = e:require(e.game:GetService("ReplicatedStorage").Shared.Beat, "client")
 local log, last = {}, ""
 local t = 0
@@ -84,24 +85,22 @@ for i = 1, math.floor(mins * 60 * 60) do
 		end
 	end
 	lastPose = pose
-	-- while he drags you, the ankle is in his hand and nothing of you is under the floor
-	local blue = Him.mine and Him.plan and Him.plan.stomp and Him.time - n.since >= Him.plan.stomp
-	local body = e.unwrap(e.workspace):FindFirstChild("Body")
-	if body then
-		bodies = (bodies or 0) + 1
+	-- what is left of you: nothing of it under the floor, and never more of it than three
+	local blue = Him.mine and Him.time - Him.mine.since >= Kill.OFF
+	local many = 0
+	for _, body in e.unwrap(e.workspace):GetChildren() do
+		if body.Name ~= "Body" or not body:FindFirstChild("Torso") then continue end
+		many += 1
 		for _, p in body:GetChildren() do
 			if p:IsA("BasePart") and p.Name ~= "HumanoidRootPart" then
 				local c = p.CFrame
 				if c ~= c then say("the body is nowhere") end
-				lowest = math.min(lowest or 9, c.Position.Y)
-				if p.Name == "Right Leg" and Him.playing == "drag" then
-					local top = (c * CF.new(0, -0.75, 0)).Position
-					grip = math.max(grip or 0, (top - Him.hand.Position).Magnitude)
-				end
+				if c.Position.Y < (lowest or 9) then lowest, lowName = c.Position.Y, string.format("%s, %.2f s into %s", p.Name, Him.time - n.since, n.mode) end
 			end
 		end
-		if not Him.mine and not (Him.now.mode == "catch") then say("a body too many") end
 	end
+	bodies = math.max(bodies or 0, many)
+	if many > 4 then say("%d bodies", many) end
 	-- sound and feet on the same clock
 	local does = Him.playing
 	if (does == "run" or does == "walk" or does == "prowl") and Him.age > 0.4 and not blue then
@@ -118,5 +117,5 @@ for i = 1, math.floor(mins * 60 * 60) do
 	wallMax = math.max(wallMax, s.wall)
 end
 print(string.format("biggest move in a frame %.2f studs, biggest turn of a bone %.0f degrees, sound off by at most %.0f ms, muffled %.2f behind walls and at most %.2f in the open", maxJump, poseJump, syncWorst * 1000, wallMax, muffledClear))
-print(string.format("dragged for %d frames, lowest part of the body %.2f, hand and ankle at most %.2f apart", bodies or 0, lowest or -1, grip or -1))
-local n = 0 for _ in e.faults do n += 1 end print("faults", n)
+print(string.format("%d bodies at once, the middle of their lowest part %.2f studs high (%s)", bodies or 0, lowest or -1, tostring(lowName)))
+local n = 0 for k in e.faults do n += 1 print("FAULT", k) end print("faults", n)

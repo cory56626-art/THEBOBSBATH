@@ -166,7 +166,7 @@ while Him.now.mode ~= "catch" and t < 900 do
 end
 check(Him.now.mode == "catch", "he got you after %.0f s", t)
 run(0.3)
-check(copies() == 0, "he has you: your body makes way for the one he drags off")
+check(copies() == 0, "he has you: your body makes way for the one in his hands")
 run(3)
 local limp = false for _, d in e.workspace:GetChildren() do if d.Name == "Body" then limp = true end end
 check(limp and copies() == 0, "that one is there")

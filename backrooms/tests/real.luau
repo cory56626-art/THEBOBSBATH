@@ -41,7 +41,7 @@ local Clip = require(RS.Shared.Clip)
 local Beat = require(RS.Shared.Beat)
 local Place = require(RS.Shared.Place)
 local a = os.clock()
-for _, n in { "run", "prowl", "walk", "rest", "stand", "halt", "kill", "drag" } do Clip.load(n) end
+for _, n in { "run", "prowl", "walk", "rest", "stand", "halt", "kill" } do Clip.load(n) end
 say("clips unpacked in %.0f ms", (os.clock() - a) * 1000)
 a = os.clock()
 local worst = 0
@@ -125,8 +125,8 @@ for _, s in all do say("sound %-7s loaded %s, %.3f s", s.Name, tostring(s.IsLoad
 say("anything that didn't load: %s", #bad == 0 and "nothing" or table.concat(bad, ", "))
 for i = 1, 30 do Ears.step(1 / 60, Vector3.new(20, 4, 20), 60, 60, i < 15 and "run" or "halt", i / 60) end
 for i = 1, 30 do Ears.step(1 / 60, Vector3.new(20, 4, 20), 60, 60, i < 15 and "prowl" or "run", i % 15 / 60, 0.4) end
-for i = 1, 60 do Ears.step(1 / 60, Vector3.new(20, 4, 20), 60, 60, i < 30 and "kill" or "drag", i / 60, nil, true) end
-Ears.taken() Ears.ending(true) Ears.crushed() Ears.start()
+for i = 1, 60 do Ears.step(1 / 60, Vector3.new(20, 4, 20), 60, 60, "kill", i / 60) end
+Ears.taken() Ears.stop() Ears.start()
 -- your own steps on every floor, your heart, the flashlight and its click: all of them load, and none of it costs much
 local Feet, Torch = require(C.Feet), require(C.Torch)
 local own, lost = Feet.load(), {}
@@ -152,44 +152,50 @@ local cam = Instance.new("Camera")
 cam.Parent = workspace
 local gait = require(RS.Shared.Gait).new()
 Eyes.before(cam) Eyes.after(cam, 1 / 60, 5, 17, gait, "run", 1.5, 60, 60, nil, 0) Eyes.after(cam, 1 / 60, 5, 17, gait, "prowl", 1.5, 60, 60, 0.3, 0)
--- the end, from the touch to the blue, with a real avatar in his hands
-local Kill = require(RS.Shared.Kill)
-local Limp = require(C.Limp)
-for _, kind in { "R6" } do -- the game makes everybody R6
-	local ok, body2 = pcall(function() return game:GetService("Players"):CreateHumanoidModelFromDescriptionAsync(Instance.new("HumanoidDescription"), Enum.HumanoidRigType[kind]) end)
-	if not ok then say("no %s to try: %s", kind, tostring(body2)) continue end
+-- both ends, from the touch until nothing moves any more, with a real avatar
+local Kill, Tall = require(RS.Shared.Kill), require(RS.Shared.Tall)
+local Remains, Ends, Limp = require(C.Remains), require(C.Ends), require(C.Limp)
+local endings, gone_ = Ends.load(), {}
+pcall(function() CP:PreloadAsync(endings, function(id, status) if status ~= Enum.AssetFetchStatus.Success then table.insert(gone_, id .. " " .. status.Name) end end) end)
+task.wait(1)
+local short = {}
+for _, s in endings do if s:IsA("Sound") and (not s.IsLoaded or s.TimeLength < s.PlaybackRegion.Max - 0.1) then table.insert(short, s.SoundId .. " " .. s.TimeLength) end end
+say("the sounds of the ends: %d, not loaded: %s, too short: %s", #endings - 1, #gone_ == 0 and "none" or table.concat(gone_, ", "), #short == 0 and "none" or table.concat(short, ", "))
+for _, how in { "rip", "snap" } do
+	local ok, body2 = pcall(function() return game:GetService("Players"):CreateHumanoidModelFromDescriptionAsync(Instance.new("HumanoidDescription"), Enum.HumanoidRigType.R6) end)
+	if not ok then say("nobody to try it on: %s", tostring(body2)) continue end
 	body2:PivotTo(CFrame.new(60, 3, 60))
 	body2.Parent = workspace
-	local px, pz, yaw = Place.face(60, 60, 60, 54, 0)
-	local steps, long, t1 = 0, 0, os.clock()
-	local plan = Kill.plan(px, pz, yaw, function() steps += 1 long = math.max(long, os.clock() - t1) task.wait() t1 = os.clock() end)
-	Him.take({ since = 200, x = px, z = pz, yaw = yaw })
-	local t2, pieces = os.clock(), 0
-	repeat Him.step(200.2, 1 / 60, nil) task.wait() pieces += 1 until Him.plan.stomp or pieces > 300
-	say("your own screen knows how it goes after %d frames", pieces)
-	local limp = Limp.new(body2)
-	local lowName = ""
-	local grip, lowest, highest, cost2, frames, apart = 0, 99, -99, 0, 0, 0
-	for i = 0, math.floor(plan.stomp * 60) do
-		local u = i / 60
-		Him.step(200 + Him.LATE + u, 1 / 60, nil)
-		if i % 40 == 0 then task.wait() end
-		if Him.plan.stomp then
-			local c = os.clock()
-			limp:step(Him.plan, u, 1 / 60, Him.hand, Eyes.lens(Him.plan, u))
-			cost2 += os.clock() - c frames += 1
-			if u < Kill.SLAM then Eyes.held(cam, Him.plan, cam.CFrame, u, 5, Him.head) else Eyes.lying(cam, Him.plan, u, Him.playing, Him.age, Him.from, 10) end
-			if cam.CFrame.Position ~= cam.CFrame.Position then say("THE CAMERA IS NOWHERE at %.2f", u) break end
-			for _, p in limp.copy:GetChildren() do if p:IsA("BasePart") and p.Name ~= "HumanoidRootPart" then highest = math.max(highest, p.Position.Y) if p.Position.Y < lowest then lowest, lowName = p.Position.Y, string.format("%s at %.2f s", p.Name, u) end end end
-			for _, j in limp.joints do apart = math.max(apart, ((j.on.CFrame * j.a).Position - (j.part.CFrame * j.b:Inverse()).Position).Magnitude) end
-			local foot = limp.copy:FindFirstChild("Right Leg")
-			if foot and Him.playing == "drag" then grip = math.max(grip, ((foot.CFrame * CFrame.new(0, -0.75, 0)).Position - Him.hand.Position).Magnitude) end
-		end
+	local plan: any, over
+	if how == "rip" then
+		local px, pz, yaw = Place.face(60, 60, 60, 54, 0)
+		plan, over = Kill.plan(px, pz, yaw), Kill.OFF
+		Him.take({ since = 200, x = px, z = pz, yaw = yaw })
+	else
+		local x, z, yaw = Tall.spot(60, 60, 60, 54)
+		plan, over = { px = 60, pz = 60, x = x, z = z, yaw = yaw }, Tall.OFF
 	end
-	say("the end with an %s: %d joints, %d loose parts, leg %.2f, parts between %.2f (%s) and %.2f studs high, hand to ankle %.2f at most, joints %.2f apart, %.2f ms a frame. plan in %d pieces, longest %.1f ms; stomp at %.2f s", kind, #limp.joints, #limp.extras, limp.leg, lowest, lowName, highest, grip, apart, cost2 / math.max(1, frames) * 1000, steps, long * 1000, plan.stomp)
-	limp:drop()
-	Him.release()
+	local one = Remains.begin(body2, how, plan, true)
+	local lowest, highest, cost2, most2, frames, name = 99, -99, 0, 0, 0, ""
+	for i = 0, 9 * 60 do
+		local u = i / 60
+		if how == "rip" then Him.step(200 + Him.LATE + u, 1 / 60, nil) end
+		if i % 40 == 0 then task.wait() end
+		local c = os.clock()
+		Remains.step(one, u, Vector3.new(60, 4, 66))
+		c = os.clock() - c
+		cost2 += c frames += 1 most2 = math.max(most2, c)
+		if how == "rip" and u < over then Eyes.held(cam, Him.plan, cam.CFrame, u, 5, Him.head) end
+		if cam.CFrame.Position ~= cam.CFrame.Position then say("THE CAMERA IS NOWHERE at %.2f", u) break end
+		for _, p in one.limp.copy:GetChildren() do if p:IsA("BasePart") and p.Name ~= "HumanoidRootPart" then highest = math.max(highest, p.Position.Y) if p.Position.Y < lowest then lowest, name = p.Position.Y, string.format("%s at %.2f s", p.Name, u) end end end
+	end
+	local t_, h_ = one.limp.copy.Torso, one.limp.copy.Head
+	say("the %s: %d joints, %d loose parts, parts between %.2f (%s) and %.2f studs high; afterwards the chest is %.2f high and the head %.2f, %.1f apart, face %s; blood: %d squares; %.2f ms a frame, %.1f at most", how, #one.limp.joints, #one.limp.extras, lowest, name, highest, t_.Position.Y, h_.Position.Y, (t_.Position - h_.Position).Magnitude,
+		h_.CFrame.LookVector:Dot(t_.CFrame.LookVector) < -0.5 and "backwards" or "forwards", one.blood and #one.blood.model:GetChildren() or 0, cost2 / frames * 1000, most2 * 1000)
+	Remains.drop(one)
+	if how == "rip" then Him.release() end
 	body2:Destroy()
+	if workspace:FindFirstChild("Blood") then say("BLOOD IS LEFT OVER") end
 end
 local eye = Vector3.new(60, 4, 60)
 Lamps.step(1, 1 / 60, eye, true)

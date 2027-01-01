@@ -3,8 +3,7 @@
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Beat = require(Shared:WaitForChild("Beat"))
 local Pace = require(Shared:WaitForChild("Pace"))
-local Clip = require(Shared:WaitForChild("Clip"))
-local Place = require(Shared:WaitForChild("Place"))
+local Kill = require(Shared:WaitForChild("Kill"))
 local Gait = require(Shared:WaitForChild("Gait"))
 
 local Eyes = {}
@@ -68,57 +67,24 @@ function Eyes.after(cam: Camera, dt: number, now: number, speed: number, g: Gait
 	cam.FieldOfView += (want - cam.FieldOfView) * (1 - math.exp(-dt * 6))
 end
 
--- THE END.  It is all still being filmed.
-local way = require(Shared:WaitForChild("Clips"):WaitForChild("kill") :: ModuleScript).lens
-local FLY = 0.66 -- seconds the camera tumbles
--- where the camera is while he has you, u seconds after the touch
-function Eyes.lens(plan: any, u: number): CFrame
-	local f = math.clamp(u * 60, 0, #way / 3 - 1.001)
-	local i = math.floor(f)
-	f -= i
-	local function k(n: number): number return way[i * 3 + n] + (way[i * 3 + 3 + n] - way[i * 3 + n]) * f end
-	return CFrame.new(plan.x, 0, plan.z) * CFrame.Angles(0, plan.yaw, 0) * CFrame.new(-k(2), k(3), -k(1))
-end
-
--- torn off the floor, his face, and down
-function Eyes.held(cam: Camera, plan: any, from: CFrame, u: number, now: number, head: Vector3)
-	local at = Eyes.lens(plan, u)
-	-- he brings you closer.  And closer
-	local near = ss((u - 0.35) / 1.1) * (1 - ss((u - 1.66) / 0.14))
-	local before = head + Vector3.new(-math.sin(plan.yaw) * 1.75, 0.05, -math.cos(plan.yaw) * 1.75)
-	at = CFrame.new(at.Position:Lerp(before, near * 0.94))
-	-- wild while he lifts you.  Then nothing moves at all
-	local wild = math.exp(-((u - 0.34) / 0.24) ^ 2) + 1.3 * math.exp(-u / 0.07)
-	local still = 0.1 + 0.25 * ss((u - 1.05) / 0.5)
-	local function shake(seed: number): number return math.noise(now * 9, seed) * wild + math.noise(now * 13, seed) * still * 0.12 end
-	local p = at.Position + Vector3.new(shake(3), shake(13), shake(23)) * 0.55
-	local view = CFrame.lookAt(p, head + Vector3.new(0, 0.12, 0)) * CFrame.Angles(shake(33) * 0.16, shake(43) * 0.16, shake(53) * 0.5 + 0.10 * ss((u - 0.5) / 0.8) - 0.16 * ss((u - 1.62) / 0.3))
-	local w = ss(u / 0.15)
+-- THE END.  Up in front of his face, two pulls, and then you see the rest of you from above.  And his face again, as near as it goes.
+-- plan: Kill.  from: where your camera was.  head: where his is
+function Eyes.held(cam: Camera, plan: Kill.Plan, from: CFrame, u: number, clock: number, head: Vector3)
+	local at = Kill.lens(plan, u).Position
+	local hit = math.exp(-u / 0.07) + 0.55 * math.exp(-((u - Kill.PULL - 0.09) / 0.07) ^ 2) + 0.75 * math.exp(-((u - Kill.AGAIN - 0.09) / 0.07) ^ 2)
+	local torn = u > Kill.RIP - 0.05 and math.exp(-(u - Kill.RIP + 0.05) / 0.13) or 0
+	local wild = hit + 1.5 * torn + 0.06
+	local function shake(seed: number): number return math.noise(clock * 12, seed) * wild end
+	-- down at yourself, and up again
+	local down = ss((u - Kill.RIP - 0.1) / 0.24) * (1 - ss((u - Kill.FACE) / 0.26))
+	local body = Kill.body(plan, u)
+	local to = (head + Vector3.new(0, -0.06, 0)):Lerp(body.Position + Vector3.new(0, 0.3, 0), down)
+	local roll = 0.12 * ss((u - 0.5) / 0.6) + 0.35 * math.exp(-((u - Kill.RIP - 0.1) / 0.12) ^ 2)
+	local p = at + Vector3.new(shake(3), shake(13), shake(23)) * 0.22
+	local view = CFrame.lookAt(p, to) * CFrame.Angles(shake(33) * 0.1, shake(43) * 0.1, roll + shake(53) * 0.2)
+	local w = ss(u / 0.13)
 	cam.CFrame = w < 1 and from:Lerp(view, w) or view
-	cam.FieldOfView = 66 - 9 * ss((u - 0.75) / 0.8) + 22 * ss((u - 1.78) / 0.2)
-end
-
--- on the carpet, on its side a little, pointing down the hall.  clip, age, from: what his feet do
-function Eyes.lying(cam: Camera, plan: any, u: number, clip: string, age: number, from: number?, d: number)
-	local t = u - 2 -- since the floor
-	local lean = (math.floor(plan.x * 7 + plan.z * 3) % 2 == 0 and 1 or -1) * math.rad(10)
-	local rest = CFrame.new(plan.lx, 0.42, plan.lz) * CFrame.Angles(0, plan.look, 0) * CFrame.Angles(math.rad(15), 0, 0) * CFrame.Angles(0, 0, lean)
-	if t < FLY then
-		-- out of your hands, over and over
-		local k = t / FLY
-		local go = 1 - (1 - k) ^ 1.7
-		local hop = k < 0.62 and 1.9 * 4 * (k / 0.62) * (1 - k / 0.62) or 0.55 * 4 * ((k - 0.62) / 0.38) * (1 - (k - 0.62) / 0.38)
-		local left = (1 - k) ^ 1.5
-		local p = Vector3.new(plan.bx - math.sin(plan.yaw) * 2.9, 0.7, plan.bz - math.cos(plan.yaw) * 2.9):Lerp(rest.Position, go) + Vector3.new(0, hop, 0)
-		cam.CFrame = CFrame.new(p) * rest.Rotation * CFrame.Angles(-7.2 * left, 1.9 * left, -5.1 * left)
-	else
-		local s = t - FLY
-		local rock = math.exp(-s * 5) * math.cos(s * 19) * 0.09
-		local feet = clip == "run" or clip == "drag"
-		local j = feet and thump("run", age, d, from) * (clip == "run" and 1.5 or 0.8) or 0
-		cam.CFrame = rest * CFrame.new(0, math.abs(j) * 0.10, 0) * CFrame.Angles(-j * 0.022, 0, rock + j * 0.016)
-	end
-	cam.FieldOfView = 70
+	cam.FieldOfView = 66 - 8 * ss((u - 0.6) / 0.5) + 14 * ss((u - Kill.RIP) / 0.08) * (1 - ss((u - Kill.FACE) / 0.3))
 end
 
 return Eyes
