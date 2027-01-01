@@ -50,7 +50,7 @@ local woke = remote("RemoteEvent", "Woke") -- a new tape begins
 local hello = remote("RemoteFunction", "Hello") -- you are ready; what is going on?
 local note = remote("RemoteEvent", "Note") -- how the game runs on your device
 local print_ = remote("RemoteEvent", "Print") -- somebody left a wet footprint
-local go = remote("RemoteEvent", "Go") -- you are somewhere else all of a sudden.  And from the owner's test menu: to this place.  Nobody else is listened to
+local go = remote("RemoteEvent", "Go") -- you are somewhere else all of a sudden.  And from the test menu: to this place.  Only the owner and who they let in are listened to (Spots)
 
 local aim = remote("RemoteEvent", "Aim") -- your flashlight is on or off, how far up you look, how tired you are, whether you are on your knees, how far you lean: for what the others see of you, and he
 
@@ -109,7 +109,7 @@ local function bed(from: Vector3): Vector3
 	return Vector3.new(at[1], 3.2, at[2])
 end
 
--- the first place you ever wake up: far from him, and not far from somebody else if there is anybody
+-- the first place you ever wake up: far from him, and where you can see somebody else if there is anybody (not right beside them while he is after them)
 local function start(player: Player): Vector3
 	local others = {}
 	for p, life in lives do
@@ -118,12 +118,13 @@ local function start(player: Player): Vector3
 	end
 	local best, at = -math.huge, first
 	local by = #others > 0 and others[random:NextInteger(1, #others)] or nil
-	local list = by and Place.around(by.X, by.Z, 60, 200) or nil
-	for _ = 1, 40 do
+	local calm = by and (away or (by.X - him.x) ^ 2 + (by.Z - him.z) ^ 2 > 150 * 150)
+	local list = by and Place.around(by.X, by.Z, calm and 9 or 60, calm and 60 or 200) or nil
+	for _ = 1, by and 200 or 40 do
 		local s = list and list[random:NextInteger(1, #list)] or Place.spot(random:NextInteger(12, Place.squares - 13), random:NextInteger(12, Place.squares - 13))
 		if Place.wet(s[1], s[2]) or Street.inside(s[1], s[2]) or Finds.at(s[1], s[2]) then continue end -- those are for finding
 		local d = math.sqrt((s[1] - him.x) ^ 2 + (s[2] - him.z) ^ 2)
-		local score = (away and 0 or math.min(d, 190)) + (Place.clear(s[1], s[2], him.x, him.z) and -100 or 0) + random:NextNumber(0, 20)
+		local score = (away and 0 or math.min(d, 190)) + (Place.clear(s[1], s[2], him.x, him.z) and -100 or 0) + (by and calm and Place.clear(s[1], s[2], by.X, by.Z) and 60 or 0) - (by and math.sqrt((s[1] - by.X) ^ 2 + (s[2] - by.Z) ^ 2) or 0) + random:NextNumber(0, 20)
 		if score > best then best, at = score, s end
 	end
 	if away then
@@ -296,7 +297,7 @@ local function gone(player: Player, life: Life, p: Vector3, now: number)
 end
 
 go.OnServerEvent:Connect(function(player: Player, which: unknown)
-	if not Spots.owner(player) or type(which) ~= "number" then return end
+	if not Spots.may(player) or type(which) ~= "number" then return end
 	local life, spot, body = lives[player], Spots.list[which], player.Character
 	if not life or not life.awake or not spot or not body or not rootOf(player) then return end
 	Tapes.write(player, "test menu: " .. spot.name)

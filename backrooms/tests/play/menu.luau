@@ -51,6 +51,17 @@ for i = 1, #Spots.list do e:say2(Go, i) end -- (and "Remainder, now")
 run(1)
 check((at(e.mate) - was).Magnitude < 1 and not told, "somebody else asks for all the places: they stay where they are")
 check(Spots.owner(e.player) and not Spots.owner(e.mate), "the owner is the owner, and nobody else is")
+check(Spots.may(e.player) and not Spots.may(e.mate) and Spots.names(e.mate) == nil, "nobody else has the menu")
+-- the owner lets somebody in: the next time they ask they get the list, and it works for them; taken off it, it is gone
+local function ask() local cx = e.cx e.cx = "server" local r = table.pack(e.store(e.unwrap(Hello)).f(e.mate)) e.cx = cx return r[3] end
+e.data.BackroomsTesters.list = "[" .. e.mate.UserId .. "]"
+run(11) local list = ask()
+check(list ~= nil and #list == #Spots.list and Spots.may(e.mate) and not Spots.owner(e.mate), "let in: they have the menu")
+was = at(e.mate) e:say2(Go, 2) run(2)
+check((at(e.mate) - was).Magnitude > 20, "and it takes them there")
+e.data.BackroomsTesters.list = "[]"
+run(11) check(ask() == nil and not Spots.may(e.mate), "taken off the list: gone again")
+was = at(e.mate) e:say2(Go, 4) run(1) check((at(e.mate) - was).Magnitude < 3, "and nothing happens any more")
 e:leave2()
 -- in the middle of being hunted: gone from under his nose, twice
 tap(button) e:frame(1 / 60) e:key("Eight", true) run(1)

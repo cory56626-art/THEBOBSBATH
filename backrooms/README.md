@@ -82,7 +82,7 @@ Running takes breath (`Pace.breathe`): 12 seconds flat out, 8 to get it back, an
 Under NO SIGNAL it says how long this tape was and your longest one. `src/server/Best.luau` keeps the longest in the DataStore `BackroomsBest`.
 
 ## The owner's test menu
-A small "Test" button at the top (or the T key, then a number) that takes the owner straight to a place: `src/server/Spots.luau` has the list, `src/client/Menu.luau` draws it. **Only whoever owns the game on Roblox has it**: nobody else is sent the list, so nobody else has a button, and the server asks who you are at every tap. `tests/play/menu.luau` (`PART=1` to `4`) presses everything, and has somebody else try
+A small "Test" button at the top (or the T key, then a number) that takes the owner straight to a place: `src/server/Spots.luau` has the list, `src/client/Menu.luau` draws it. **Only whoever owns the game and the people they have let in get it**: that list is kept by the game itself (`tools/testers.py add ID`), never in these files, and the server asks it again every time: nobody else is sent the list, so nobody else has a button, and the server asks who you are at every tap. `tests/play/menu.luau` (`PART=1` to `4`) presses everything, and has somebody else try
 
 ## When he comes
 Most of the time he isn't there at all, so you can walk about and look at things (`Roam.luau`). The user: "You can't ever explore anything because the Remainder comes in, 50 seconds into the dang game and u die." Their own play log of version 148 showed him 78 studs away after 20 seconds and on them 11 seconds later.

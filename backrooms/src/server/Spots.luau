@@ -1,5 +1,6 @@
 --!strict
--- The owner's test menu (src/client/Menu.luau): places to go straight to.  Only the owner of the game gets the list, and only the owner is moved.
+-- The test menu (src/client/Menu.luau): places to go straight to.  Only the owner of the game gets the list and is moved, and whoever the owner has let in.
+-- Who that is isn't written down here: it is kept by the game (the store below), where only the owner can change it (tools/testers.py).
 local Storage = script.Parent.Parent:FindFirstChild("ReplicatedStorage") or game:GetService("ReplicatedStorage")
 local Shared = Storage:WaitForChild("Shared")
 local Pools = require(Shared:WaitForChild("Pools"))
@@ -49,8 +50,26 @@ end
 function Spots.owner(player: Player): boolean
 	return game.CreatorType == Enum.CreatorType.User and player.UserId == game.CreatorId
 end
+local store: any = nil
+pcall(function() store = game:GetService("DataStoreService"):GetDataStore("BackroomsTesters") end)
+local allowed: { [number]: boolean } = {}
+local asked = -math.huge
+-- looks who is on the list.  This can take a moment, and nobody is let in if Roblox doesn't answer
+function Spots.look()
+	if not store or os.clock() - asked < 10 then return end
+	asked = os.clock()
+	local ok, kept = pcall(function() return store:GetAsync("list") end)
+	if not ok then
+		asked = -math.huge
+		return
+	end
+	table.clear(allowed)
+	if type(kept) == "table" then for _, id in kept do if type(id) == "number" then allowed[id] = true end end end
+end
+function Spots.may(player: Player): boolean return Spots.owner(player) or allowed[player.UserId] == true end
 function Spots.names(player: Player): { string }?
-	if not Spots.owner(player) then return nil end
+	if not Spots.owner(player) then Spots.look() end
+	if not Spots.may(player) then return nil end
 	local out = {}
 	for _, s in Spots.list do table.insert(out, s.name) end
 	return out
