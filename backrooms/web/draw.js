@@ -52,7 +52,7 @@ void main() {
 	#ifdef POOL
 	// daylight through a hole with bars across it, the way it falls in the game (Pools.sun)
 	for (int i = 0; i < 6; i++) { vec4 s = suns[i]; vec3 S = s.xyz - vec3(4., -14., 2.4), D = S - w; if (w.y > s.y - .2) continue; vec2 P = abs((w + D * ((s.y - w.y) / D.y)).xz - s.xz); float m = max(P.x, P.y), far = length(D), b = .03 + far * .0022, k = far / 60.;
-		float hit = smoothstep(s.w + b, s.w - b, m) * smoothstep(.13 - b, .13 + b, abs(P.x - s.w / 3.)) * smoothstep(.13 - b, .13 + b, abs(P.y - s.w / 3.)); k = max(0., 1. - k * k * k * k); c += a * hit * max(0., dot(M, D / far)) * 1.3 * 1.38 * k * k * vec3(1., .925, .77); }
+		float hit = smoothstep(s.w + b, s.w - b, m) * smoothstep(.13 - b, .13 + b, abs(P.x - s.w / 3.)) * smoothstep(.13 - b, .13 + b, abs(P.y - s.w / 3.)); k = max(0., 1. - k * k * k * k); c += a * hit * max(0., dot(M, D / far)) * 1.1 * 1.38 * k * k * vec3(1., .925, .77); }
 	#endif
 	vec3 h = normalize(L + V); float sp = pow(max(dot(M, h), 0.), shine > .5 ? 90. : shine > .1 ? 34. : 14.) * (shine > .5 ? 1.1 : shine > .1 ? shine : .05); c += E * sp * (.25 + .75 * pow(1. - max(dot(M, V), 0.), 3.));
 	#ifdef POOL
