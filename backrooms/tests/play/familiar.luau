@@ -198,7 +198,7 @@ check(tostring(cam.CameraType):find("Custom") ~= nil, "the next tape")
 check(Show.mode == "none" and fam_.mode == "none", "and it isn't there any more (%s)", Show.mode)
 check(lying() ~= nil, "but you still lie there")
 run(95)
-check(lying() == nil, "and after a while you don't")
+check(left.Parent == nil, "and after a while you don't")
 check(#news == 1, "gone, and not a word about it")
 done()
 end
@@ -220,6 +220,13 @@ if PART == 5 then
 	check(b.gone ~= nil, "it drinks the Almond Water after %.0f s (%s)", t, fam_.plan)
 	-- and the lights go out
 	local k = Power.at(fam_.x, fam_.z)
+	-- (somewhere it can get at the breaker box: they may hang a long way off)
+	local bx = Power.box(k)
+	if bx then
+		local x, z = Place.push(bx.x + bx.nx * 9, bx.z + bx.nz * 9, 1.6)
+		put(x, z) fam_.x, fam_.z = Place.push(x + bx.nx * 3, z + bx.nz * 3, Place.girth)
+		run(0.5)
+	end
 	for i, s in Spots.list do if s.dark == "here" then press(i) end end
 	run(1)
 	local out = Power.out(k)
@@ -232,7 +239,7 @@ if PART == 5 then
 	local woke = nil
 	t = 0 while t < 25 and not woke do run(0.25) t += 0.25 if tostring(e.camera.CameraType):find("Custom") then woke = t end end
 	run(0.5)
-	check(woke ~= nil and fam_.mode == "none" and body() == nil, "a new tape after %.1f s, and it isn't there any more (%s)", woke or -1, fam_.mode)
+	check(woke ~= nil and fam_.mode == "none" and Show.mode == "none", "a new tape after %.1f s, and it isn't there any more (%s)", woke or -1, fam_.mode)
 	done()
 end
 if PART == 4 then

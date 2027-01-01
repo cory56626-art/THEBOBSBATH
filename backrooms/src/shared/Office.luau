@@ -9,7 +9,7 @@ local Office = { px = 8, pz = 0, side = 2 } -- its first piece, and how many of 
 local PIECE, C, H = 144, 12, 9.15
 local N = Office.side * PIECE // C -- squares from one side to the other
 local X0, Z0, SIZE = Office.px * PIECE, Office.pz * PIECE, Office.side * PIECE
-local OPEN, WALL, GATE = 0, 1, 3 -- as in Rooms
+local OPEN, WALL, GAP, GATE, LEAF = 0, 1, 2, 3, 7 -- as in Rooms
 local GATE0, GATE1 = 6, 11.712 -- where in its square a way in is
 local HALF, CAP, LEAFWIDE = 0.3, 0.288, 3.84 -- as in Rooms
 local PI = math.pi
@@ -84,6 +84,25 @@ local WAYS: { [string]: { { any } } } = {
 }
 local ways: { [string]: { [number]: string } } = { w = {}, n = {} }
 for side, list in WAYS do for _, q in list do ways[side][q[1] * N + q[2]] = q[3] end end
+
+-- what is between the squares of a piece, the way Rooms has it: to the east of each of them, and to the south
+function Office.grid(px: number, pz: number): ({ number }, { number })
+	local V, H = table.create(144, OPEN), table.create(144, OPEN)
+	local i0, j0 = (px - Office.px) * 12, (pz - Office.pz) * 12
+	local function between(a: number, b: number, side: string, at: number): number
+		if which[a] == which[b] then return OPEN end
+		local how = ways[side][at]
+		return how == nil and WALL or how == "wide" and OPEN or (how == "glass" or how == "mirror") and WALL or (how == "gap") and GAP or LEAF
+	end
+	for i = 0, 11 do
+		for j = 0, 11 do
+			local k, a = i * 12 + j + 1, (i0 + i) * N + j0 + j
+			V[k] = i0 + i < N - 1 and between(a, a + N, "w", a + N) or WALL
+			H[k] = j0 + j < N - 1 and between(a, a + 1, "n", a + 1) or WALL
+		end
+	end
+	return V, H
+end
 
 -- WHAT IT IS MADE OF, by piece
 type Part = { walls: { any }, pillars: { any }, low: { any }, lamps: { any }, solids: { any } }
@@ -330,8 +349,8 @@ stand("Papers", 246.5, 0, 121.5, 2.1, { r = 2 })
 
 -- five offices for one person each.  In every one of them one thing is wrong, and it gets worse the further you go
 desk(208, 14, PI, "full") chair(208.5, 18.6, 0.2) cabinets(194.5, 6, -PI / 2, 3, 0, 1)
--- in the second the desk is up against the door it should be opening
-desk(206, 52, PI / 2, "phone") chair(211, 52, -PI / 2 + 0.3) cabinets(196, 69.6, 0, 4, 1, 0, 1)
+-- in the second somebody has pushed the desk up to the door, and then changed their mind
+desk(200, 66.6, -PI / 2, "phone") lie("Chair", 205, 1.1, 64, 0.7, 0, PI / 2) cabinets(207, 70.5, 0, 4, 1, 0, 1)
 -- in the third everything is there twice
 desk(204, 82, PI, "full") desk(214, 82, PI, "full") chair(204, 86.6, 0.1) chair(214, 86.6, 0.1)
 -- the fourth: the chair is on the desk, and the phone is off the hook
@@ -348,7 +367,7 @@ end
 desk(252, 190, PI, "phone")
 chair(252, 195, 0)
 for k = -2, 2 do put("Seat", 252 + k * 4.4, 176 - math.abs(k) * 0.7, PI, 1.7, 1.8, 2.9) end
-cabinets(198, 211.6, 0, 6, 1, 0)
+cabinets(198, 214.6, 0, 6, 1, 0)
 
 -- the cubicles: nine blocks of four.  The screens are as high as your eyes: duck, and nobody sees you over them.  He looks down into them
 local function screen(x0: number, z0: number, x1: number, z1: number)
@@ -372,7 +391,7 @@ for a = 0, 2 do
 			screen(xo, math.min(zo, cz + sz * (shut and 0 or 5.6)), xo, math.max(zo, cz + sz * (shut and 0 or 5.6)))
 			local yaw = sz > 0 and PI or 0
 			if n % 7 ~= 3 then desk(cx + sx * 3.2, cz + sz * 9.6, yaw + PI, shut and "full" or ({ "full", "screen", "papers", "", "phone", "full", "" })[n % 7 + 1]) end
-			if n % 5 ~= 2 then chair(cx + sx * (3.4 + n % 3), cz + sz * (5.4 + (n % 2) * 0.5), yaw + PI + (n % 4 - 1.5) * 0.5) end
+			if n % 5 ~= 2 then chair(cx + sx * (3.4 + n % 3), cz + sz * (5.4 + (n % 2) * 0.5), yaw + (n % 4 - 1.5) * 0.5) end
 			if n % 3 == 0 then put("Bin", cx + sx * 1, cz + sz * 7.4, n, 0.9, 0.9, 0) end
 			if shut then
 				local lx, lz = cx + sx * 3, cz + sz * 8.6
@@ -389,22 +408,22 @@ for k = 0, 3 do
 	cabinets(31, 15 + k * 15, PI, 12, 1, 0, k == 2 and 2 or nil)
 end
 -- the copies.  All the paper came out at once
-put("Copier", 12, 98, PI, 4, 2.9, 4)
-put("Copier", 20, 98, PI, 4, 2.9, 4)
-for k = 0, 8 do stand("Papers", 9 + k * 3.1, 0, 103 + (k * 5 % 7) * 1.1, k * 1.9, { r = 2 }) end
+put("Copier", 12, 86.2, PI, 4.2, 2.9, 4)
+put("Copier", 18, 86.2, PI, 4.2, 2.9, 4)
+for k = 0, 8 do stand("Papers", 7 + k * 3.1, 0, 90.5 + (k * 5 % 7) * 1.1, k * 1.9, { r = 2 }) end
 cabinets(40, 117.6, 0, 5, 1, 0)
 
 -- the meeting.  Nobody can see in from the corridor, but you see out.  They are all pushed in, except one
-put("Table", 90, 157, PI / 2, 14, 5, 2.6)
+put("Table", 90, 157, 0, 20, 5, 2.6)
 for k = 0, 3 do chair(80.6 + k * 6.2, 161, 0) chair(80.6 + k * 6.2, 153, PI) end
 chair(66.5, 169, PI * 0.75)
-put("Board", 114, 176.5, -0.5, 6, 1.4, 0)
+put("Board", 114, 176.5, 0.5, 6, 1.4, 0)
 low(111, 175, 117, 178, 6)
 
 -- the kitchen: a counter, two machines, round tables.  One of the machines still has something in it
-put("Counter", 130, 195.7, 0, 12, 2.3, 2.9)
-block(141, 193, 144, 198.6, 6)
-stand("Fridge2", 142.6, 0, 195.9, 0)
+put("Counter", 130, 133.6, PI, 12, 2.3, 2.9)
+block(137.2, 132.2, 140.4, 135, 6)
+stand("Fridge2", 138.8, 0, 133.7, PI)
 put("Vending", 122.1, 150, -PI / 2, 3.2, 2.9, 6.6)
 put("Vending", 122.1, 146, -PI / 2, 3.2, 2.9, 6.6)
 put("Cooler", 122.2, 155, -PI / 2, 1.3, 1.3, 4.2)
@@ -433,9 +452,9 @@ desk(72, 183, PI, "full") chair(72, 187.4, 0)
 put("Rack", 106, 183, 0, 8, 2.6, 7.4)
 
 -- the lobby, where you come in from the yellow rooms: somebody should be sitting here
-put("Reception", 44, 262, PI / 2, 11, 3.4, 3.7)
-chair(49.5, 262, -PI / 2)
-for k = 0, 3 do put("Seat", 72 + 0, 232 + k * 2.3, -PI / 2, 1.7, 1.8, 2.9) end
+put("Reception", 44, 262, -PI / 2, 11, 3.2, 3.7)
+chair(49.5, 262, PI / 2)
+for k = 0, 3 do put("Seat", 81.9, 230.5 + k * 2.3, PI / 2, 1.7, 1.8, 2.9) end
 put("Plant", 76, 280, 0, 1.9, 1.9, 0) low(75, 279, 77, 281, 4)
 put("Plant", 76, 212, 1, 1.9, 1.9, 0) low(75, 211, 77, 213, 4)
 
@@ -445,8 +464,8 @@ for i = 0, 6 do
 		if (i * 3 + j * 5) % 11 ~= 4 then put("Seat", 104 + i * 8, 238 + j * 8, 0, 1.7, 1.8, 2.9) end
 	end
 end
-put("Board", 92, 276, PI / 2 + 0.3, 6, 1.4, 0)
-low(90.5, 273, 93.5, 279, 6)
+put("Board", 158, 283, 0.1, 6, 1.4, 0)
+low(155, 281.8, 161, 284.4, 6)
 
 -- the empty one: moving boxes, and where the desks stood
 for _, q in { { 214, 262 }, { 216.4, 263 }, { 215, 259.4 }, { 262, 276 }, { 264.3, 275.4 }, { 228, 244 } } do put("Carton", q[1], q[2], q[1] * 0.7, 2.1, 2.1, 1.7) end
@@ -461,9 +480,9 @@ for _, q in { { 204, 246, 5.4, 2.7 }, { 204, 240, 5.4, 2.7 }, { 240, 262, 5.4, 2
 end
 
 -- clocks.  All of them have stopped, each at another time
-for k, q in { { 191.66, 132, -PI / 2 }, { 84, 120.34, PI }, { 160, 131.66, 0 }, { 30, 203.66, 0 } } do stand("Clock", q[1], 6.4, q[2], q[3], { r = 1, turn = k }) end
+for k, q in { { 191.66, 136, PI / 2 }, { 84, 120.34, PI }, { 160, 131.66, 0 }, { 30, 203.66, 0 } } do stand("Clock", q[1], 6.4, q[2], q[3], { r = 1, turn = k }) end
 -- and the way out, over a wall
-stand("Exit", 186, 7.9, 0.95, PI, { r = 2, glow = true })
+stand("Exit", 186, 8.45, DEEP + 0.14, PI, { r = 2 })
 table.insert(at(186, 2).lamps, { X0 + 186, Z0 + 2, 1, y = 7.8, glow = { power = 0.5, range = 16, color = { 0.3, 1, 0.5 }, far = 1.6, round = true } })
 
 -- the light where no lamp reaches

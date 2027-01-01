@@ -6,6 +6,7 @@ local Shared = Storage:WaitForChild("Shared")
 local Pools = require(Shared:WaitForChild("Pools"))
 local Street = require(Shared:WaitForChild("Street"))
 local Finds = require(Shared:WaitForChild("Finds"))
+local Office = require(Shared:WaitForChild("Office"))
 
 export type Spot = { name: string, x: number?, z: number?, yaw: number?, him: boolean?, dark: string?, odd: boolean?, friend: boolean?, turns: boolean? }
 local Spots = { list = {} :: { Spot }, beyond = {} :: { Spot } }
@@ -39,6 +40,8 @@ place("Under the pits", "green", 33, 6.5, 180)
 place("The arches", "arches", 15, 90, -2)
 place("The pile", "heap", 45, 67, 0)
 place("The courtyard", "court", 42, 137.5, 0)
+table.insert(Spots.list, { name = "The office", x = Office.x + 250, z = Office.z + 148, yaw = 0 })
+table.insert(Spots.list, { name = "Office, the front", x = Office.x + 10, z = Office.z + 263, yaw = math.rad(-90) })
 table.insert(Spots.list, { name = "Next odd room", odd = true }) -- one of the rooms with something in them (Scenes), another one each time
 table.insert(Spots.list, { name = "Remainder, now", him = true }) -- you stay where you are, and he comes
 table.insert(Spots.list, { name = "Familiar, now", friend = true }) -- and somebody you know joins

@@ -8,6 +8,7 @@ local paper = require(Shared:WaitForChild("Paper"))
 local Pools = require(Shared:WaitForChild("Pools"))
 local Street = require(Shared:WaitForChild("Street"))
 local Finds = require(Shared:WaitForChild("Finds"))
+local Office = require(Shared:WaitForChild("Office"))
 
 local H, S = Rooms.height, Rooms.piece
 
@@ -53,7 +54,7 @@ return function(parent: Instance)
 		for pz = 0, Rooms.pieces - 1 do
 			if Pools.of(px, pz) then continue end
 			-- every pattern fits a piece a whole number of times, so it runs on from one sheet to the next
-			for _, f in Street.floors(px, pz) or Finds.floors(px, pz) or { { px * S, pz * S, (px + 1) * S, (pz + 1) * S, "carpet", 4 } } do
+			for _, f in Street.floors(px, pz) or Finds.floors(px, pz) or Office.floors(px, pz) or { { px * S, pz * S, (px + 1) * S, (pz + 1) * S, "carpet", 4 } } do
 				local deep = f.deep and -f.deep or 1
 				local floor = sheet(parent, "Carpet", -deep / 2, f[1], f[2], COLOR[f[5]], f[3] - f[1], f[4] - f[2], deep)
 				local tint = f.tint and Color3.fromRGB(f.tint[1], f.tint[2], f.tint[3]) or Color3.new(1, 1, 1)
@@ -73,7 +74,8 @@ return function(parent: Instance)
 			-- the courtyard has a ceiling of its own, and takes up one side of its piece from end to end
 			local from = find and find.hole and find.x + find.w or px * S
 			local ceiling = sheet(parent, "Ceiling", H + 0.5, from, pz * S, Color3.fromRGB(226, 220, 200), (px + 1) * S - from)
-			paper(ceiling, Enum.NormalId.Bottom, "ceiling", 14.4, 14.4, 1)
+			local panels = paper(ceiling, Enum.NormalId.Bottom, "ceiling", 14.4, 14.4, 1)
+			if Office.of(px, pz) then panels.Color3 = Color3.fromRGB(Office.ceiling[1], Office.ceiling[2], Office.ceiling[3]) end
 			paper(ceiling, Enum.NormalId.Bottom, "damp", 48, 48, 2)
 		end
 	end

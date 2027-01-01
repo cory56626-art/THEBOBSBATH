@@ -18,7 +18,7 @@ Switch.SAFE = 75 -- a breaker somebody has thrown holds this long at least
 Switch.VISITS = 0.75 -- how often Remainder brings the dark with him
 local P = Rooms.pieces
 
-export type Person = { id: number, x: number, z: number, vx: number?, vz: number?, wet: boolean? }
+export type Person = { id: number, x: number, z: number, vx: number?, vz: number?, wet: boolean?, office: boolean? } -- office: Remainder stays out of there too, but the lights do fail
 
 function Switch.new(random: any, now: number)
 	return setmetatable({
@@ -95,7 +95,8 @@ function Switch:step(now: number, people: { Person })
 	if now < self.look then return end
 	self.look = now + 0.25
 	for k, t in self.till do
-		if now > t then self:on(k, now) end
+		-- and then it holds for a moment: it used to fail again in the same instant now and then, and was off for longer than it ever should be
+		if now > t then self:on(k, now) self.safe[k] = math.max(self.safe[k] or 0, now + 12) end
 	end
 	local after = self.after
 	if after and now > after.till then self.after, after = nil, nil end
@@ -111,7 +112,7 @@ function Switch:step(now: number, people: { Person })
 		if not due then
 			self.due[p.id] = now + range(self, Switch.FIRST)
 		elseif now > due then
-			if p.wet or Power.out(Power.at(p.x, p.z)) then
+			if p.wet and not p.office or Power.out(Power.at(p.x, p.z)) then
 				self.due[p.id] = now + 15 -- it can't fail in there, or it has already
 			else
 				self.due[p.id] = now + range(self, Switch.NEXT)

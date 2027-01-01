@@ -11,6 +11,7 @@ local Place = require(Shared:WaitForChild("Place"))
 local Pools = require(Shared:WaitForChild("Pools"))
 local Street = require(Shared:WaitForChild("Street"))
 local Finds = require(Shared:WaitForChild("Finds"))
+local Office = require(Shared:WaitForChild("Office"))
 local Power = require(Shared:WaitForChild("Power"))
 
 local Mood = { kind = "dim", wet = 0, street = 0, near = 0, dull = 0, find = 0, hush = 0, lit = 1, hum = 1 } -- hush: how much of the hum of the lamps is gone for good here.  lit: how light it is where you are, the way your eyes see it.  hum: how much of it the lamps round you make
@@ -160,7 +161,7 @@ function Mood.step(now: number, dt: number, eye: Vector3, jump: boolean?, quiet:
 	local wide = Street.inside(eye.X, eye.Z)
 	Mood.street = jump and (wide and 1 or 0) or wide and math.min(1, Mood.street + dt / 1.6) or math.max(0, Mood.street - dt / 1.6)
 	local find = Finds.at(eye.X, eye.Z)
-	local mood = find and find.mood
+	local mood = find and find.mood or Office.inside(eye.X, eye.Z) and Office.mood or nil
 	if mood and mood ~= own then own, other = mood, -1 end
 	Mood.find = jump and (mood and 1 or 0) or mood and math.min(1, Mood.find + dt / 1.6) or math.max(0, Mood.find - dt / 1.6)
 	-- your eyes get used to the dark slowly, but when the lamps die or come back it is at once

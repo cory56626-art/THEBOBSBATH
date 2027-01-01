@@ -42,6 +42,12 @@ local FLOORS: { [string]: Floor } = {
 		{ takes = "shoe", walk = 0.2, run = 0, v = { 1.5, 1.65 }, eq = { -14, 0, 9 }, late = { 0.085, 0.085 }, toes = true },
 	} },
 }
+-- the office: the same carpet, but thin and with concrete right under it
+FLOORS.dry = { loud = 1.7, layers = {
+	{ takes = "shoe", walk = 0.6, run = 1, v = { 0.92, 1.06 }, eq = { -5, 0, -4 } },
+	{ takes = "pile", walk = 0.26, run = 0.32, v = { 0.95, 1.12 }, eq = { -12, 0, -8 }, late = { 0.006, 0.006 } },
+	{ takes = "shoe", walk = 0.2, run = 0, v = { 1.1, 1.25 }, eq = { -8, -2, -8 }, late = { 0.095, 0.095 }, toes = true },
+} }
 FLOORS.asphalt = { loud = 1.5, layers = {
 	{ takes = "shoe", walk = 0.6, run = 1, v = { 1, 1.16 }, eq = { -6, 0, 4 } },
 	{ takes = "hard", walk = 0.3, run = 0.55, v = { 0.72, 0.86 }, eq = { -12, 2, -6 } },

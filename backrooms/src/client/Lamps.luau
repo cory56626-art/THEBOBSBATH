@@ -5,12 +5,13 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Place = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Place"))
 local Power = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Power"))
 local Doors = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Doors"))
+local Office = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Office"))
 
 local Lamps = { ease = 1, lit = 0, turned = 1 } -- turned: up or down, from the owner's test menu
 local REACH, SHADOWS = { 100, 78, 58, 44 }, { 9, 5, 2, 0 }
 local MOST = 38 -- lit at once.  On a wide open floor the furthest ones give way
 local ALWAYS = 26 -- this close, its light can come round a corner
-type Lamp = { part: BasePart, costs: number, first: number, glow: SurfaceLight, bad: boolean, seed: number, x: number, z: number, d: number, want: number, now: number, fresh: boolean, bright: number, far: number, lens: ImageLabel?, halo: ImageLabel?, piece: number, own: number, power: number, color: Color3, shown: number, door: number?, ajar: number }
+type Lamp = { part: BasePart, costs: number, first: number, glow: SurfaceLight, bad: boolean, seed: number, x: number, z: number, d: number, want: number, now: number, fresh: boolean, bright: number, far: number, lens: ImageLabel?, halo: ImageLabel?, piece: number, own: number, power: number, color: Color3, shown: number, door: number?, ajar: number, window: number? }
 local all: { Lamp } = {}
 local near: { Lamp } = {}
 local turn, again = 0, 0
@@ -21,9 +22,10 @@ local NIGHT = Color3.new(0.022, 0.021, 0.019) -- the lamp itself while there is 
 function Lamps.add(p: BasePart)
 	local g = p:FindFirstChild("Glow")
 	if not g then return end
+	local at = p:GetAttribute("At") or p.Position
 	-- a lamp high up in a hall can be seen from further away (Far)
 	local face = p:FindFirstChild("Face", true)
-	local l: Lamp = { lens = face and face:FindFirstChild("Lens") :: ImageLabel?, halo = face and face:FindFirstChild("Glow") :: ImageLabel?, bright = (g :: SurfaceLight).Brightness, far = p:GetAttribute("Far") or 1, part = p, glow = g :: SurfaceLight, bad = p.Name == "Flicker", costs = p:GetAttribute("Soft") and 0 or g:IsA("PointLight") and 3 or 1, first = g:IsA("SpotLight") and 0.4 or 1, seed = math.random() * 100, x = p.Position.X, z = p.Position.Z, d = math.huge, want = 0, now = 0, fresh = true, piece = Power.at(p.Position.X, p.Position.Z), own = math.random(), power = 1, color = p.Color, shown = 1, door = p:GetAttribute("Door") :: number?, ajar = 1 }
+	local l: Lamp = { lens = face and face:FindFirstChild("Lens") :: ImageLabel?, halo = face and face:FindFirstChild("Glow") :: ImageLabel?, bright = (g :: SurfaceLight).Brightness, far = p:GetAttribute("Far") or 1, part = p, glow = g :: SurfaceLight, bad = p.Name == "Flicker", costs = p:GetAttribute("Soft") and 0 or g:IsA("PointLight") and 3 or 1, first = g:IsA("SpotLight") and 0.4 or 1, seed = math.random() * 100, x = at.X, z = at.Z, d = math.huge, want = 0, now = 0, fresh = true, piece = Power.at(at.X, at.Z), own = math.random(), power = 1, color = p.Color, shown = 1, door = p:GetAttribute("Door") :: number?, ajar = 1, window = p:GetAttribute("Window") :: number? }
 	table.insert(all, l)
 	table.insert(near, l)
 end
@@ -96,6 +98,8 @@ function Lamps.step(now: number, dt: number, eye: Vector3, jump: boolean?)
 		-- its light comes through a door
 		if l.door then l.ajar += ((math.abs((Doors.get(l.door) :: any).state) ~= Doors.SHUT and 1 or 0) - l.ajar) * (1 - math.exp(-dt * 9)) l.power *= l.ajar end
 		local v = l.power
+		-- outside the office something goes by.  At the same moment for everybody
+		if l.window and l.now > 0 then v *= 1 - Office.shade(l.window >= 0, l.window >= 0 and l.window or -1 - l.window, workspace:GetServerTimeNow()) end
 		if l.bad and v > 0 and l.now > 0 then
 			local n = math.noise(now * 1.3, l.seed) + 0.6 * math.noise(now * 11, l.seed + 9)
 			v *= n > 0.42 and 0.08 or n > 0.3 and 0.55 or 1

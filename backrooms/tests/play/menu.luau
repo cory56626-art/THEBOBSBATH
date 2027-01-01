@@ -31,8 +31,8 @@ for i, s in Spots.list do
 	local floor = Pools.floor(p.X, p.Z)
 	local _, yaw = e.camera.CFrame:ToOrientation()
 	local turn = s.yaw and math.abs((yaw - s.yaw + math.pi) % (2 * math.pi) - math.pi) or 0
-	local pool = i <= 7 -- the pits are kept from him like the pool rooms, but they are dry
-	check(far < 0.5 and (floor ~= nil) == pool and Place.wet(p.X, p.Z) == (pool or s.name == "The pits") and (not floor or floor > -2) and not list.Visible and Halls.there(p.X, p.Z) and turn < math.rad(3), "%s: %.1f studs off, floor at %s, %d pieces up, looking %.0f degrees off", s.name, far, tostring(floor), Halls.parts, math.deg(turn))
+	local pool = i <= 7 -- the pits and the office are kept from him like the pool rooms, but they are dry
+	check(far < 0.5 and (floor ~= nil) == pool and Place.wet(p.X, p.Z) == (pool or s.name == "The pits" or s.name:find("ffice") ~= nil) and (not floor or floor > -2) and not list.Visible and Halls.there(p.X, p.Z) and turn < math.rad(3), "%s: %.1f studs off, floor at %s, %d pieces up, looking %.0f degrees off", s.name, far, tostring(floor), Halls.parts, math.deg(turn))
 end
 -- rubbish instead of a number
 local was = at(e.player)

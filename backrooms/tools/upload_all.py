@@ -2,7 +2,7 @@
 import sys, os, json; from concurrent.futures import ThreadPoolExecutor; import cloud
 d = sys.argv[1]; F = os.path.join(cloud.HERE, 'assets/ids.json'); ids = json.load(open(F)) if os.path.exists(F) else {}
 WANT = dict(body=('remainder3.fbx', 'Model', 'Remainder body'), wall=('wall.png', 'Image', 'Yellow wallpaper'), carpet=('carpet.png', 'Image', 'Old carpet'), ceiling=('ceiling.png', 'Image', 'Ceiling panels'), grime=('grime.png', 'Image', 'Wall grime'), stains=('stains.png', 'Image', 'Carpet stains'),
-            run=('run.ogg', 'Audio', 'Remainder run'), prowl=('prowl.ogg', 'Audio', 'Remainder prowl'), walk=('walk.ogg', 'Audio', 'Remainder walk'), scream=('scream.ogg', 'Audio', 'Remainder voice'), drop=('drop.ogg', 'Audio', 'Camera drop'), hum=('hum.ogg', 'Audio', 'Lamp hum'), steps=('steps.ogg', 'Audio', 'Carpet steps'), rough=('rough.png', 'Image', 'Matte'), slam=('slam.ogg', 'Audio', 'Remainder run, test video'), tread=('tread.ogg', 'Audio', 'Remainder walk, test video'), kill=('kill.ogg', 'Audio', 'The end'), drag=('drag.ogg', 'Audio', 'Dragged'), stomp=('stomp.ogg', 'Audio', 'Camera stomp'),
+            run=('run.ogg', 'Audio', 'Remainder run'), prowl=('prowl.ogg', 'Audio', 'Remainder prowl'), walk=('walk.ogg', 'Audio', 'Remainder walk'), scream=('scream.ogg', 'Audio', 'Remainder voice'), drop=('drop.ogg', 'Audio', 'Camera drop'), hum=('hum.ogg', 'Audio', 'Lamp hum'), steps=('steps.ogg', 'Audio', 'Carpet steps'), rough=('rough.png', 'Image', 'Matte'), slam=('slam.ogg', 'Audio', 'Remainder run, test video'), tread=('tread.ogg', 'Audio', 'Remainder walk, test video'), kill=('kill.ogg', 'Audio', 'The end'),
             tile=('tile.png', 'Image', 'White tiles'), mosaic=('mosaic.png', 'Image', 'Pool mosaic'), shimmer=('shimmer.png', 'Image', 'Light off water'), shaft=('shaft.png', 'Image', 'Light falling through the air'), skyside=('skyside.png', 'Image', 'Ceiling in the water, side'), skytop=('skytop.png', 'Image', 'Ceiling in the water, above'), pool=('pool.glb', 'Model', 'Pool arches and columns'),
             wall_n=('wall_n.png', 'Image', 'Yellow wallpaper, bumps'),
             wall_r=('wall_r.png', 'Image', 'Yellow wallpaper, matt'),
@@ -25,7 +25,8 @@ WANT = dict(body=('remainder3.fbx', 'Model', 'Remainder body'), wall=('wall.png'
             plaster=('plaster.png', 'Image', 'Old plaster'), plaster_n=('plaster_n.png', 'Image', 'Old plaster, bumps'), plaster_r=('plaster_r.png', 'Image', 'Old plaster, matt'),
             wood=('wood.png', 'Image', 'Pale wood'), wood_n=('wood_n.png', 'Image', 'Pale wood, bumps'), wood_r=('wood_r.png', 'Image', 'Pale wood, matt'),
             cloth=('cloth.png', 'Image', 'Upholstery'), cloth_n=('cloth_n.png', 'Image', 'Upholstery, bumps'), cloth_r=('cloth_r.png', 'Image', 'Upholstery, matt'),
-            beige=('beige.png', 'Image', 'Beige carpet'), olive=('olive.png', 'Image', 'Olive wallpaper'), finds=('finds.glb', 'Model', 'Courtyard, arches and furniture'), things=('things.glb', 'Model', 'Flashlight'), doors=('doors.glb', 'Model', 'Door'))
+            beige=('beige.png', 'Image', 'Beige carpet'), olive=('olive.png', 'Image', 'Olive wallpaper'), finds=('finds.glb', 'Model', 'Courtyard, arches and furniture'), things=('things.glb', 'Model', 'Flashlight'), doors=('doors.glb', 'Model', 'Door'),
+            office=('office.png', 'Image', 'Office materials'), bureau=('office.glb', 'Model', 'Office furniture'))
 def one(k):
     f, kind, name = WANT[k]
     try: return k, cloud.upload(os.path.join(d, f), kind, name)

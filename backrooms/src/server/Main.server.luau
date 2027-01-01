@@ -19,6 +19,7 @@ local Best = require(script.Parent:WaitForChild("Best"))
 local Pools = require(Shared:WaitForChild("Pools"))
 local Street = require(Shared:WaitForChild("Street"))
 local Finds = require(Shared:WaitForChild("Finds"))
+local Office = require(Shared:WaitForChild("Office"))
 local Wet = require(Shared:WaitForChild("Wet"))
 local Power = require(Shared:WaitForChild("Power"))
 local Switch = require(script.Parent:WaitForChild("Switch"))
@@ -100,7 +101,12 @@ local function hide(people: { { x: number, z: number } })
 	for _, i in { 13, Place.squares - 14 } do
 		for _, j in { 13, Place.squares - 14 } do
 			local s = Place.spot(i, j)
-			while Place.wet(s[1], s[2]) do s = Place.spot(random:NextInteger(math.max(0, i - 9), math.min(Place.squares - 1, i + 9)), random:NextInteger(math.max(0, j - 9), math.min(Place.squares - 1, j + 9))) end
+			-- one corner is the office, and he doesn't go in there: further and further round it until there is a spot
+			local round = 9
+			while Place.wet(s[1], s[2]) do
+				s = Place.spot(random:NextInteger(math.max(0, i - round), math.min(Place.squares - 1, i + round)), random:NextInteger(math.max(0, j - round), math.min(Place.squares - 1, j + round)))
+				round += 1
+			end
 			local d = math.huge
 			for _, p in people do d = math.min(d, (p.x - s[1]) ^ 2 + (p.z - s[2]) ^ 2) end
 			if d > far then far, x, z = d, s[1], s[2] end
@@ -117,6 +123,7 @@ end
 -- the next tape: not far from where the last one ended, so you can go on with what you were looking at, but out of his sight and well away from him
 local function bed(from: Vector3): Vector3
 	local list = Place.around(from.X, from.Z, 50, 150)
+	if #list < 5 then list = Place.around(from.X, from.Z, 50, 340) end -- in the far corner of the office there is nothing else for a long way
 	local best, at = -math.huge, list[1] or first
 	for _ = 1, 40 do
 		local s = list[random:NextInteger(1, #list)]
@@ -623,7 +630,7 @@ RunService.Heartbeat:Connect(function()
 		if life.awake and root and now - life.since > 4 then
 			local p, v = root.Position, root.AssemblyLinearVelocity
 			if now > life.looked then life.looked, life.lit = now + 0.2, Power.level(p.X, p.Z) end
-			table.insert(people, { lit = life.lit, torch = (player.Character :: Model):GetAttribute("Light") == true, low = (player.Character :: Model):GetAttribute("Low") == true, id = player.UserId, x = p.X, z = p.Z, speed = math.sqrt(v.X * v.X + v.Z * v.Z), vx = v.X, vz = v.Z, wet = Place.wet(p.X, p.Z), yaw = math.atan2(-root.CFrame.LookVector.X, -root.CFrame.LookVector.Z), tired = (player.Character :: Model):GetAttribute("Tired") or 0 })
+			table.insert(people, { lit = life.lit, torch = (player.Character :: Model):GetAttribute("Light") == true, low = (player.Character :: Model):GetAttribute("Low") == true, id = player.UserId, x = p.X, z = p.Z, speed = math.sqrt(v.X * v.X + v.Z * v.Z), vx = v.X, vz = v.Z, wet = Place.wet(p.X, p.Z), office = Office.inside(p.X, p.Z), yaw = math.atan2(-root.CFrame.LookVector.X, -root.CFrame.LookVector.Z), tired = (player.Character :: Model):GetAttribute("Tired") or 0 })
 			by[player.UserId] = player
 			life.far = math.sqrt((p.X - him.x) ^ 2 + (p.Z - him.z) ^ 2)
 		end

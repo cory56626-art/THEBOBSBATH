@@ -11,6 +11,7 @@ local Place = require(Shared:WaitForChild("Place"))
 local Pools = require(Shared:WaitForChild("Pools"))
 local Street = require(Shared:WaitForChild("Street"))
 local Finds = require(Shared:WaitForChild("Finds"))
+local Office = require(Shared:WaitForChild("Office"))
 local Glow = require(Shared:WaitForChild("Glow"))
 local Hinges = require(script.Parent:WaitForChild("Hinges"))
 local Lamps = require(script.Parent:WaitForChild("Lamps"))
@@ -79,6 +80,24 @@ local function shade(cx: number, cz: number, sx: number, sz: number): Part
 end
 
 local function rgb(c: { number }): Color3 return Color3.fromRGB(math.round(c[1]), math.round(c[2]), math.round(c[3])) end
+-- one side of a wall between the yellow rooms and whatever is behind it: in the office it is painted, everywhere else there is paper on it
+local PAINT = rgb(Office.paint)
+local SIDE: { [Enum.NormalId]: Vector3 } = { [Enum.NormalId.Front] = -Vector3.zAxis, [Enum.NormalId.Back] = Vector3.zAxis, [Enum.NormalId.Left] = -Vector3.xAxis, [Enum.NormalId.Right] = Vector3.xAxis }
+local function side(p: BasePart, face: Enum.NormalId, grime: number?): (Texture, boolean)
+	local n = SIDE[face]
+	local q = p.Position + n * (p.Size / 2 + Vector3.one * 0.3)
+	if Office.inside(q.X, q.Z) then
+		local t = paper(p, face, "plaster", 12, 12, 1)
+		t.Color3 = PAINT
+		return t, true
+	end
+	local t = paper(p, face, "wall", 3, 3, 1)
+	-- the wallpaper loses its colour the nearer you are to the office
+	local near = Office.near(q.X, q.Z)
+	if near > 0 then t.Color3 = Color3.new(1, 1, 1):Lerp(Color3.new(0.82, 0.9, 1), near * near) end
+	if grime then paper(p, face, "grime", 12, grime, 2) end
+	return t, false
+end
 -- a wall of the yellow rooms, or one of the big room round the street: those go up and up (y1), into the dark.  tint: the paper is another colour there
 function Halls.wall(b: any): Model
 	local high = b.y1 or H
@@ -88,9 +107,8 @@ function Halls.wall(b: any): Model
 	local w = part("Wall", Vector3.new(sx, high, sz), Vector3.new(cx, high / 2, cz), YELLOW)
 	for _, f in { { Enum.NormalId.Front, sx, 4 }, { Enum.NormalId.Back, sx, 8 }, { Enum.NormalId.Left, sz, 1 }, { Enum.NormalId.Right, sz, 2 } } do
 		if bit32.band(b.mask or 15, f[3] :: number) == 0 then continue end
-		local t = paper(w, f[1] :: Enum.NormalId, "wall", 3, 3, 1)
-		if b.tint then t.Color3 = rgb(b.tint) end
-		if f[2] :: number > 1.2 then paper(w, f[1] :: Enum.NormalId, "grime", 12, high, 2) end
+		local t, painted = side(w, f[1] :: Enum.NormalId, f[2] :: number > 1.2 and high or nil)
+		if b.tint and not painted then t.Color3 = rgb(b.tint) end
 		if b.y1 and not b.half then paper(w, f[1] :: Enum.NormalId, "gloom", 12, high, 3) end
 	end
 	w.Parent = m
@@ -152,7 +170,7 @@ local function shimmer(p: BasePart, b: any, face: Enum.NormalId?)
 	shine[b] = { gui = g, one = out[1], two = out[2], x = (b[1] + b[3]) / 2, z = (b[2] + b[4]) / 2, reach = face and RIPPLES or SHINE, b = b, wall = face ~= nil, near = true, look = 0 }
 end
 local shapes: { [string]: MeshPart } = {}
-for _, f in { "Pool", "Street", "Finds" } do
+for _, f in { "Pool", "Street", "Finds", "Office" } do
 	for _, p in ReplicatedStorage:WaitForChild("Bodies"):WaitForChild(f):GetChildren() do shapes[p.Name] = p :: MeshPart end
 end
 local MAKE: { [string]: (any) -> Instance } = {
@@ -354,14 +372,104 @@ MAKE.shine = function(b)
 	e.Parent = p
 	return p
 end
+-- THE OFFICE (Office).  Its walls are painted, with a dark strip along the floor
+local SKIRT = Color3.fromRGB(58, 58, 60)
+local function skirting(b: any): Part
+	local s = part("Skirting", Vector3.new(b[3] - b[1] + 0.06, 0.36, b[4] - b[2] + 0.06), Vector3.new((b[1] + b[3]) / 2, 0.18, (b[2] + b[4]) / 2), SKIRT)
+	s.CanCollide, s.CanQuery, s.CanTouch, s.CastShadow = false, false, false, false
+	return s
+end
+local function painted(p: BasePart, mask: number, tint: { number }?)
+	for _, s in SIDES do
+		if bit32.band(mask, s[1] :: number) ~= 0 then paper(p, s[2] :: Enum.NormalId, "plaster", 12, 12, 1).Color3 = rgb(tint or Office.paint) end
+	end
+end
+MAKE.drywall = function(b)
+	local m = Instance.new("Model")
+	local sx, sz = b[3] - b[1], b[4] - b[2]
+	local cx, cz = (b[1] + b[3]) / 2, (b[2] + b[4]) / 2
+	local w = part("Wall", Vector3.new(sx, H, sz), Vector3.new(cx, H / 2, cz), PAINT)
+	painted(w, 15, b.tint)
+	w.Parent = m
+	skirting(b).Parent = m
+	shade(cx, cz, sx, sz).Parent = m
+	return m
+end
+-- a bit of one, from y0 to y1.  foot: it stands on the floor
+MAKE.drypiece = function(b)
+	local p = block(b, rgb(b.tint or Office.paint))
+	p.Name = "Wall"
+	painted(p, b.mask, b.tint)
+	if b.foot then skirting(b).Parent = p end
+	return p
+end
+-- the thin walls round the desks: cloth, and a rail on top
+MAKE.felt = function(b)
+	local p = block({ b[1], b[2], b[3], b[4], y0 = 0.3, y1 = b.y1 }, Color3.fromRGB(112, 116, 118))
+	p.Name = "Felt"
+	local flat = b[3] - b[1] > b[4] - b[2]
+	for _, n in flat and { Enum.NormalId.Front, Enum.NormalId.Back } or { Enum.NormalId.Left, Enum.NormalId.Right } do paper(p, n, "cloth", 3, 3, 1).Color3 = Color3.fromRGB(140, 148, 152) end
+	local rail = part("Cap", Vector3.new(b[3] - b[1] + 0.06, 0.12, b[4] - b[2] + 0.06), Vector3.new((b[1] + b[3]) / 2, b.y1 + 0.04, (b[2] + b[4]) / 2), SKIRT)
+	rail.CanCollide, rail.CanQuery, rail.CanTouch = false, false, false
+	rail.Parent = p
+	return p
+end
+-- a window in a wall inside.  black: from one side it is a black window, and whoever is on the other side looks out
+MAKE.pane = function(b)
+	local m = Instance.new("Model")
+	local low, high = 2.8, 7.9
+	local flat = b[3] - b[1] > b[4] - b[2]
+	local function bit_(y0: number, y1: number): Part
+		local p = MAKE.drypiece({ b[1], b[2], b[3], b[4], y0 = y0, y1 = y1, mask = flat and 12 or 3, tint = b.tint, foot = y0 == 0 }) :: Part
+		p.Parent = m
+		return p
+	end
+	bit_(0, low) bit_(high, H)
+	local mx, mz = (b[1] + b[3]) / 2, (b[2] + b[4]) / 2
+	local glass = part("Glass", Vector3.new(flat and b[3] - b[1] or 0.08, high - low, flat and 0.08 or b[4] - b[2]), Vector3.new(mx, (low + high) / 2, mz), Color3.fromRGB(150, 166, 172))
+	glass.Transparency, glass.CastShadow, glass.CanQuery = 0.9, false, false
+	if b.black then
+		-- a picture on something you can't see is there from its own side only
+		glass.Transparency = 1
+		paper(glass, Enum.NormalId.Front, "window", b[3] - b[1], high - low, 1)
+	end
+	glass.Parent = m
+	for _, y in { low + 0.06, high - 0.06 } do
+		local bar = part("Cap", Vector3.new(b[3] - b[1] + (flat and 0 or 0.1), 0.12, b[4] - b[2] + (flat and 0.1 or 0)), Vector3.new(mx, y, mz), SKIRT)
+		bar.CanCollide, bar.CanQuery, bar.CanTouch, bar.CastShadow = false, false, false, false
+		bar.Parent = m
+	end
+	shade(mx, mz, b[3] - b[1], b[4] - b[2]).Parent = m
+	return m
+end
+-- where a panel of the ceiling has come down, and where something heavy stood on the carpet for twenty years
+MAKE.hole = function(b)
+	local p = block(b, Color3.fromRGB(9, 9, 9))
+	p.Name = "Hole"
+	ghost(p)
+	return p
+end
+MAKE.mark = function(b)
+	local p = block(b, Color3.fromRGB(20, 24, 14))
+	p.Name, p.Transparency = "Mark", 0.72
+	ghost(p)
+	return p
+end
+-- something that shines without lighting anything up
+MAKE.bright = function(b)
+	local p = block(b, rgb(b.color))
+	p.Name, p.Material = "Bright", Enum.Material.Neon
+	ghost(p)
+	return p
+end
+
 -- the wall over a crawl hole.  Somebody on their knees goes through under it (client Main)
 local function hatch(b: any): Instance
 	local low, sx, sz = Rooms.hole, b[3] - b[1], b[4] - b[2]
 	local p = part("Hatch", Vector3.new(sx, H - low, sz), Vector3.new((b[1] + b[3]) / 2, (H + low) / 2, (b[2] + b[4]) / 2), YELLOW)
 	p.CollisionGroup = "Hatch"
 	for _, n in sx > sz and { Enum.NormalId.Front, Enum.NormalId.Back } or { Enum.NormalId.Left, Enum.NormalId.Right } do
-		paper(p, n, "wall", 3, 3, 1)
-		paper(p, n, "grime", 12, H, 2)
+		side(p, n, H)
 	end
 	return p
 end
@@ -371,8 +479,7 @@ local function doorway(b: any): Instance
 	local low, sx, sz = 8.48, b[3] - b[1], b[4] - b[2]
 	local p = part("Lintel", Vector3.new(sx, H - low, sz), Vector3.new((b[1] + b[3]) / 2, (H + low) / 2, (b[2] + b[4]) / 2), YELLOW)
 	for _, n in b.flat and { Enum.NormalId.Front, Enum.NormalId.Back } or { Enum.NormalId.Left, Enum.NormalId.Right } do
-		paper(p, n, "wall", 3, 3, 1)
-		paper(p, n, "grime", 12, H, 2)
+		side(p, n, H)
 	end
 	p.Parent = m
 	return m
@@ -394,6 +501,7 @@ function Halls.samples(): { Instance }
 	for _, p in shapes do table.insert(out, p) end
 	b.color, b.y1 = { 255, 255, 255 }, 3
 	for _, k in { "tall", "head", "boards", "slab", "wire" } do table.insert(out, MAKE[k](b)) end
+	table.insert(out, MAKE.felt(b))
 	for _, k in { "plaster", "olive" } do
 		b.pic = k
 		table.insert(out, MAKE.panel(b))
@@ -451,6 +559,24 @@ local function findLamp(l: any): Part
 	g.Parent = p
 	p:SetAttribute("Far", how.far)
 	p:SetAttribute("Door", l.behind and l.behind.door)
+	return p
+end
+
+-- a window of the office: what shines stands outside it, so the blinds throw their shadows into the room
+local function daylight(l: any): Part
+	local how = Glow(l)
+	local p = part(l[3] == 2 and "Flicker" or "Lit", Vector3.new(l.east and 0.1 or l.w, l.high, l.east and l.w or 0.1), Vector3.new(l.px, l.y, l.pz), Color3.fromRGB(226, 238, 250))
+	p.Material = Enum.Material.Neon
+	ghost(p)
+	local g = Instance.new("SurfaceLight")
+	g.Name = "Glow"
+	g.Face, g.Angle = l.east and Enum.NormalId.Left or Enum.NormalId.Back, 130
+	g.Color, g.Range, g.Brightness = Color3.new(how.color[1], how.color[2], how.color[3]), how.range, how.power
+	g.Enabled, g.Shadows = false, false
+	g.Parent = p
+	p:SetAttribute("Far", how.far)
+	p:SetAttribute("At", Vector3.new(l[1], l.y, l[2])) -- it hangs outside the wall: from there nobody could see it
+	p:SetAttribute("Window", l.east and l.k or -1 - l.k)
 	return p
 end
 
@@ -553,11 +679,12 @@ end
 -- one in the yellow rooms: a sheet of milky plastic with two tubes behind it, and its light on the panels round it (a lamp that shines down lights
 -- no ceiling, so that is a picture)
 function Halls.lamp(l: any): Part
+	if l.window then return daylight(l) end
 	if l.glow then return findLamp(l) end
 	if l.post or l.lantern then return streetLamp(l) end
 	if l.y then return poolLamp(l) end
 	local lit = l[3] > 0
-	local p = part(lit and (l[3] == 2 and "Flicker" or "Lit") or "Dead", Vector3.new(3.42, 0.12, 1.62), Vector3.new(l[1], H - 0.02, l[2]), lit and Color3.fromRGB(255, 247, 226) or Color3.fromRGB(96, 92, 80))
+	local p = part(lit and (l[3] == 2 and "Flicker" or "Lit") or "Dead", Vector3.new(3.42, 0.12, 1.62), Vector3.new(l[1], H - 0.02, l[2]), lit and (l.cold and Color3.fromRGB(232, 244, 255) or Color3.fromRGB(255, 247, 226)) or Color3.fromRGB(96, 92, 80))
 	p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = false, false, false, false
 	if lit then
 		p.Material = Enum.Material.Neon
@@ -731,7 +858,7 @@ end
 function Halls.study(pause: () -> ())
 	for px = 0, Rooms.pieces - 1 do
 		for pz = 0, Rooms.pieces - 1 do
-			if Pools.of(px, pz) or Street.of(px, pz) or Finds.of(px, pz) then plan(px, pz) pause() end
+			if Pools.of(px, pz) or Street.of(px, pz) or Finds.of(px, pz) or Office.of(px, pz) then plan(px, pz) pause() end
 		end
 	end
 end

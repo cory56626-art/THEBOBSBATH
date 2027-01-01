@@ -130,7 +130,7 @@ function Power.box(k: number): Box?
 					local x, z = flat and w[1] + long * t or (side < 0 and w[1] or w[3]), flat and (side < 0 and w[2] or w[4]) or w[2] + long * t
 					local nx, nz = flat and 0 or side, flat and side or 0
 					if x // S ~= px or z // S ~= pz or x < 2 or z < 2 or x > Rooms.width - 2 or z > Rooms.depth - 2 then continue end
-					if Rooms.wet(x + nx * 3, z + nz * 3) or not Place.clear(x + nx * 1.9, z + nz * 1.9, x + nx * 5, z + nz * 5, 1.5) then continue end
+					if Rooms.wet(x + nx * 3, z + nz * 3) and m.style ~= "office" or not Place.clear(x + nx * 1.9, z + nz * 1.9, x + nx * 5, z + nz * 5, 1.5) then continue end
 					-- nothing else may be hanging there, and the wall has to go on behind it on both sides
 					local open = math.min(30, Place.reach(x + nx * 0.5, z + nz * 0.5, nx, nz, 30))
 					local score = open - 0.35 * math.sqrt((x - (px + 0.5) * S) ^ 2 + (z - (pz + 0.5) * S) ^ 2)

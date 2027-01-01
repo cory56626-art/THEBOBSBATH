@@ -3,11 +3,12 @@
 -- Lays out the yellow rooms: one big place, 120 by 120 squares of 4 metres, the same every time.  In studs.
 -- It is worked out in pieces of 12 by 12 squares, each only when somebody needs it, so nobody waits for the whole place.
 -- Every place can be left two ways, so a chase never ends in a dead end.  tools/map.luau draws it and checks that.
--- A few pieces of it are pool rooms instead (Pools), three in a row are the street and the house (Street), and five have a place to find in them (Finds).
+-- A few pieces of it are pool rooms instead (Pools), three in a row are the street and the house (Street), four are an office (Office), and five have a place to find in them (Finds).
 local Pools = require(script.Parent.Pools)
 local Street = require(script.Parent.Street)
 local Finds = require(script.Parent.Finds)
 local Scenes = require(script.Parent.Scenes)
+local Office = require(script.Parent.Office)
 local Rooms = { cell = 12, height = 9.15, side = 12, piece = 144, pieces = 10, width = 1440, depth = 1440 }
 local N, C, P = Rooms.side, Rooms.cell, Rooms.pieces
 local HALF, CAP = 0.3, 0.288 -- half a wall; ends stop just short of the face they meet, so two walls never fight over the same surface
@@ -66,7 +67,7 @@ end
 local function border(px: number, pz: number, kind: number): { number }
 	local out = table.create(N, WALL)
 	if kind == 1 and (px < 0 or px >= P - 1) or kind == 2 and (pz < 0 or pz >= P - 1) then return out end -- the outside
-	local gates = Pools.gates(px, pz, kind) or Street.gates(px, pz, kind)
+	local gates = Pools.gates(px, pz, kind) or Street.gates(px, pz, kind) or Office.gates(px, pz, kind)
 	if gates then return gates end
 	local r = dice(px, pz, 10 + kind)
 	for i = 1, N do
@@ -170,9 +171,25 @@ local function street(px: number, pz: number): Piece
 	return { walls = walls, pillars = pillars, low = Street.low(px, pz), lamps = lamps, V = V, H = H, style = "street" }
 end
 
+-- a piece of the office: all of it is laid out already.  The wall to the yellow rooms south of it is its own
+local function office(px: number, pz: number): Piece
+	local p = Office.part(px, pz)
+	local walls, pillars = table.clone(p.walls), table.clone(p.pillars)
+	for _, b in walls do if b.hinge then hang(b) end end
+	local x0, z0, z = px * Rooms.piece, pz * Rooms.piece, (pz + 1) * Rooms.piece
+	if not Office.of(px, pz + 1) then
+		local south = border(px, pz, 2)
+		line(function(): number return 0 end, function(i) return south[i + 1] end, function(a, b) table.insert(walls, { x0 + a, z - HALF, x0 + b, z + HALF }) end)
+		if px < P - 1 then table.insert(pillars, { x0 + Rooms.piece - 0.9, z - 0.9, x0 + Rooms.piece + 0.9, z + 0.9 }) end
+	end
+	local V, H = Office.grid(px, pz)
+	if not Office.of(px, pz + 1) then for i = 0, N - 1 do H[i * N + N] = border(px, pz, 2)[i + 1] end end
+	return { walls = walls, pillars = pillars, low = p.low, lamps = p.lamps, V = V, H = H, style = "office", solids = p.solids }
+end
+
 -- a few pieces have no electricity at all, and never will
 function Rooms.dead(px: number, pz: number): boolean
-	if px < 0 or pz < 0 or px >= P or pz >= P or Pools.of(px, pz) or Street.of(px, pz) or Finds.of(px, pz) then return false end
+	if px < 0 or pz < 0 or px >= P or pz >= P or Pools.of(px, pz) or Street.of(px, pz) or Finds.of(px, pz) or Office.of(px, pz) then return false end
 	return dice(px, pz, 30)() < 0.13
 end
 
@@ -180,6 +197,7 @@ local STYLES = { { "rooms", 4 }, { "big", 3.2 }, { "open", 2.2 }, { "tight", 1.4
 
 local function make(px: number, pz: number): Piece
 	if Pools.of(px, pz) then return pool(px, pz) end
+	if Office.of(px, pz) then return office(px, pz) end
 	local kind = Street.of(px, pz)
 	if kind == "hall" then return street(px, pz) end
 	local yard = kind == "yard"
@@ -499,12 +517,14 @@ local function make(px: number, pz: number): Piece
 	return { walls = walls, pillars = pillars, low = find and find.lows or set and set.lows or Street.low(px, pz), lamps = lamps, V = V, H = H, style = style, solids = set and set.solids }
 end
 
--- is this in the pool rooms, or in the room with the pits?  He never goes there: he stops in the doorway
+-- is this in the pool rooms, in the room with the pits, or in the office?  He never goes there: he stops in the doorway.  (The office belongs to somebody else)
 local pits = Finds.pits
-function Rooms.wet(x: number, z: number): boolean return Pools.wet(x, z) or (x > pits.x and z > pits.z and x < pits.x + pits.w and z < pits.z + pits.d) end
+function Rooms.wet(x: number, z: number): boolean return Pools.wet(x, z) or (x > pits.x and z > pits.z and x < pits.x + pits.w and z < pits.z + pits.d) or Office.inside(x, z) end
 Rooms.pools, Rooms.ways = table.clone(Pools.areas), table.clone(Pools.ways)
 table.insert(Rooms.pools, { pits.x, pits.z, pits.x + pits.w, pits.z + pits.d })
 for _, w in Finds.ways(pits) do table.insert(Rooms.ways, w) end
+table.insert(Rooms.pools, Office.area)
+for _, w in Office.ways do table.insert(Rooms.ways, w) end
 
 local made: { [number]: Piece } = {}
 function Rooms.at(px: number, pz: number): Piece?

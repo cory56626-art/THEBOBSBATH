@@ -67,7 +67,7 @@ function Eyes.after(cam: Camera, dt: number, now: number, speed: number, g: Gait
 	cam.FieldOfView += (want - cam.FieldOfView) * (1 - math.exp(-dt * 6))
 end
 
--- THE END.  Up in front of his face, two pulls, and then you see the rest of you from above.  And his face again, as near as it goes.
+-- THE END.  Up in front of his face, two pulls, it tears you up to the ceiling, and then his face again, as near as it goes.  You never see the rest of you (Limp hides it from you)
 -- plan: Kill.  from: where your camera was.  head: where his is
 function Eyes.held(cam: Camera, plan: Kill.Plan, from: CFrame, u: number, clock: number, head: Vector3)
 	local at = Kill.lens(plan, u).Position
@@ -75,13 +75,13 @@ function Eyes.held(cam: Camera, plan: Kill.Plan, from: CFrame, u: number, clock:
 	local torn = u > Kill.RIP - 0.05 and math.exp(-(u - Kill.RIP + 0.05) / 0.13) or 0
 	local wild = hit + 1.5 * torn + 0.06
 	local function shake(seed: number): number return math.noise(clock * 12, seed) * wild end
-	-- down at yourself, and up again
-	local down = ss((u - Kill.RIP - 0.1) / 0.24) * (1 - ss((u - Kill.FACE) / 0.26))
-	local body = Kill.body(plan, u)
-	local to = (head + Vector3.new(0, -0.06, 0)):Lerp(body.Position + Vector3.new(0, 0.3, 0), down)
+	-- your head goes back as it comes off, and hangs in his hand until he turns it to him
+	local back = ss((u - Kill.RIP + 0.03) / 0.08) * (1 - ss((u - Kill.RIP - 0.2) / 0.5))
+	local hangs = ss((u - Kill.RIP - 0.1) / 0.3) * (1 - ss((u - Kill.FACE) / 0.3))
+	local to = head + Vector3.new(0, -0.06, 0)
 	local roll = 0.12 * ss((u - 0.5) / 0.6) + 0.35 * math.exp(-((u - Kill.RIP - 0.1) / 0.12) ^ 2)
 	local p = at + Vector3.new(shake(3), shake(13), shake(23)) * 0.22
-	local view = CFrame.lookAt(p, to) * CFrame.Angles(shake(33) * 0.1, shake(43) * 0.1, roll + shake(53) * 0.2)
+	local view = CFrame.lookAt(p, to) * CFrame.Angles(0.85 * back + shake(33) * 0.1, 0.3 * back + 0.1 * hangs * math.sin(u * 7) + shake(43) * 0.1, roll + 0.3 * hangs + shake(53) * 0.2)
 	local w = ss(u / 0.13)
 	cam.CFrame = w < 1 and from:Lerp(view, w) or view
 	cam.FieldOfView = 66 - 8 * ss((u - 0.6) / 0.5) + 14 * ss((u - Kill.RIP) / 0.08) * (1 - ss((u - Kill.FACE) / 0.3))

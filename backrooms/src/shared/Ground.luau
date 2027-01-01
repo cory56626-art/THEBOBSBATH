@@ -1,7 +1,8 @@
 --!strict
--- What you walk on, anywhere in the building: "carpet", "grass", "asphalt", "concrete", "tile", "ankle" or "waist" (how deep the water is)
+-- What you walk on, anywhere in the building: "carpet" (wet), "dry" (the carpet of the office), "grass", "asphalt", "concrete", "tile", "ankle" or "waist" (how deep the water is)
 local Pools = require(script.Parent.Pools)
 local Street = require(script.Parent.Street)
+local Office = require(script.Parent.Office)
 local Ground = {}
 
 -- the lawns in front of the house, from the corner of the yard (LAWN in tools/street_shapes.py)
@@ -25,7 +26,7 @@ function Ground.at(x: number, z: number): string
 	if deep then return deep < -2 and "waist" or deep < -1 and "ankle" or "tile" end
 	local px, pz = x // 144, z // 144
 	local floors = Street.floors(px, pz)
-	if not floors then return "carpet" end
+	if not floors then return Office.inside(x, z) and "dry" or "carpet" end
 	local kind = "carpet"
 	for _, f in floors do
 		if x >= f[1] and z >= f[2] and x < f[3] and z < f[4] then kind = f[5] break end

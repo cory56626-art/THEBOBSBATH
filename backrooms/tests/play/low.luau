@@ -95,7 +95,7 @@ check(wrong == 0, "%d times, half with a button, half with a key, looking everyw
 -- what he sees of somebody behind a low wall
 local seen, hid, near_ = 0, 0, 0
 for px = 0, 9 do for pz = 0, 9 do for _, b in Rooms.at(px, pz).walls do
-	if not b.half then continue end
+	if not b.half or b.y1 and b.y1 > 4.8 then continue end -- (the cubicles in the office are as high as your eyes, and he never comes there)
 	local flat = b[3] - b[1] > b[4] - b[2]
 	local x, z, nx, nz = (b[1] + b[3]) / 2, (b[2] + b[4]) / 2, flat and 0 or 1, flat and 1 or 0
 	if not Place.clear(x + nx * 22, z + nz * 22, x - nx * 1.5, z - nz * 1.5) then continue end

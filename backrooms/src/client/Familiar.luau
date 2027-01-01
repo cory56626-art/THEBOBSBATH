@@ -256,7 +256,7 @@ function Familiar.take(at: any, since: number)
 end
 -- the server has seen it too: its clock counts from here on
 function Familiar.sure(info: any) now_.count = math.max(now_.count, info.count) end
--- THE END, u seconds after it reached you: its face, its hands on both sides of yours, and then you look down your own back.  from: where your camera was
+-- THE END, u seconds after it reached you: its face, its hands on both sides of yours, and then you look at what is behind you, and it is crooked.  from: where your camera was
 function Familiar.film(cam: Camera, at: any, from: CFrame, u: number, clock: number)
 	local eye = Vector3.new(at.px, 4.5, at.pz)
 	local head = Familiar.head
@@ -266,8 +266,9 @@ function Familiar.film(cam: Camera, at: any, from: CFrame, u: number, clock: num
 	local view = CFrame.lookAt(p, head) * CFrame.Angles(shake(33), shake(43), 0)
 	local w = ss(u / 0.06)
 	local round = ss((u - Tall.SNAP) / 0.08)
-	-- over your own shoulder, and all the way round
-	local back = CFrame.new(eye + Vector3.new(0, 0.75, 0) + Vector3.new(-math.sin(at.yaw), 0, -math.cos(at.yaw)) * -0.55) * CFrame.Angles(0, at.yaw + math.pi - math.rad(172) * round, 0) * CFrame.Angles(-0.95 * round, 0, 0) * CFrame.Angles(0, 0, 0.42 * round)
+	-- all the way round, and it doesn't stay straight.  (You never see yourself: Limp hides you from you)
+	local sags = ss((u - Tall.SNAP - 0.06) / 0.2)
+	local back = CFrame.new(eye - Vector3.new(0, 0.35 * sags, 0)) * CFrame.Angles(0, at.yaw + math.pi - math.rad(172) * round, 0) * CFrame.Angles(-0.1 * round - 0.16 * sags, 0, 0) * CFrame.Angles(0, 0, 0.62 * round + 0.25 * sags)
 	cam.CFrame = (w < 1 and from:Lerp(view, w) or view):Lerp(back, round)
 	cam.FieldOfView = 66 - 6 * ss(u / 0.09) + 20 * round
 end
