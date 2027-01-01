@@ -1,18 +1,19 @@
 --!strict
 -- Your own body.  Roblox hides it from you in first person, and showing the real one would put the camera inside your neck.
--- So what you see is a copy that walks the way your avatar does.  Only the arms are ours: while you run your fists pump up into the picture, one and
--- then the other, and as soon as you look down a little your hands are there, then your chest and your legs.
+-- So what you see is a copy that moves the way everybody else sees you move (Gait): running, a fist comes up into the corner of the picture at the front of
+-- every swing and is gone again, and when you look down there are your chest and your legs.  With the flashlight on, your right hand holds it.
 -- Only you see it, it touches nothing, and when he has you it makes way for the one in Limp.  No shadow: it would be one without a head.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Place = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Place"))
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Place = require(Shared:WaitForChild("Place"))
+local Gait = require(Shared:WaitForChild("Gait"))
 local Limp = require(script.Parent:WaitForChild("Limp"))
 
-type Bit = { part: BasePart, of: BasePart, on: string, off: boolean } -- on: which part of the body it is, or is worn on.  off: never shown
-type You = { copy: Model, of: Model, bits: { Bit }, parts: { BasePart }, at: { CFrame }, count: number, new: boolean }
-local Body = { you = nil :: You?, run = 0, walk = 0, look = 0, room = 1, peak = 0.6, alive = 1, stride = 0, statue = false }
+type Bit = { part: BasePart, on: string, off: boolean, rel: CFrame } -- on: which part of the body it is, or is worn on, and rel: where on it.  off: never shown
+type You = { copy: Model, of: Model, bits: { Bit }, parts: { BasePart }, at: { CFrame }, count: number, new: boolean, root: BasePart }
+local Body = { you = nil :: You?, look = 0, room = 1 }
 local EYE = 4.55 -- how high the camera is held (Main)
 local SHORT = 0.5 -- studs off the top of your chest, or it would fill the picture as soon as you look down
-local RUNS = 15 -- studs a second: faster than this you are running (Pace)
 local rad = math.rad
 local again = 0
 
@@ -60,7 +61,7 @@ local function make(character: Model): You?
 	for _, d in mine do d:SetAttribute("Bit", nil) end
 	if not copy then return nil end
 	local from = root.CFrame:Inverse()
-	local you: You = { copy = copy, of = character, bits = {}, parts = {}, at = {}, count = size(character), new = true }
+	local you: You = { copy = copy, of = character, bits = {}, parts = {}, at = {}, count = size(character), new = true, root = root }
 	for _, d in copy:GetDescendants() do
 		if d:IsA("Decal") and d.Parent and d.Parent.Name == "Head" then d.LocalTransparencyModifier = 1 end
 		if not d:IsA("BasePart") then continue end
@@ -80,8 +81,9 @@ local function make(character: Model): You?
 			end
 		end
 		if off then d.LocalTransparencyModifier = 1 end
+		local limb = on and on.Parent == character and on:IsA("BasePart") and on.Name ~= "HumanoidRootPart" and on or chest
 		if of == chest then d.Size -= Vector3.new(0, SHORT, 0) end
-		table.insert(you.bits, { part = d, of = of, on = on and on.Name or "Torso", off = off })
+		table.insert(you.bits, { part = d, on = limb.Name, off = off, rel = limb.CFrame:Inverse() * of.CFrame })
 		table.insert(you.parts, d)
 	end
 	copy.Name = "You"
@@ -89,23 +91,9 @@ local function make(character: Model): You?
 	return you
 end
 
--- one arm, seen from under your eyes.  s: how far forward it swings just now, -1 to 1.  down: how far down you look, in degrees
-local function arm(side: number, s: number, down: number): CFrame
-	local run, walk = Body.run * Body.room, Body.walk
-	-- level: running, each fist comes up into the picture and goes again.  Walking, they stay just under it
-	local up = 8 * (1 - run - walk) + (30 + 20 * s) * walk + (74 + 26 * s) * run
-	-- looking down: hands up a little in front of you, and back to your sides when you look at your feet
-	local look = Body.look * Body.room
-	up += (56 + (6 + 8 * run) * s * (run + walk) - up) * look * (1 - 0.25 * run)
-	local far = 1.05 * run * (1 - ss((down - 20) / 30)) + 0.65 * look
-	return CFrame.new(side * (1.5 - 0.06 * run - 0.1 * look), 0.3 + 0.1 * run, 0.3 - far)
-		* CFrame.Angles(0, side * rad((9 + 5 * s) * run + 13 * look), 0)
-		* CFrame.Angles(rad(up), 0, side * rad(3))
-		* CFrame.new(0, -0.5, 0)
-end
-
--- once a frame, after the game's own camera has moved and before your hands shake it.  speed: studs a second
-function Body.step(now: number, dt: number, cam: Camera, character: Model?, speed: number)
+-- once a frame, after the game's own camera has moved and before your hands shake it.  g: how you walk.  light: where your right arm is while it holds the
+-- flashlight, and how far it is up (Torch).  Says where your right arm is now
+function Body.step(now: number, dt: number, cam: Camera, character: Model?, g: Gait.State, light: CFrame?, up: number): CFrame?
 	local you = Body.you
 	if you and (you.of ~= character or not you.of.Parent) then
 		Body.drop()
@@ -123,64 +111,45 @@ function Body.step(now: number, dt: number, cam: Camera, character: Model?, spee
 			Body.you = you
 		end
 	end
-	local root = you and you.of:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if not you or not root then return end
+	if not you or not you.root.Parent then return nil end
+	local root = you.root
 	local eye = cam.CFrame.Position
 	local pitch, yaw = cam.CFrame:ToOrientation()
 	local down = -math.deg(pitch)
-	local fx, fz = -math.sin(yaw), -math.cos(yaw)
 	local quick = you.new and 1 or 1 - math.exp(-dt * 8)
 	you.new = false
-	local running = ss((speed - RUNS + 2) / 4)
-	Body.run += (running - Body.run) * quick
-	Body.walk += (ss(speed / 5) * (1 - running) - Body.walk) * quick
-	Body.look += (ss((down - 4) / 20) * (1 - 0.55 * ss((down - 55) / 22)) - Body.look) * quick
+	Body.look += (ss((down - 4) / 26) - Body.look) * quick
 	-- with your nose against a wall your arms stay at your sides
-	Body.room += (ss((Place.reach(eye.X, eye.Z, fx, fz, 4) - 1.1) / 1.6) - Body.room) * quick
+	Body.room += (ss((Place.reach(eye.X, eye.Z, -math.sin(yaw), -math.cos(yaw), 4) - 1.1) / 1.6) - Body.room) * quick
 
-	local from = root.CFrame:Inverse()
-	-- how far each arm of your avatar swings, whatever animation it has
-	local swing = { 0, 0 }
-	Body.peak = math.max(0.25, Body.peak * math.exp(-dt * 0.5))
-	for _, b in you.bits do
-		local i = b.of.Parent == you.of and (b.on == "Left Arm" and 1 or b.on == "Right Arm" and 2) or nil
-		if i then
-			local v = from:VectorToWorldSpace(-b.of.CFrame.UpVector)
-			swing[i] = math.atan2(-v.Z, -v.Y)
-			Body.peak = math.max(Body.peak, math.min(1.2, math.abs(swing[i])))
-		end
+	local pose = Gait.pose(g)
+	local under = CFrame.new(eye.X, root.Position.Y, eye.Z) * CFrame.Angles(0, yaw, 0)
+	-- your eyes are in your head, so the arms hang from where the head has gone
+	local gone = pose.Head.Position - Vector3.new(0, 1.5, 0)
+	local arms: { [string]: CFrame } = {}
+	for side = -1, 1, 2 do
+		local name = side == 1 and "Right Arm" or "Left Arm"
+		local a = CFrame.new(-gone.X, -gone.Y, -gone.Z) * pose[name]
+		-- looking down you lift your hands a little, or you would never see them at your sides
+		local shoulder = CFrame.new((a * CFrame.new(0, 0.5, 0)).Position)
+		a = shoulder * CFrame.Angles(rad(8 + 10 * (1 - g.run)) * Body.look, rad(-9 * side) * Body.look, 0) * shoulder:Inverse() * a
+		a = CFrame.new(1.5 * side, 0, 0.1):Lerp(a, 0.15 + 0.85 * Body.room)
+		arms[name] = under * a
 	end
-	-- An avatar whose own animation doesn't play would slide along like a statue.  Then we swing it ourselves
-	Body.alive = math.max(math.abs(swing[1]), math.abs(swing[2]), if speed > 3 then Body.alive * math.exp(-dt * 3) else 1)
-	Body.stride += speed * dt * 0.42
-	local statue = Body.alive < 0.08
-	Body.statue = Body.statue or statue
-	local beat = math.sin(Body.stride)
-	if statue then swing[1], swing[2] = beat * Body.peak, -beat * Body.peak end
-	local arms = { ["Left Arm"] = arm(-1, math.clamp(swing[1] / Body.peak, -1, 1), down), ["Right Arm"] = arm(1, math.clamp(swing[2] / Body.peak, -1, 1), down) }
+	if light and up > 0 then arms["Right Arm"] = arms["Right Arm"]:Lerp(light, ss(up)) end
 
 	-- A block of a chest right under the camera is either out of the picture or all of it.  So it goes back and forth under you: its front edge stays low in the
 	-- picture from a normal look down (30 degrees) to your feet, and the further down you look, the further your legs come out from under it
 	local edge = math.clamp((EYE - 4 + SHORT) / math.tan(rad(math.clamp(down + 24, 40, 100))), -0.15, 0.72)
 	edge = -0.1 + (edge + 0.1) * Body.room
-	local under = CFrame.new(eye.X, root.Position.Y, eye.Z) * CFrame.Angles(0, yaw, 0)
 	local base = under * CFrame.new(0, 1 - SHORT, 0.5 - edge) * CFrame.Angles(rad(20 * ss((down - 28) / 30) * Body.room), 0, 0) * CFrame.new(0, SHORT - 1, 0)
+	local _, twist = pose.Torso:ToOrientation()
+	local chest = base * CFrame.new(0, pose.Torso.Y - SHORT / 2, 0) * CFrame.Angles(0, twist * 0.6, 0)
 	for i, b in you.bits do
-		local a = arms[b.on]
-		local at = from * b.of.CFrame
-		if a then
-			-- worn on an arm: it goes along with it
-			local limb = you.of:FindFirstChild(b.on) :: BasePart?
-			at = if limb and limb ~= b.of then a * limb.CFrame:Inverse() * b.of.CFrame else a
-		elseif statue and (b.of.Name == "Left Leg" or b.of.Name == "Right Leg") then
-			local s = b.of.Name == "Left Leg" and -1 or 1
-			at = CFrame.new(0.5 * s, -1, 0) * CFrame.Angles(0.8 * beat * s * math.min(1, speed / 12), 0, 0) * CFrame.new(0, -1, 0)
-		elseif b.on == "Torso" then
-			at = CFrame.new(0, -SHORT / 2, 0) * at
-		end
-		you.at[i] = (a and under or base) * at
+		you.at[i] = (arms[b.on] or b.on == "Torso" and chest or base * pose[b.on]) * b.rel
 	end
 	workspace:BulkMoveTo(you.parts, you.at, Enum.BulkMoveMode.FireCFrameChanged)
+	return arms["Right Arm"]
 end
 
 return Body

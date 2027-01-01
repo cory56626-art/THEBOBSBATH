@@ -126,11 +126,32 @@ say("anything that didn't load: %s", #bad == 0 and "nothing" or table.concat(bad
 for i = 1, 30 do Ears.step(1 / 60, Vector3.new(20, 4, 20), 60, 60, i < 15 and "run" or "halt", i / 60) end
 for i = 1, 30 do Ears.step(1 / 60, Vector3.new(20, 4, 20), 60, 60, i < 15 and "prowl" or "run", i % 15 / 60, 0.4) end
 for i = 1, 60 do Ears.step(1 / 60, Vector3.new(20, 4, 20), 60, 60, i < 30 and "kill" or "drag", i / 60, nil, true) end
-Ears.taken() Ears.ending(true) Ears.crushed() Ears.walk(1, 17, 60, 60) Ears.walk(1, 17, 760, 505) Ears.walk(1, 9, 215, 160) Ears.start()
+Ears.taken() Ears.ending(true) Ears.crushed() Ears.start()
+-- your own steps on every floor, your heart, the flashlight and its click: all of them load, and none of it costs much
+local Feet, Torch = require(C.Feet), require(C.Torch)
+local own, lost = Feet.load(), {}
+for _, s in Torch.load(nil, function() end, function() return true end, function() end) do table.insert(own, s) end
+pcall(function() CP:PreloadAsync(own, function(id, status) if status ~= Enum.AssetFetchStatus.Success then table.insert(lost, id .. " " .. status.Name) end end) end)
+say("your own sounds: %d, not loaded: %s", #own, #lost == 0 and "none" or table.concat(lost, ", "))
+local shoes = Feet.new(walls:FindFirstChildWhichIsA("BasePart", true), 0)
+a = os.clock()
+for i = 1, 240 do
+	local at = ({ { 60, 60 }, { 760, 505 }, { 215, 160 }, { 660, 700 } })[i // 60 % 4 + 1]
+	if i % 20 == 0 then Feet.down(shoes, i % 40 == 0 and 1 or -1, i > 120, at[1], at[2]) end
+	Feet.tick(1 / 60) Feet.step(shoes) Feet.heart(i / 240)
+end
+say("your steps and your heart cost %.2f ms a frame", (os.clock() - a) / 240 * 1000)
+Feet.drop(shoes)
+Torch.set(true)
+for i = 1, 30 do local eye = CFrame.new(60, 4, 60) Torch.step(i / 60, 1 / 60, eye, Torch.arm(eye, Vector3.zero), 0, nil) end
+local lamp = workspace:FindFirstChild("Torch")
+say("flashlight: %s", lamp and string.format("%.2f x %.2f x %.2f, light %s", lamp.Size.X, lamp.Size.Y, lamp.Size.Z, tostring(lamp:FindFirstChildWhichIsA("SpotLight", true) ~= nil)) or "NOT THERE")
+Torch.step(1, 1 / 60, CFrame.new(60, 4, 60), nil, 0, nil)
 local Eyes = require(C.Eyes)
 local cam = Instance.new("Camera")
 cam.Parent = workspace
-Eyes.before(cam) Eyes.after(cam, 1 / 60, 5, 17, "run", 1.5, 60, 60) Eyes.after(cam, 1 / 60, 5, 17, "prowl", 1.5, 60, 60, 0.3)
+local gait = require(RS.Shared.Gait).new()
+Eyes.before(cam) Eyes.after(cam, 1 / 60, 5, 17, gait, "run", 1.5, 60, 60) Eyes.after(cam, 1 / 60, 5, 17, gait, "prowl", 1.5, 60, 60, 0.3)
 -- the end, from the touch to the blue, with a real avatar in his hands
 local Kill = require(RS.Shared.Kill)
 local Limp = require(C.Limp)

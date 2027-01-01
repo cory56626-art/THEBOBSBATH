@@ -66,7 +66,13 @@ Every copy of a body is in the collision group Ghost, which the server sets up a
 ## Walking and running
 `src/client/Legs.luau` decides: Shift while it is held, the Run button or a gamepad's left stick until you stand still. Roblox also tells a button about a finger that only slides over it while you look around, so a finger counts only if it came down on the button. Opening the chat or leaving the game lets go of everything. Every 15 seconds the notes get a line with how much you ran, the fastest you really moved and how often a finger slid over the button: anything over about 24 means something is wrong.
 
-Hold "Look back" (Q, or B on a gamepad) and you look over your shoulder while your legs keep going. `Eyes.before` puts the camera straight again just before Roblox reads which way you walk, so none of Roblox's own scripts is needed. `tests/play/back.luau` checks this, the adrenaline, the footprints and the tape's length.
+One clock drives your legs, arms, head and steps (`Gait.luau`), and everybody else sees the same walk on you (`Others.luau`, which takes over from Roblox's own animations). Your hands only come into the picture at the front of each swing.
+
+The flashlight (F, Y on a gamepad, or the button) has no battery. `Torch.luau` holds it in your right hand and tells the server, so others see yours. `tests/play/body.luau` checks how much of the picture your arms and the flashlight fill.
+
+Your steps are put together live from a few recordings out of Roblox's own sound library (`Feet.luau`), a different mix for each floor. `Ground.luau` knows which floor is where (`tests/ground.luau`). Your heart is made from the same recordings. Every recording that isn't ours is listed in `assets/outside.json`, and `tools/safe.py` refuses any other.
+
+Running takes breath (`Pace.breathe`): 12 seconds flat out, 8 to get it back, and the first 3.5 seconds of a chase cost nothing. `tests/play/tape.luau` checks this, the adrenaline, the footprints and the tape's length.
 
 ## The tape
 Under NO SIGNAL it says how long this tape was and your longest one. `src/server/Best.luau` keeps the longest in the DataStore `BackroomsBest`.

@@ -10,10 +10,13 @@ return function(place, opt)
 	local function x(i) local s = store(i) if not s.snd then s.snd = { on = false, at = 0, t0 = 0, v = 1 } end return s.snd end
 	local byId = {}
 	for k, v in require("@lune/serde").decode("json", require("@lune/fs").readFile("assets/ids.json")) do byId["rbxassetid://" .. v] = k end
-	local function len(i) return LEN[byId[i.SoundId] or ""] or 0 end
-	local function pos(i) local s = x(i) if not s.on then return s.at end local p = s.at + (e.now - s.t0) * s.v if i.Looped then return p % len(i) end if p >= len(i) then s.on = false s.at = 0 return 0 end return p end
+	-- (the library's own recordings aren't in there: 9 s, and only the piece that is asked for)
+	local function len(i) return LEN[byId[i.SoundId] or ""] or i.SoundId:find("%d") and 9 or 0 end
+	local function from(i) return i.PlaybackRegionsEnabled and i.PlaybackRegion.Min or 0 end
+	local function to(i) return i.PlaybackRegionsEnabled and math.min(i.PlaybackRegion.Max, len(i)) or len(i) end
+	local function pos(i) local s = x(i) if not s.on then return s.at end local p = s.at + (e.now - s.t0) * s.v if i.Looped then return p % len(i) end if p >= to(i) then s.on = false s.at = 0 return 0 end return p end
 	e.METHODS.Sound = {
-		Play = function(p) local i = e.unwrap(p) local s = x(i) s.on, s.at, s.t0 = true, 0, e.now if e.heard then e.heard(byId[i.SoundId], i) end end,
+		Play = function(p) local i = e.unwrap(p) local s = x(i) s.on, s.at, s.t0 = true, from(i), e.now if e.heard then e.heard(byId[i.SoundId] or i.Name, i) end end,
 		Stop = function(p) local s = x(e.unwrap(p)) s.on, s.at = false, 0 end,
 	}
 	e.GET.Sound = { IsPlaying = function(i) pos(i) return x(i).on end, TimePosition = pos, TimeLength = len, PlaybackSpeed = function(i) return x(i).v end }
@@ -21,13 +24,21 @@ return function(place, opt)
 	e.SET.RemoteFunction = { OnServerInvoke = function(i, f) store(i).f = f end }
 	e.METHODS.RemoteFunction = { InvokeServer = function(p, ...) e:wait(0.06) local was = e.cx e.cx = "server" local r = table.pack(store(e.unwrap(p)).f(e.player, ...)) e.cx = was e:wait(0.03) return table.unpack(r, 1, r.n) end }
 	-- the sizes and joints of a real avatar (R6)
-	local LIMBS = { ["Left Arm"] = { V.new(-1.5, .5, 0), 1 }, ["Right Arm"] = { V.new(1.5, .5, 0), -1 }, ["Left Leg"] = { V.new(-.5, -1, 0), -1 }, ["Right Leg"] = { V.new(.5, -1, 0), 1 } }
+	local TURN = { [0] = { -1, 0, 0, 0, 0, 1, 0, 1, 0 }, [1] = { 0, 0, 1, 0, 1, 0, -1, 0, 0 }, [-1] = { 0, 0, -1, 0, 1, 0, 1, 0, 0 } }
+	local JOINTS = { { "RootJoint", "HumanoidRootPart", "Torso", V.zero, V.zero, 0 }, { "Neck", "Torso", "Head", V.new(0, 1, 0), V.new(0, -.5, 0), 0 },
+		{ "Right Shoulder", "Torso", "Right Arm", V.new(1, .5, 0), V.new(-.5, .5, 0), 1 }, { "Left Shoulder", "Torso", "Left Arm", V.new(-1, .5, 0), V.new(.5, .5, 0), -1 },
+		{ "Right Hip", "Torso", "Right Leg", V.new(1, -1, 0), V.new(.5, 1, 0), 1 }, { "Left Hip", "Torso", "Left Leg", V.new(-1, -1, 0), V.new(-.5, 1, 0), -1 } }
+	e.GET.Motor6D = { Transform = function(i) return store(i).turn or CF.new() end }
+	e.SET.Motor6D = { Transform = function(i, v) store(i).turn = v end }
+	local LIMBS = { ["Left Arm"] = V.new(-1.5, .5, 0), ["Right Arm"] = V.new(1.5, .5, 0), ["Left Leg"] = V.new(-.5, -1, 0), ["Right Leg"] = V.new(.5, -1, 0) }
 	local function character(name)
 		local m = roblox.Instance.new("Model") m.Name = name
 		local function part(n, s, at) local p = roblox.Instance.new("Part") p.Name = n p.Size = s p.CFrame = CF.new(at + V.new(0, 3, 0)) p.Parent = m return p end
 		local root = part("HumanoidRootPart", V.new(2, 2, 1), V.new(0, 0, 0)) root.Transparency = 1 root.CanCollide = false
 		local head, chest = part("Head", V.new(2, 1, 1), V.new(0, 1.5, 0)), part("Torso", V.new(2, 2, 1), V.new(0, 0, 0))
-		for n, l in LIMBS do part(n, V.new(1, 2, 1), l[1] - V.new(0, n:find("Arm") and .5 or 1, 0)) end
+		for n, l in LIMBS do part(n, V.new(1, 2, 1), l - V.new(0, n:find("Arm") and .5 or 1, 0)) end
+		for _, j in JOINTS do local m6 = roblox.Instance.new("Motor6D") m6.Name = j[1] m6.Part0, m6.Part1 = m[j[2]], m[j[3]] local r = TURN[j[6]] m6.C0, m6.C1 = CF.new(j[4].X, j[4].Y, j[4].Z, table.unpack(r)), CF.new(j[5].X, j[5].Y, j[5].Z, table.unpack(r)) m6.Parent = m[j[2]] end
+		do local a = roblox.Instance.new("LocalScript") a.Name = "Animate" a.Parent = m end
 		for _, a in { { head, "HatAttachment", V.new(0, .6, 0) }, { chest, "BodyBackAttachment", V.new(0, 0, .5) } } do local q = roblox.Instance.new("Attachment") q.Name = a[2] q.CFrame = CF.new(a[3]) q.Parent = a[1] end
 		m.PrimaryPart = root
 		local h = roblox.Instance.new("Humanoid") h.RigType = roblox.Enum.HumanoidRigType.R6 h.HipHeight = 0 h.CameraOffset = V.new(0, 0, 0) h.WalkSpeed = 12 h.Parent = m
@@ -38,9 +49,23 @@ return function(place, opt)
 	e.METHODS.Player.LoadCharacterAsync = function() error("that would make them R15") end
 	e.METHODS.Player.LoadCharacter = e.METHODS.Player.LoadCharacterAsync
 	-- the other parts of a body follow its root
+	-- the joints hold a body together, turned the way the game turns them
 	local offs = {}
+	e.pose = function(m)
+		m = e.unwrap(m)
+		for _, j in JOINTS do
+			local on, p = m:FindFirstChild(j[2]), m:FindFirstChild(j[3])
+			local m6 = on and on:FindFirstChild(j[1])
+			if p and m6 then p.CFrame = on.CFrame * m6.C0 * (store(m6).turn or CF.new()) * m6.C1:Inverse() end
+		end
+		for _, p in m:GetDescendants() do
+			if p:IsA("BasePart") and p.Parent ~= m then
+				if not offs[p] then offs[p] = m.Torso.CFrame:Inverse() * p.CFrame end
+				p.CFrame = m.Torso.CFrame * offs[p]
+			end
+		end
+	end
 	e.GET.Humanoid.HipHeight = function() return 0 end
-	local stride = 0
 	local me = { yaw = 0, pitch = 0, move = nil }
 	e.me = me
 	e.bound.RobloxCamera = { p = 200, f = function()
@@ -58,14 +83,8 @@ return function(place, opt)
 		if not root then return end
 		local hum = c:FindFirstChildOfClass("Humanoid")
 		hum:Move(me.move or V.new(0, 0, 0))
-		if not offs[root] then offs[root] = {} for _, p in root.Parent:GetChildren() do if p:IsA("BasePart") and p ~= root then offs[root][p] = root.CFrame:Inverse() * p.CFrame end end end
 		if not root.Anchored then root.CFrame = CF.new(root.CFrame.Position) * CF.Angles(0, me.yaw, 0) end
-		local going = me.move and me.move.Magnitude > 0.1 and hum.WalkSpeed or 0
-		stride += going / 60 * 0.62
-		for p, o in offs[root] do
-			local l = going > 0 and not e.still and LIMBS[p.Name]
-			p.CFrame = root.CFrame * (l and CF.new(l[1]) * CF.Angles(math.sin(stride) * l[2] * 0.95, 0, 0) * CF.new(-l[1]) * o or o)
-		end
+		e.pose(root.Parent)
 	end }
 	local ss = game_:GetService("ServerScriptService")
 	-- in the game he leaves you in peace for minutes; the tests can't wait that long (tests/play/late.luau is the one that looks at it)

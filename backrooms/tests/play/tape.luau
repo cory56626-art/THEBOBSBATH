@@ -1,4 +1,4 @@
--- PLACE=game.rbxl lune run tests/play/back.luau : looking behind you while your legs keep going, wet footprints on the carpet, and how long the tape was
+-- PLACE=game.rbxl lune run tests/play/tape.luau : the adrenaline when he comes for you, running out of breath, wet footprints on the carpet, and how long the tape was
 local process, roblox = require("@lune/process"), require("@lune/roblox")
 local e = require("./world")(process.env.PLACE or "game.rbxl", { uis = { TouchEnabled = true, KeyboardEnabled = true } })
 local V = roblox.Vector3
@@ -14,27 +14,12 @@ local Place, Pools = e:require(e.game:GetService("ReplicatedStorage").Shared.Pla
 -- a long straight way north
 local at for i = 14, 100 do for j = 60, 100 do local s = Place.spot(i, j) if not at and not Place.wet(s[1], s[2]) and Place.reach(s[1], s[2], 0, -1, 200) > 110 and not Place.wet(s[1], s[2] - 110) then at = s end end end
 local function put(x, z) body().CFrame = roblox.CFrame.new(x, 3, z) run(0.1) end
-local function look() local v = e.unwrap(e.camera).CFrame.LookVector return v.X, v.Z end
 put(at[1], at[2])
 e.me.yaw, e.me.pitch = 0, -0.2
--- Roblox walks you the way the camera looks at the moment it asks (Input, 100): the wrong way if the camera still looks back then
-put(at[1], at[2])
 e.me.move = V.new(0, 0, -1)
-e.bound.Wrong = { p = 100, f = function() local _, lz = look() e.me.move = V.new(0, 0, lz < 0 and -1 or 1) end }
-run(0.6)
-local z0 = body().CFrame.Position.Z
-e:key("Q", true) run(0.25)
-local _, back = look()
-local turned = body().CFrame.Position.Z
-run(1.2)
-local _, still = look()
-check(back > 0.9 and still > 0.9, "behind you in a quarter of a second: %.2f, and it stays there: %.2f", back, still)
-check(body().CFrame.Position.Z < turned - 12, "your legs keep going the same way: %.1f studs", turned - body().CFrame.Position.Z)
-check(math.abs(e.unwrap(e.camera).CFrame.LookVector.Y + 0.2) < 0.06, "up and down stay as they were: %.2f", e.unwrap(e.camera).CFrame.LookVector.Y)
-e:key("Q", false) run(0.3) local _, z = look() check(z < -0.9, "and ahead again: %.2f", z)
+run(2.5) -- awake
 local gui = e.player:FindFirstChild("PlayerGui")
-local b = gui:FindFirstChild("Back", true)
-check(b and b.Visible and gui:FindFirstChild("Run", true).Visible, "there is a button for it")
+check(not gui:FindFirstChild("Back", true) and gui:FindFirstChild("Light", true) and gui:FindFirstChild("Run", true).Visible, "no button for looking behind you any more, one for the flashlight")
 -- adrenaline: he comes for you, and for a few seconds you are faster than he is
 local Shared = e.game:GetService("ReplicatedStorage").Shared
 local Pace, Him = e:require(Shared.Pace, "client"), e:require(e.client.Him, "client")
@@ -42,17 +27,22 @@ local human = e.unwrap(e.player.Character):FindFirstChildOfClass("Humanoid")
 local function fastest(s) local m = 0 for _ = 1, s * 60 do e:frame(1 / 60) m = math.max(m, human.WalkSpeed) end return m end
 local was, id = Him.now, e.player.UserId
 local function chase(who) local n = table.clone(was) n.mode, n.who = who and "run" or "walk", who or 0 Him.now = n end
-e:key("LeftShift", true) run(1.5)
+local function back() put(at[1], at[2]) end -- to the start of the straight way: he would run into the far wall
+e:key("LeftShift", true) run(1)
 check(math.abs(human.WalkSpeed - Pace.run) < 0.1, "running: %.1f", human.WalkSpeed)
 chase(id + 1) check(fastest(2) < Pace.run + 0.1, "he is after somebody else: nothing")
-chase(id) local top = fastest(3) check(math.abs(top - Pace.run - Pace.RUSH) < 0.1, "he is after you: %.1f", top)
-run(4.5) check(math.abs(human.WalkSpeed - Pace.run) < 0.2, "used up: %.1f", human.WalkSpeed)
-chase() run(1) chase(id) check(fastest(2) < Pace.run + 0.2, "and not again right away")
+back() chase(id) local top = fastest(3) check(math.abs(top - Pace.run - Pace.RUSH) < 0.1, "he is after you: %.1f", top)
+back() run(3.7) check(math.abs(human.WalkSpeed - Pace.run) < 0.2, "used up: %.1f", human.WalkSpeed)
+back() chase() run(0.5) chase(id) check(fastest(1) < Pace.run + 0.2, "and not again right away")
+-- and then you are out of breath: twelve seconds of it, the first three and a half of a chase for nothing
+local t = 0 back() while human.WalkSpeed > Pace.jog + 0.1 and t < 12 do run(0.25) t += 0.25 if t % 3 == 0 then back() end end
+check(t > 1 and t < 9, "out of breath after another %.1f s, and then you jog: %.1f", t, human.WalkSpeed)
+back() run(1) check(math.abs(human.WalkSpeed - Pace.jog) < 0.1, "still holding Run: still jogging, %.1f", human.WalkSpeed)
+chase() e:key("LeftShift", false) run(4) back() e:key("LeftShift", true) run(1) check(math.abs(human.WalkSpeed - Pace.run) < 0.2, "a few seconds of walking and you can run again: %.1f", human.WalkSpeed)
 e:key("LeftShift", false) run(1) check(math.abs(human.WalkSpeed - Pace.walk) < 0.2, "walking stays walking: %.1f", human.WalkSpeed)
 Him.now = was
 -- wet feet
 local prints = function() local n = 0 for _, p in workspace_ or e.unwrap(e.game:GetService("Workspace")):GetChildren() do if p.Name == "Wet" then n += 0.5 end end return n end
-e.bound.Wrong = nil
 check(prints() == 0, "no footprints yet")
 local w for _, q in Pools.ways do if not w and Place.reach(q[1] + q[3] * 3, q[2] + q[4] * 3, q[3], q[4], 60) > 30 then w = q end end
 local function deep() for r = 2, 60, 2 do local x, y = w[1] - w[3] * r, w[2] - w[4] * r if (Pools.floor(x, y) or 0) < -1 then return x, y end end end

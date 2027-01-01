@@ -5,13 +5,12 @@ local Beat = require(Shared:WaitForChild("Beat"))
 local Pace = require(Shared:WaitForChild("Pace"))
 local Clip = require(Shared:WaitForChild("Clip"))
 local Place = require(Shared:WaitForChild("Place"))
+local Gait = require(Shared:WaitForChild("Gait"))
 
 local Eyes = {}
 local M = 3
 local clean: CFrame? = nil
-local bob, bobAmount = 0, 0
 Eyes.fov = 66
-Eyes.back = 0 -- how far you have turned to look behind you: 0 ahead, 1 straight back.  Your legs keep going the way they went
 
 local function ss(x: number): number
 	x = math.clamp(x, 0, 1)
@@ -25,11 +24,7 @@ end
 function Eyes.before(cam: Camera)
 	if clean and cam.CameraType == Enum.CameraType.Custom then cam.CFrame = clean end
 end
-function Eyes.forget() clean, Eyes.back = nil, 0 end
--- once a frame.  on: you want to see what is behind you
-function Eyes.look(dt: number, on: boolean)
-	Eyes.back = math.clamp(Eyes.back + (on and dt or -dt) / 0.2, 0, 1)
-end
+function Eyes.forget() clean = nil end
 -- look that way, level
 function Eyes.face(cam: Camera, yaw: number)
 	clean = CFrame.new(cam.CFrame.Position) * CFrame.Angles(0, yaw, 0)
@@ -50,24 +45,22 @@ local function thump(mode: string, age: number, d: number, from: number?): numbe
 	return s * math.clamp(4 / math.max(1.4, d / M), 0, 1.6) * HARD[mode] * (d < 90 and 1 or 0)
 end
 
-function Eyes.after(cam: Camera, dt: number, now: number, speed: number, mode: string, age: number, hx: number, hz: number, from: number?)
+-- g: how you walk (Gait).  The camera goes down with your weight and over to the foot you stand on, so it always fits your feet
+function Eyes.after(cam: Camera, dt: number, now: number, speed: number, g: Gait.State, mode: string, age: number, hx: number, hz: number, from: number?)
 	clean = cam.CFrame
 	local p = cam.CFrame.Position
 	local d = math.sqrt((hx - p.X) ^ 2 + (hz - p.Z) ^ 2)
 	local j = thump(mode, age, d, from)
-	bobAmount += ((speed > 1.5 and (speed > Pace.loud and 1 or 0.42) or 0) - bobAmount) * (1 - math.exp(-dt * 7))
-	bob += dt * (speed > Pace.loud and 10.5 or 7.5)
-	local up, side = math.sin(bob * 2) * 0.075 * bobAmount, math.sin(bob) * 0.06 * bobAmount
-	if Eyes.back > 1e-3 then
-		-- over your right shoulder, and level: up and down stay as they were
-		cam.CFrame = CFrame.new(p) * CFrame.Angles(0, -math.pi * ss(Eyes.back), 0) * cam.CFrame.Rotation
-	end
+	local much, turn = g.run + 0.42 * g.walk, 2 * math.pi * g.phase
+	local up, side = -math.cos(2 * turn - 1.26) * 0.1 * much, math.cos(turn - 0.94) * 0.07 * much
+	-- out of breath your shoulders go up and down
+	local puff = math.sin(g.clock * 3.1) * g.tired * (1 - 0.6 * g.run)
 	cam.CFrame = cam.CFrame
-		* CFrame.new(side, up - j * 0.05, 0)
+		* CFrame.new(side, up + puff * 0.05 - j * 0.05, 0)
 		* CFrame.Angles(
-			drift(now, 1) * 0.008 + math.sin(bob * 2 + 0.6) * 0.006 * bobAmount - j * 0.013,
-			drift(now, 20) * 0.008 + math.sin(bob + 0.4) * 0.007 * bobAmount,
-			drift(now, 40) * 0.006 - math.sin(bob) * 0.011 * bobAmount + j * 0.004
+			drift(now, 1) * 0.008 + math.sin(2 * turn - 0.9) * 0.009 * much + puff * 0.012 - j * 0.013,
+			drift(now, 20) * 0.008 + math.cos(turn - 0.5) * 0.009 * much,
+			drift(now, 40) * 0.006 - math.cos(turn - 0.94) * 0.011 * much + g.roll * 0.35 + j * 0.004
 		)
 	local want = Eyes.fov + (speed > Pace.loud and 5 or 0)
 	cam.FieldOfView += (want - cam.FieldOfView) * (1 - math.exp(-dt * 6))

@@ -16,6 +16,7 @@ for g = 1, games do
 	local b, roam = Brain.new(far[1], far[2], 0, 0, R), Roam.new(R)
 	roam:spare(1, R:NextNumber(Roam.QUIETEST, Roam.QUIET))
 	local way, step, replan, fast, here = nil, 1, 0, true, false
+	local wind = Pace.fresh()
 	local h, v, c, lastChase, asleep, fear, count, came, ended = nil, nil, nil, nil, 0, Pace.calm(), b.count, 0, nil
 	for i = 1, LONG / dt do
 		local now = i * dt
@@ -65,7 +66,8 @@ for g = 1, games do
 		if p then
 			local dx, dz = p[1] - me.x, p[2] - me.z
 			local l = math.sqrt(dx * dx + dz * dz)
-			local speed = hunted and Pace.run + rush or fast and Pace.run or Pace.walk
+			local can = Pace.breathe(wind, dt, hunted or fast, rush > 0)
+			local speed = not (hunted or fast) and Pace.walk or not can and Pace.jog or Pace.run + (hunted and rush or 0)
 			if l < 1.2 then step += 1 else me.vx, me.vz = dx / l * speed, dz / l * speed me.x += me.vx * dt me.z += me.vz * dt end
 			me.speed = speed
 		end

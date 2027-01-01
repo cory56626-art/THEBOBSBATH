@@ -13,6 +13,7 @@ local fastest = 0
 local function speed() local h = e.player.Character:FindFirstChildOfClass("Humanoid") return h.WalkSpeed end
 local function run(s) for _ = 1, math.ceil(s * 60) do e:frame(1 / 60) fastest = math.max(fastest, speed()) end end
 local function walk(on) e.me.move = on and V.new(1, 0, 0) or V.new(0, 0, 0) end
+local function breathe() walk(false) e:key("LeftShift", false) run(9) end -- all of it back
 local function is(v, ...) check(math.abs(speed() - v) < 0.6, "%s: %.1f, should be %d", string.format(...), speed(), v) end
 local button = e.player:FindFirstChild("PlayerGui"):FindFirstChild("Run", true)
 local uis = "UserInputService"
@@ -23,7 +24,7 @@ local function slide(mark) -- a finger that came down somewhere else, looks arou
 	local f = finger() e:fire(uis, "InputBegan", f, false) run(0.3) if mark then f.UserInputState = E.UserInputState.Change end onto(f) run(0.2)
 	f.UserInputState = E.UserInputState.End e:fire(uis, "InputEnded", f, false)
 end
-local function rest() walk(false) e:key("LeftShift", false) run(1) walk(true) run(1) end
+local function rest() breathe() walk(true) run(1) end
 run(1)
 if part == 1 then
 	rest() is(Pace.walk, "walking")

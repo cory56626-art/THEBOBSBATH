@@ -13,6 +13,8 @@ local plan = require("@lune/process").args[2] or "hide"
 local OLD = require("@lune/process").env.RUSH == "0" -- without the adrenaline
 do local r = tonumber(require("@lune/process").env.R or "") if r then Pace.RUSH = r end end
 local rushed = -99
+local BREATH = require("@lune/process").env.BREATH ~= "0" -- or you never run out of it
+local wind, empty = Pace.fresh(), 0
 local again, back, calm_, spent = 0, {}, 0, {}
 local touched = false
 local trail, looked, silly = {}, {}, {}
@@ -42,7 +44,7 @@ for game_ = PART > 0 and PART * 3 - 2 or 1, PART > 0 and PART * 3 or 12 do
 	lostAt = nil
 	local mode, born, runAt, dt = b.mode, 0, 0, 1 / 30
 	local dead = nil :: number?
-	rushed = -99
+	rushed = -99 wind = Pace.fresh()
 	for i = 1, 30 * 60 * 5 do
 		local now = i * dt
 		local ox, oz = b.x, b.z
@@ -149,6 +151,10 @@ for game_ = PART > 0 and PART * 3 - 2 or 1, PART > 0 and PART * 3 or 12 do
 				local q = near_[R:NextInteger(1, #near_)]
 				way, step = Place.way(me.x, me.z, q[1], q[2]), 1
 			end
+			if BREATH then
+				local rush = OLD and 0 or Pace.rush(now - rushed)
+				if not Pace.breathe(wind, dt, speed > WALK, rush > 0) and speed > WALK then speed = Pace.jog if b.mode == "run" then empty += dt end end
+			end
 			me.speed, me.dx, me.dz = 0, 0, 0
 			if way then
 				local p = way[step]
@@ -169,4 +175,5 @@ if LOGIT then local o = {} for _, v in back do table.insert(o, string.format("%.
 local all = 0 for _, v in spent do all += v end
 local soon = 0 for _, v in back do if v < 30 then soon += 1 end end
 print(string.format("%s, sprint %.0f, %d minutes: %d chases, %d caught, %d got away (%.0f%%). chase usually %.1f s, longest %.0f s. first chase of a life after %.0f s usually (%.0f to %.0f).", plan, RUN, minutes, chases, caught, away, away / math.max(1, chases) * 100, long[#long // 2 + 1], long[#long], first[#first // 2 + 1], first[1], first[#first]))
+if BREATH then print(string.format("   out of breath for %.0f%% of the chases", empty / math.max(1, spent.run or 1) * 100)) end
 print(string.format("   after losing you he found you again within 30 s %d of %d times, usually after %.0f s. he spends: run %.0f%%, prowl %.0f%%, walk %.0f%%, standing %.0f%%. thinking costs %.2f ms, most %.1f ms. turned up elsewhere %d times", soon, away, back[#back // 2 + 1] or 0, (spent.run or 0) / all * 100, (spent.prowl or 0) / all * 100, (spent.walk or 0) / all * 100, ((spent.rest or 0) + (spent.stand or 0)) / all * 100, thinkCost / (minutes * 1800) * 1000, thinkMost * 1000, moves))

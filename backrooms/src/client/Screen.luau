@@ -4,7 +4,8 @@ local Players = game:GetService("Players")
 local Screen = {}
 local gui: ScreenGui, black: Frame, blue: Frame, clock: TextLabel, tape: TextLabel, wait_: TextLabel, dot: Frame, lasted: TextLabel
 Screen.button = nil :: TextButton?
-Screen.backwards = nil :: TextButton? -- held to look behind you
+Screen.light = nil :: TextButton? -- your flashlight
+local wind: Frame, left: Frame -- your breath, a thin line at the bottom
 
 local function text(parent: Instance, size: number, at: UDim2, words: string): TextLabel
 	local t = Instance.new("TextLabel")
@@ -80,8 +81,20 @@ function Screen.load(touch: boolean)
 	tape.TextTransparency = 0.45
 	if touch then
 		Screen.button = round_("Run", "Run", 92, UDim2.new(1, -34, 1, -34), 19)
-		Screen.backwards = round_("Back", "Look\nback", 72, UDim2.new(1, -44, 1, -146), 15)
+		Screen.light = round_("Light", "Light", 72, UDim2.new(1, -44, 1, -146), 16)
 	end
+	wind = Instance.new("Frame")
+	wind.Name = "Breath"
+	wind.AnchorPoint = Vector2.new(0.5, 1)
+	wind.Position = UDim2.new(0.5, 0, 1, -30)
+	wind.Size = UDim2.fromOffset(220, 4)
+	wind.BackgroundColor3, wind.BackgroundTransparency, wind.BorderSizePixel = Color3.new(0, 0, 0), 1, 0
+	left = Instance.new("Frame")
+	left.AnchorPoint, left.Position = Vector2.new(0.5, 0), UDim2.fromScale(0.5, 0)
+	left.Size = UDim2.fromScale(1, 1)
+	left.BackgroundColor3, left.BackgroundTransparency, left.BorderSizePixel = Color3.new(1, 1, 1), 1, 0
+	left.Parent = wind
+	wind.Parent = gui
 	black = cover("Black", Color3.new(0, 0, 0), 20)
 	blue = cover("Blue", Color3.fromRGB(12, 22, 190), 30)
 	local n = text(blue, 46, UDim2.fromScale(0.5, 0.5), "NO SIGNAL")
@@ -121,16 +134,26 @@ end
 function Screen.play(on: boolean)
 	dot.Visible, clock.Visible, tape.Visible = on, on, on
 	if Screen.button then Screen.button.Visible = on end
-	if Screen.backwards then Screen.backwards.Visible = on end
+	if Screen.light then Screen.light.Visible = on end
+	wind.Visible = on
 end
 function Screen.tape(n: number) tape.Text = "Tape " .. n end
-function Screen.running(on: boolean)
-	local b = Screen.button
+local function lit(b: TextButton?, on: boolean)
 	if b then
 		b.BackgroundColor3 = on and Color3.new(1, 1, 1) or Color3.new(0, 0, 0)
 		b.TextColor3 = on and Color3.new(0, 0, 0) or Color3.new(1, 1, 1)
 		b.BackgroundTransparency = on and 0.35 or 0.62
 	end
+end
+function Screen.running(on: boolean) lit(Screen.button, on) end
+function Screen.lighting(on: boolean) lit(Screen.light, on) end
+-- how much breath you have left, 0 to 1.  The line is only there while some of it is gone
+local shows = 0
+function Screen.breath(dt: number, much: number, dry: boolean)
+	shows = math.clamp(shows + (much < 0.995 and dt * 5 or -dt * 1.5), 0, 1)
+	wind.BackgroundTransparency, left.BackgroundTransparency = 1 - 0.45 * shows, 1 - 0.8 * shows
+	left.Size = UDim2.fromScale(much, 1)
+	left.BackgroundColor3 = dry and Color3.fromRGB(205, 70, 55) or Color3.new(1, 1, 1)
 end
 local function long(seconds: number): string
 	local s = math.floor(seconds)

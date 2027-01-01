@@ -43,6 +43,8 @@ local note = remote("RemoteEvent", "Note") -- how the game runs on your device
 local print_ = remote("RemoteEvent", "Print") -- somebody left a wet footprint
 local go = remote("RemoteEvent", "Go") -- you are somewhere else all of a sudden.  And from the owner's test menu: to this place.  Nobody else is listened to
 
+local aim = remote("RemoteEvent", "Aim") -- your flashlight is on or off, how far up you look, how tired you are: for what the others see of you
+
 local rooms = Instance.new("Folder")
 rooms.Name = "Rooms"
 Build(rooms)
@@ -122,6 +124,7 @@ end
 
 -- everybody is R6 in here, whatever their avatar is: Roblox would make them R15.  What they look like is asked for once
 local looks: { [Player]: HumanoidDescription } = {}
+local aimed: { [Player]: number } = {} -- when they last said where they look
 local function R6(player: Player): Model?
 	local look = looks[player]
 	for _ = 1, 3 do
@@ -136,7 +139,12 @@ local function R6(player: Player): Model?
 		pcall(function() body = Players:CreateHumanoidModelFromDescriptionAsync(d, Enum.HumanoidRigType.R6) end)
 		if body then break end
 	end
-	if body then body.Name = player.Name end
+	if body then
+		body.Name = player.Name
+		-- how everybody moves is worked out on each screen (Gait, client Others)
+		local a = body:FindFirstChild("Animate")
+		if a then a:Destroy() end
+	end
 	return body
 end
 
@@ -191,6 +199,7 @@ Players.PlayerRemoving:Connect(function(p)
 	if life then Tapes.write(p, away and "left, he wasn't here" or string.format("left, he was %.0f studs away (%s)", life.far, him.mode)) end
 	lives[p] = nil
 	looks[p] = nil
+	aimed[p] = nil
 	Best.close(p)
 	Tapes.close(p)
 end)
@@ -282,6 +291,16 @@ end)
 
 note.OnServerEvent:Connect(function(player: Player, text: unknown)
 	if type(text) == "string" then Tapes.write(player, string.sub(text, 1, 200)) end
+end)
+
+aim.OnServerEvent:Connect(function(player: Player, on: unknown, pitch: unknown, tired: unknown)
+	local body, t = player.Character, os.clock()
+	if not body or type(on) ~= "boolean" or type(pitch) ~= "number" or type(tired) ~= "number" or pitch ~= pitch or tired ~= tired then return end
+	if on == body:GetAttribute("Light") and t - (aimed[player] or 0) < 0.1 then return end
+	aimed[player] = t
+	body:SetAttribute("Light", on)
+	body:SetAttribute("Pitch", math.clamp(pitch, -1.5, 1.5))
+	body:SetAttribute("Tired", math.clamp(tired, 0, 1))
 end)
 
 local count, sent, studied = him.count, 0, false

@@ -4,10 +4,12 @@ const Draw = canvas => {
 	const T = THREE, gl = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
 	gl.outputColorSpace = T.LinearSRGBColorSpace; T.ColorManagement.enabled = false; gl.autoClear = true
 	const scene = new T.Scene(), cam = new T.PerspectiveCamera(66, 1, .08, 560); cam.matrixAutoUpdate = false
-	const U = { fog: { value: new T.Color() }, gone: { value: 330 }, amb: { value: new T.Color() }, over: { value: 1.07 }, eye: { value: new T.Vector3() }, time: { value: 0 }, lamps: { value: 1 }, wet: { value: 0 } }
+	const U = { fog: { value: new T.Color() }, gone: { value: 330 }, amb: { value: new T.Color() }, over: { value: 1.07 }, eye: { value: new T.Vector3() }, time: { value: 0 }, lamps: { value: 1 }, wet: { value: 0 }, tp: { value: new T.Vector3() }, td: { value: new T.Vector3(0, 0, -1) }, ton: { value: 0 } }
 	const pics = {}, pic = (n, o = {}) => pics[n] || (pics[n] = (() => { const t = new T.TextureLoader().load('t/' + n, () => { t.ready = true }); t.flipY = false; t.wrapS = t.wrapT = o.clamp ? T.ClampToEdgeWrapping : T.RepeatWrapping; t.anisotropy = o.clamp ? 1 : 8; t.colorSpace = T.NoColorSpace; return t })())
 	const COMMON = `
-precision highp float; uniform vec3 fog, amb, eye; uniform float gone, over, time, lamps, wet;
+precision highp float; uniform vec3 fog, amb, eye; uniform float gone, over, time, lamps, wet, ton; uniform vec3 tp, td;
+// your flashlight: a hard bright middle and a wide faint edge
+vec3 beam(vec3 w, vec3 N) { vec3 v = tp - w; float d = length(v); v /= d; float a = dot(-v, td), near = clamp(1. - d / 60., 0., 1.), k = smoothstep(.962, .972, a) * 4.5 * near * near / (1. + d * d * .0012) + smoothstep(.76, .95, a) * .9 * pow(clamp(1. - d / 34., 0., 1.), 2.); return vec3(1., .905, .672) * k * ton * clamp(dot(N, v), 0., 1.); }
 vec3 lin(vec3 c) { return c * (c * (c * .305306011 + .682171111) + .012522878); }
 vec3 show(vec3 c, float d) { c *= over; c = mix(c, fog, clamp((d - 20.) / (gone - 20.), 0., 1.)); c = max(c, 0.); vec3 s = 1.055 * pow(c, vec3(.41666)) - .055; s = mix(c * 12.92, s, step(.0031308, c)); return clamp((s - .5) * 1.05 + .5, 0., 1.); }
 `
@@ -46,7 +48,7 @@ void main() {
 	vec3 E = e.rgb * e.rgb * 4. + e.a * e.a * 4. * flick * vec3(1., .904, .682); E *= lamps;
 	vec3 L = length(dir) > .1 ? normalize(dir) : N; float bend = clamp(max(dot(M, L), 0.) / max(dot(N, L), .22), 0., 2.2);
 	vec3 A = amb * (1. + .35 * (dot(M, N) - 1.) * 4.);
-	vec3 c = a * (A + E * bend);
+	vec3 c = a * (A + E * bend + beam(w, M));
 	vec3 h = normalize(L + V); float sp = pow(max(dot(M, h), 0.), shine > .5 ? 90. : shine > .1 ? 34. : 14.) * (shine > .5 ? 1.1 : shine > .1 ? shine : .05); c += E * sp * (.25 + .75 * pow(1. - max(dot(M, V), 0.), 3.));
 	#ifdef POOL
 	float fr = pow(1. - max(dot(M, V), 0.), 4.); c += (amb * .35 + E * .25) * fr * .5 * step(-.55, w.y);
@@ -114,7 +116,7 @@ void main() { vec3 V = eye - w; float far = length(V); V /= far; vec2 g = hill(w
 		const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(p, 3)); g.setAttribute('normal', new T.BufferAttribute(new Int8Array(raw, at, n * 4), 4, true)); at += n * 4
 		g.setAttribute('j', new T.BufferAttribute(new Uint8Array(raw, at, n * 4), 4)); at += n * 4; g.setAttribute('b', new T.BufferAttribute(new Uint8Array(raw, at, n * 4), 4, true)); at += n * 4; g.setIndex(new T.BufferAttribute(new Uint16Array(raw, at, m * 3), 1))
 		him = new T.Mesh(g, new T.ShaderMaterial({ uniforms: uni({ bones: { value: bones } }), vertexShader: 'attribute vec4 j, b; uniform mat4 bones[21]; varying vec3 n, w; void main() { mat4 m = bones[int(j.x)] * b.x + bones[int(j.y)] * b.y + bones[int(j.z)] * b.z + bones[int(j.w)] * b.w; vec4 p = m * vec4(position, 1.); w = p.xyz; n = mat3(m) * normal; gl_Position = projectionMatrix * viewMatrix * p; }',
-			fragmentShader: COMMON + 'varying vec3 n, w; void main() { vec3 N = normalize(n), V = eye - w; float d = length(V); V /= d; float top = max(N.y, 0.), rim = pow(1. - max(dot(N, V), 0.), 4.); vec3 c = vec3(.0045) + vec3(.012, .011, .009) * top * lamps + vec3(.03, .027, .019) * rim * (.4 + .6 * top); gl_FragColor = vec4(show(c, d), 1.); }' }))
+			fragmentShader: COMMON + 'varying vec3 n, w; void main() { vec3 N = normalize(n), V = eye - w; float d = length(V); V /= d; float top = max(N.y, 0.), rim = pow(1. - max(dot(N, V), 0.), 4.); vec3 c = vec3(.0045) + vec3(.012, .011, .009) * top * lamps + vec3(.03, .027, .019) * rim * (.4 + .6 * top) + vec3(.02) * beam(w, N); gl_FragColor = vec4(show(c, d), 1.); }' }))
 		him.frustumCulled = false; scene.add(him)
 		foot = new T.Mesh(quads([[0, 0, 0, 1, 1, 0]]), flat('varying vec2 t; varying vec3 w; void main() { float r = length((t - .5) * 2.); gl_FragColor = vec4(0., 0., 0., .5 * pow(clamp(1. - r, 0., 1.), 1.3)); }', { off: -3 })); foot.renderOrder = 1; foot.frustumCulled = false; scene.add(foot)
 	}
@@ -133,6 +135,11 @@ void main() { vec3 V = eye - w; float far = length(V); V /= far; vec2 g = hill(w
 	const box = new T.BoxGeometry(1, 1, 1), bodies = new Map()
 	const BODY = c => new T.ShaderMaterial({ uniforms: uni({ tint: { value: new T.Color(...c) } }), vertexShader: 'varying vec3 n, w, q; void main() { q = position; vec4 p = modelMatrix * vec4(position, 1.); w = p.xyz; n = normalize(mat3(modelMatrix) * (normal / vec3(dot(modelMatrix[0].xyz, modelMatrix[0].xyz), dot(modelMatrix[1].xyz, modelMatrix[1].xyz), dot(modelMatrix[2].xyz, modelMatrix[2].xyz)))); gl_Position = projectionMatrix * viewMatrix * p; }',
 		fragmentShader: COMMON + 'uniform vec3 tint; varying vec3 n, w, q; void main() { vec3 tint = mix(tint, vec3(.42, .37, .32), step(.5, tint.b * 100. - floor(tint.b * 100.)) * step(q.y, -.27)); vec3 N = normalize(n); float d = distance(eye, w); vec3 e = .5 - abs(q); float edge = smoothstep(0., .03, min(max(e.x, e.y), min(max(e.y, e.z), max(e.x, e.z)))); vec3 c = tint * (amb * (.72 + .28 * N.y) + vec3(.62, .57, .45) * max(N.y, 0.) * lamps + vec3(.10, .09, .07) * max(N.z * .6 + N.x * .4, 0.)) * mix(.78, 1., edge); gl_FragColor = vec4(show(c, d), 1.); }' })
+	// the flashlight (tools/things_shapes.py): turned on a lathe, pointing to -z
+	const PROFILE = (() => { const p = [[0, -.62], [.13, -.62], [.175, -.58], [.19, -.53], [.19, -.43], [.165, -.415]]; for (let y = -.4; y < .3; y += .062) p.push([.165, y], [.178, y + .012], [.178, y + .034], [.165, y + .046]); return p.concat([[.165, .36], [.2, .39], [.2, .45], [.18, .47], [.18, .52], [.255, .7], [.29, .74], [.29, .8], [.275, .81], [.275, .845], [.29, .855], [.29, .95], [.27, .975], [.245, .975], [.235, .93]]) })()
+	const TORCH = new T.LatheGeometry(PROFILE.map(p => new T.Vector2(...p)), 22).rotateX(-Math.PI / 2), METAL = new T.ShaderMaterial({ side: T.DoubleSide, uniforms: uni({}), vertexShader: 'varying vec3 n, w; void main() { vec4 p = modelMatrix * vec4(position, 1.); w = p.xyz; n = mat3(modelMatrix) * normal; gl_Position = projectionMatrix * viewMatrix * p; }', fragmentShader: COMMON + 'varying vec3 n, w; void main() { vec3 N = normalize(n), V = normalize(eye - w); if (dot(N, V) < 0.) N = -N; float s = pow(max(dot(reflect(-V, N), normalize(vec3(.2, 1., .1))), 0.), 24.); vec3 c = vec3(.014) * (amb * 2. + max(N.y, 0.) * lamps) + vec3(.35, .33, .27) * s * lamps; gl_FragColor = vec4(show(c, 1.), 1.); }' })
+	const GLASS_ = new T.CircleGeometry(.235, 20).rotateY(Math.PI / 2)
+	const SHINE = new T.ShaderMaterial({ uniforms: uni({}), side: T.DoubleSide, vertexShader: 'void main() { gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.); }', fragmentShader: 'void main() { gl_FragColor = vec4(1., .98, .92, 1.); }' })
 	const SKIN = {}, colour = p => { const c = p.$Color || [.35, .35, .36], k = c.join(); return SKIN[k] || (SKIN[k] = BODY(c)) }
 	const mat = new T.Matrix4(), size = new T.Vector3(), set = (m, c) => m.set(c.a, c.b, c.c, c.x, c.d, c.e, c.f, c.y, c.g, c.h, c.i, c.z, 0, 0, 0, 1)
 	const showBodies = () => {
@@ -142,7 +149,14 @@ void main() { vec3 V = eye - w; float far = length(V); V /= far; vec2 g = hill(w
 			let m = bodies.get(p); if (!m) { m = new T.Mesh(box, colour(p)); m.matrixAutoUpdate = false; m.frustumCulled = false; bodies.set(p, m); scene.add(m) }
 			m.visible = p.$LocalTransparencyModifier !== 1 && p.$Transparency !== 1; set(m.matrix, p.$CFrame); m.matrix.scale(size.set(p.$Size.$X, p.$Size.$Y, p.$Size.$Z))
 		}
-		for (const [p, m] of bodies) if (!p.up || !p.up.up) { scene.remove(m); bodies.delete(p) }
+		let on = 0
+		for (const t of workspace.kids) if (t.$Name === 'Torch') {
+			const get = (p, g, k) => { let m = bodies.get(p); if (!m) { m = new T.Mesh(g, k); m.matrixAutoUpdate = false; m.frustumCulled = false; bodies.set(p, m); scene.add(m) } return m }
+			set(get(t, TORCH, METAL).matrix, t.$CFrame)
+			for (const p of t.kids) if (p.$Name === 'Glass') { const m = get(p, GLASS_, SHINE); m.visible = p.$Transparency !== 1; set(m.matrix, p.$CFrame) } else if (p.$Name === 'Beam') { const c = p.$CFrame; U.tp.value.set(c.x, c.y, c.z); U.td.value.set(-c.c, -c.f, -c.i); on = p.kids.some(l => l.$Enabled !== false) ? 1 : 0 }
+		}
+		U.ton.value = on
+		for (const [p, m] of bodies) if (!p.up || p.up !== workspace && !p.up.up) { scene.remove(m); bodies.delete(p) }
 	}
 	return {
 		gl, scene, cam, U, pieces, add, drop, skin, prints, pics, bones,

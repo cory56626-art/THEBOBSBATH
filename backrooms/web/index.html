@@ -22,10 +22,12 @@ button { font: inherit; color: inherit; touch-action: manipulation; }
 #run.on { background: #ffffffa8; color: #000; }
 #ring { position: absolute; width: 124px; height: 124px; margin: -62px; border-radius: 50%; border: 2px solid #ffffff40; background: #0003; opacity: 0; pointer-events: none; }
 #knob { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px; border-radius: 50%; background: #ffffff8c; }
-#back { position: absolute; right: calc(44px + env(safe-area-inset-right)); bottom: calc(146px + env(safe-area-inset-bottom)); width: 72px; height: 72px; padding: 0; border-radius: 50%; border: 2px solid #ffffff73; background: #0006; font: 600 15px/1.1 system-ui, sans-serif; display: none; }
-#back.on { background: #ffffffa8; color: #000; }
+#torch { position: absolute; right: calc(44px + env(safe-area-inset-right)); bottom: calc(146px + env(safe-area-inset-bottom)); width: 72px; height: 72px; padding: 0; border-radius: 50%; border: 2px solid #ffffff73; background: #0006; font: 600 15px/1.1 system-ui, sans-serif; display: none; }
+#torch.on { background: #ffffffa8; color: #000; }
+#wind { position: absolute; left: 50%; bottom: calc(30px + env(safe-area-inset-bottom)); width: 220px; height: 4px; margin-left: -110px; background: #0007; opacity: 0; pointer-events: none; transition: opacity .3s; }
+#wind i { display: block; height: 100%; margin: 0 auto; background: #ffffffcc; } #wind.dry i { background: rgb(205 70 55); }
 #lasted { font-size: 19px; line-height: 1.5; min-height: 57px; opacity: .8; text-align: center; white-space: pre-line; }
-.play #tapebox, .play.touch #run, .play.touch #back, .play #more { display: block; }
+.play #tapebox, .play.touch #run, .play.touch #torch, .play #more { display: block; }
 #more { position: absolute; left: calc(18px + env(safe-area-inset-left)); top: calc(14px + env(safe-area-inset-top)); min-width: 64px; height: 44px; padding: 0 14px; border: 1px solid #ffffff4d; border-radius: 4px; background: #0006; display: none; font-size: 15px; }
 #menu { position: absolute; left: calc(18px + env(safe-area-inset-left)); top: calc(66px + env(safe-area-inset-top)); width: 236px; max-height: calc(100% - 90px); overflow: auto; padding: 12px; border: 1px solid #ffffff33; border-radius: 4px; background: #0b0a07e6; display: none; touch-action: pan-y; }
 .play #menu.open { display: block; }
@@ -46,8 +48,9 @@ button { font: inherit; color: inherit; touch-action: manipulation; }
 <div id="field"></div>
 <div id="ring"><div id="knob"></div></div>
 <div id="tapebox"><span id="dot"></span><span id="clock">0:00:00</span><div id="tape">Tape 1</div></div>
-<button id="back" type="button">Look<br>back</button>
+<button id="torch" type="button">Light</button>
 <button id="run" type="button">Run</button>
+<div id="wind"><i></i></div>
 <div id="black" style="display:none"></div>
 <div id="blue">NO SIGNAL<div id="lasted"></div></div>
 <button id="more" type="button">Test</button>
@@ -55,7 +58,7 @@ button { font: inherit; color: inherit; touch-action: manipulation; }
 <div id="front">
 <h1>Backrooms</h1>
 <div id="say" role="button" tabindex="0">Loading</div>
-<p id="how"><span class="thumbs">Left thumb walks, right thumb looks. One button runs, the other looks behind you while you hold it.</span><span class="keys">WASD walks, Shift runs, the mouse looks, Q looks behind you.</span> Sound on, headphones if you dare.</p>
+<p id="how"><span class="thumbs">Left thumb walks, right thumb looks. One button runs, the other is your flashlight.</span><span class="keys">WASD walks, Shift runs, the mouse looks, F is your flashlight.</span> Sound on, headphones if you dare.</p>
 </div>
 <script src="three.min.js"></script>
 <script src="rt.js"></script>

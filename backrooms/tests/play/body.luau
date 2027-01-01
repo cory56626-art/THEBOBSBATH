@@ -36,10 +36,10 @@ local function look(what, pitch, now)
 	if not now then run(0.4) end
 	local out, n = {}, 0
 	for _, b in Body.you.bits do
-		if b.part.LocalTransparencyModifier < 1 and b.part.Transparency < 1 then local k = seen(b.part, e.camera.FieldOfView) if k > 0 then n += 1 out[b.of.Name] = k end end
+		if b.part.LocalTransparencyModifier < 1 and b.part.Transparency < 1 then local k = seen(b.part, e.camera.FieldOfView) if k > 0 then n += 1 out[b.part.Name] = k end end
 	end
 	local boxes = {}
-	for _, b in Body.you.bits do if b.part.Transparency < 1 then table.insert(boxes, { n = b.of.Name, s = { b.part.Size.X, b.part.Size.Y, b.part.Size.Z }, c = { b.part.CFrame:GetComponents() }, on = b.part.LocalTransparencyModifier < 1 }) end end
+	for _, b in Body.you.bits do if b.part.Transparency < 1 then table.insert(boxes, { n = b.part.Name, s = { b.part.Size.X, b.part.Size.Y, b.part.Size.Z }, c = { b.part.CFrame:GetComponents() }, on = b.part.LocalTransparencyModifier < 1 }) end end
 	table.insert(shots, { what = what, cam = { e.camera.CFrame:GetComponents() }, fov = e.camera.FieldOfView, boxes = boxes })
 	return n, out
 end
@@ -52,14 +52,14 @@ check(alright, "it touches nothing")
 local function open() for _, s in Place.around(e.player.Character.HumanoidRootPart.Position.X, e.player.Character.HumanoidRootPart.Position.Z, 0, 200) do local ok = true for k = 0, 7 do if Place.reach(s[1], s[2], math.cos(k * math.pi / 4), math.sin(k * math.pi / 4), 9) < 8 then ok = false end end if ok then return s end end end
 local s = open()
 e.player.Character.HumanoidRootPart.CFrame = CF.new(s[1], 3, s[2]) run(0.5)
--- the camera looks straight ahead almost all the time.  Then: nothing of you in the picture while you stand, both fists one after the other while you run,
--- and from a normal look down (25 to 30 degrees) hands, then chest and legs
+-- the camera looks straight ahead almost all the time.  Then: nothing of you in the picture while you stand, and running a fist comes into the corner at the front
+-- of every swing and is gone again: no arms held out in front of you.  From a normal look down hands, chest and legs
 local function names(out) local l = {} for k, v in out do table.insert(l, string.format("%s %.0f%%", k, v * 100)) end table.sort(l) return table.concat(l, ", ") end
 for _, pitch in { 0, -10, -20, -30, -40, -60, -80, 80 } do
 	local n, out = look("standing", pitch)
 	local ok = not out.Head
 	if pitch >= -5 and n > 0 then ok = false end
-	if pitch <= -30 and pitch > -80 and not (out["Left Arm"] and out["Right Arm"]) then ok = false end
+	if pitch <= -40 and pitch > -80 and not (out["Left Arm"] and out["Right Arm"]) then ok = false end
 	if pitch <= -30 and pitch > -80 and not (out.Torso or out["Left Leg"]) then ok = false end
 	if pitch == -80 and not (out.Torso and out["Left Leg"] and out["Right Leg"]) then ok = false end
 	check(ok, "standing, looking %d: %d pieces  %s", pitch, n, names(out))
@@ -73,7 +73,7 @@ for _, how in { "walking", "running" } do
 		for i = 1, 150 do
 			-- never run out of hallway
 			if i % 6 == 1 then e.player.Character.HumanoidRootPart.CFrame = CF.new(s[1], 3, s[2]) end
-			ran += Body.run / 150 room += Body.room / 150
+			ran += e.player.Character.HumanoidRootPart.AssemblyLinearVelocity.Magnitude / 150 room += Body.room / 150
 			e.player.Character.Humanoid.WalkSpeed = how == "running" and 23 or 12
 			e:frame(1 / 60)
 			if i % 7 == 0 and i > 60 and i < 90 then look(how .. i, pitch, true) end
@@ -83,7 +83,7 @@ for _, how in { "walking", "running" } do
 				for _, b in Body.you.bits do
 					if b.part.LocalTransparencyModifier < 1 and b.part.Transparency < 1 then
 						local k = seen(b.part, e.camera.FieldOfView)
-						most[b.of.Name] = math.max(most[b.of.Name] or 0, k)
+						most[b.part.Name] = math.max(most[b.part.Name] or 0, k)
 						if k > 0.01 then if b.on == "Left Arm" then on[1] += 1 elseif b.on == "Right Arm" then on[2] += 1 end end
 					end
 				end
@@ -93,28 +93,40 @@ for _, how in { "walking", "running" } do
 		for k, v in most do if v == 0 then most[k] = nil end end
 		local l, r = on[1] / n, on[2] / n
 		local ok = not most.Head
-		if how == "running" and (l < 0.4 or r < 0.4 or any / n < 0.8) then ok = false end
+		if how == "running" and pitch <= 0 and pitch > -60 and (l < 0.1 or r < 0.1) then ok = false end
+		if how == "running" and pitch >= 0 and (l > 0.45 or r > 0.45) then ok = false end
 		if pitch == 0 and (most.Torso or 0) > 0 then ok = false end
-		if how == "running" and pitch >= 0 and math.max(most["Left Arm"] or 0, most["Right Arm"] or 0) > 0.3 then ok = false end
-		check(ok, "%s, looking %d: a hand in the picture %.0f%% of the time, left %.0f%%, right %.0f%% (running %.2f, room %.2f); at most %s", how, pitch, any / n * 100, l * 100, r * 100, ran, room, names(most))
+		if how == "running" and pitch >= 0 and math.max(most["Left Arm"] or 0, most["Right Arm"] or 0) > 0.12 then ok = false end
+		check(ok, "%s, looking %d: a hand in the picture %.0f%% of the time, left %.0f%%, right %.0f%% (%.0f studs a second, room %.2f); at most %s", how, pitch, any / n * 100, l * 100, r * 100, ran, room, names(most))
 	end
 end
-check(not Body.statue, "your avatar's own animation is what you see")
--- an avatar whose own animation doesn't play
+-- the flashlight: your right hand holds it up as long as it is on, wherever you look, and your left one goes on swinging
 do
-	e.me.pitch = 0 e.me.move = V.new(0, 0, -1) e.still = true
-	local on, n = 0, 0
-	for i = 1, 240 do
-		if i % 6 == 1 then e.player.Character.HumanoidRootPart.CFrame = CF.new(s[1], 3, s[2]) end
-		e.player.Character.Humanoid.WalkSpeed = 23
-		e:frame(1 / 60)
-		if i > 120 and i % 2 == 0 then
-			n += 1
-			for _, b in Body.you.bits do if b.on == "Left Arm" and seen(b.part, e.camera.FieldOfView) > 0.01 then on += 1 end end
-		end
+	local Torch = e:require(e.client.Torch, "client")
+	e.me.move = nil e:key("F", true) e:key("F", false)
+	check(Torch.on, "F turns it on")
+	local function lamp() for _, d in e.workspace:GetChildren() do if d.Name == "Torch" then return d end end end
+	for _, pitch in { 0, 40, -25, -50, -75 } do
+		local _, out = look("light", pitch)
+		local l = lamp()
+		local k = l and seen(l, e.camera.FieldOfView) or 0
+		local d = l and (l:FindFirstChild("Beam").CFrame.LookVector - e.camera.CFrame.LookVector).Magnitude or 9
+		check(l and k > 0.005 and k < 0.17 and out["Right Arm"] and out["Right Arm"] < 0.1 and not out["Left Arm"] == (pitch > -40) and d < 0.06, "flashlight, looking %d: it fills %.1f%% of the picture, your arm %.1f%%, and it shines where you look (%.2f off)", pitch, k * 100, (out["Right Arm"] or 0) * 100, d)
 	end
-	check(Body.statue and on / n > 0.4 and on / n < 0.95, "no animation of its own: your left hand still pumps, in the picture %.0f%% of the time", on / n * 100)
-	e.still = false
+	e.me.pitch = 0 e.me.move = V.new(0, 0, -1)
+	local least = 1
+	for i = 1, 120 do
+		if i % 6 == 1 then e.player.Character.HumanoidRootPart.CFrame = CF.new(s[1], 3, s[2]) end
+		e.player.Character.Humanoid.WalkSpeed = 23 e:frame(1 / 60)
+		if i % 9 == 0 and i > 60 then look("lightrun" .. i, 0, true) end
+		if i > 30 then least = math.min(least, seen(lamp(), e.camera.FieldOfView)) end
+	end
+	check(least > 0.005, "running with it: always in the picture, %.1f%% at least", least * 100)
+	e.me.move = nil
+	local net = e.game:GetService("ReplicatedStorage").Net
+	run(0.5) check(e.player.Character:GetAttribute("Light") == true, "the others know it is on")
+	e:key("F", true) e:key("F", false) run(1)
+	check(not lamp() and e.player.Character:GetAttribute("Light") == false, "off again, and gone")
 end
 e.me.move = nil e.player.Character.Humanoid.WalkSpeed = 12
 run(0.3)
@@ -138,7 +150,7 @@ for trip = 1, 40 do
 			if b.part.LocalTransparencyModifier < 1 and b.part.Transparency < 1 then
 				local p, h = b.part.CFrame:Inverse() * eye, b.part.Size / 2
 				local gap = math.max(math.abs(p.X) - h.X, math.abs(p.Y) - h.Y, math.abs(p.Z) - h.Z)
-				if gap < worst then worst, name = gap, b.of.Name end
+				if gap < worst then worst, name = gap, b.part.Name end
 			end
 		end
 	end

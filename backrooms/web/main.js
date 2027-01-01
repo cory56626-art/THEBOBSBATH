@@ -15,7 +15,7 @@ const start = async () => {
 	document.body.classList.toggle('touch', touch)
 	const server = crew('server'), shapes = Object.assign({}, ...await Promise.all(['street.json', 'finds.json'].map(f => fetch(f).then(r => r.json())))); for (const k in shapes) if (shapes[k].of) shapes[k] = { ...shapes[shapes[k].of], ...shapes[k] }
 	const baker = crew('baker', shapes)
-	const NAMES = ['run', 'walk', 'prowl', 'slam', 'tread', 'scream', 'kill', 'drag', 'stomp', 'hum', 'steps', 'drop']
+	const NAMES = ['run', 'walk', 'prowl', 'slam', 'tread', 'scream', 'kill', 'drag', 'stomp', 'hum', 'drop']
 	const Assets = load('shared/Assets'); for (const n of NAMES) Sounds.byId[Assets['$' + n]] = n
 	let done = 0; const step = p => p.then(v => { done++; say.style.setProperty('--d', done / (NAMES.length + 2)); return v })
 	const [bones, skin] = await Promise.all([step(fetch('bones.json').then(r => r.json())), step(fetch('body.bin').then(r => r.arrayBuffer())), ...NAMES.map(n => step(fetch('s/' + n + '.wav').then(r => r.arrayBuffer()).then(b => Sounds.load(n, b))))])
@@ -25,10 +25,12 @@ const start = async () => {
 	Kill.$plan = (x, z, yaw) => { const key = [x, z, yaw].join(); if (plans.has(key)) return plans.get(key); throw new Later(key, { t: 'plan', key, x, z, yaw }) }
 	G.$task.$spawn = f => { try { f() } catch (e) { if (!(e instanceof Later)) throw e; waiting.push([e.key, f]); server.post(e.m) } }
 	const cam = { $CFrame: CFrame.$new(), $FieldOfView: 66, $CameraType: G.$Enum.$CameraType.$Custom }; workspace.$CurrentCamera = cam
-	const Him = load('client/Him'), Eyes = load('client/Eyes'), Ears = load('client/Ears'), Body = load('client/Body'), Limp = load('client/Limp'), Wet = load('shared/Wet')
+	const Him = load('client/Him'), Eyes = load('client/Eyes'), Ears = load('client/Ears'), Body = load('client/Body'), Limp = load('client/Limp'), Wet = load('shared/Wet'), Gait = load('shared/Gait')
+	{ const t = new Inst('MeshPart'); t.$Name = 'Torch'; t.$CFrame = ONE; R.stock.Torch = t }
+	const Feet = load('client/Feet'), Torch = load('client/Torch')
 	const cf = a => new CF(...a), model = new Inst('Model'), rootPart = new Inst('Part'); rootPart.$Name = 'RootPart'; rootPart.$CFrame = ONE; rootPart.$Parent = model
 	{ const made = {}; const make = n => { if (n === 'RootPart') return rootPart; if (made[n]) return made[n]; const b = new Inst('Bone'); b.$Name = n; b.$CFrame = cf(bones[n].cf); b.$Transform = ONE; b.$Parent = make(bones[n].parent); return made[n] = b }; for (const n in bones) make(n) }
-	Him.$load(model); draw.skin(skin); Ears.$load(rootPart)
+	Him.$load(model); draw.skin(skin); Ears.$load(rootPart); Feet.$load(); Torch.$load(undefined, on => $('#torch').classList.toggle('on', on), () => true, () => { })
 	const N = Clip.$bones.length - 1, bone = [], up = [], undo = []
 	for (let i = 1; i <= N; i++) { const b = rootPart.$FindFirstChild(rootPart, Clip.$bones[i], true); bone.push(b); up.push(Clip.$bones.indexOf(b.$Parent.$Name, 1) - 1); const w = cf(bones[Clip.$bones[i]].world); undo.push(w.$Inverse(w)) }
 	const baseCF = cf(bones.Root.cf), world = []
@@ -39,12 +41,7 @@ const start = async () => {
 	for (const [n, s, at, c] of [['HumanoidRootPart', [2, 2, 1], [0, 0, 0]], ['Torso', [2, 2, 1], [0, 0, 0], [.20, .20, .22]], ['Head', [2, 1, 1], [0, 1.5, 0], [.40, .39, .38]], ['Left Arm', [1, 2, 1], [-1.5, 0, 0], [.17, .17, .187]], ['Right Arm', [1, 2, 1], [1.5, 0, 0], [.17, .17, .187]], ['Left Leg', [1, 2, 1], [-.5, -2, 0], [.13, .13, .15]], ['Right Leg', [1, 2, 1], [.5, -2, 0], [.13, .13, .15]]]) { const p = new Inst('Part'); p.$Name = n; p.$Size = v3(...s); p.$Color = c; if (!c) p.$Transparency = 1; p.$CFrame = CFrame.$new(...at); p.$Parent = person; parts[n] = p }
 	person.$Parent = workspace
 	const me = { x: 720, z: 720, y: 0, yaw: 0, pitch: 0, vx: 0, vz: 0, speed: Pace.$walk, stride: 0, run: 0, press: false, shift: false, still: 0 }
-	const LIMBS = [['Left Arm', -1.5, .5, .5, 1], ['Right Arm', 1.5, .5, .5, -1], ['Left Leg', -.5, -1, 1, -1], ['Right Leg', .5, -1, 1, 1]]
-	const stand = (dt, speed) => {
-		const c = CFrame.$new(me.x, me.y + 3, me.z).mul(CFrame.$Angles(0, me.yaw, 0)), a = Math.min(1, speed / 14); me.stride += dt * (speed > .5 ? 4.6 + speed * .33 : 0); me.swing = (me.swing || 0) + (a - (me.swing || 0)) * (1 - Math.exp(-dt * 10))
-		parts.HumanoidRootPart.$CFrame = parts.Torso.$CFrame = c; parts.Head.$CFrame = c.mul(CFrame.$new(0, 1.5, 0))
-		for (const [n, x, y, d, s] of LIMBS) parts[n].$CFrame = c.mul(CFrame.$new(x, y, 0)).mul(CFrame.$Angles(Math.sin(me.stride) * s * me.swing, 0, 0)).mul(CFrame.$new(0, -d, 0))
-	}
+	const stand = () => { const c = CFrame.$new(me.x, me.y + 3, me.z).mul(CFrame.$Angles(0, me.yaw, 0)), o = parts.HumanoidRootPart.$CFrame, k = o.$Inverse(o); for (const n in parts) if (n !== 'HumanoidRootPart') parts[n].$CFrame = c.mul(k.mul(parts[n].$CFrame)); parts.HumanoidRootPart.$CFrame = c }
 
 	// the floor of the pool rooms, step by step, and the wells nobody falls into
 	const floors = new Map(), S = 144
@@ -81,10 +78,9 @@ const start = async () => {
 	const long = v => { const s = Math.floor(v); return `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, 0)}:${String(s % 60).padStart(2, 0)}` }
 	let longest = 0; try { longest = +localStorage.getItem('longest') || 0 } catch (e) { }
 	const ended = v => { longest = Math.max(longest, v); try { localStorage.setItem('longest', Math.floor(longest)) } catch (e) { } $('#lasted').textContent = `Tape ${tape}: ${long(v)}\n${Math.floor(v) >= Math.floor(longest) ? 'Your longest yet' : 'Your longest: ' + long(longest)}` }
-	const behind = on => { me.back = on; $('#back').classList.toggle('on', on) }
-	let fear = R.one(Pace.$calm())
-	const wakeUp = () => { fear = R.one(Pace.$calm()); held = null; Him.$release(); if (limp) { limp.$drop(limp); limp = null } Eyes.$forget(); me.press = me.shift = false; legs(false); behind(false); $('#lasted').textContent = ''; blue.style.display = 'none'; playing(true); $('#tape').textContent = 'Tape ' + tape; Ears.$quiet(false); began = now(); fresh = clock() }
-	const reached = (at, since, sure) => { if (held) return; held = { at, from: cam.$CFrame, since, sure, off: false }; Body.$drop(); Him.$take(lua({ since, x: at.x, z: at.z, yaw: at.yaw })); Ears.$taken(); playing(false) }
+	let fear = R.one(Pace.$calm()), wind = R.one(Pace.$fresh()), gait = R.one(Gait.$new()), pulse = 0, rush = 0; const shoes = R.one(Feet.$new(parts.HumanoidRootPart, 0))
+	const wakeUp = () => { fear = R.one(Pace.$calm()); wind = R.one(Pace.$fresh()); gait = R.one(Gait.$new()); pulse = 0; Torch.$set(false); held = null; Him.$release(); if (limp) { limp.$drop(limp); limp = null } Eyes.$forget(); me.press = me.shift = false; legs(false); $('#lasted').textContent = ''; blue.style.display = 'none'; playing(true); $('#tape').textContent = 'Tape ' + tape; Ears.$quiet(false); began = now(); fresh = clock() }
+	const reached = (at, since, sure) => { if (held) return; held = { at, from: cam.$CFrame, since, sure, off: false }; Body.$drop(); Torch.$set(false); Feet.$hush(); Him.$take(lua({ since, x: at.x, z: at.z, yaw: at.yaw })); Ears.$taken(); playing(false) }
 	const put = (x, z, yaw) => { me.x = x; me.z = z; me.y = ground(x, z); me.vx = me.vz = me.down = 0; if (yaw !== undefined) face(yaw); around(x, z); jumped = true; tell() }
 	let jumped = true, alive = false, packet = new Uint8Array(20)
 	const tell = () => server.post({ t: 'me', x: me.x, y: me.y, z: me.z, vx: me.vx, vz: me.vz })
@@ -119,12 +115,10 @@ const start = async () => {
 	const lift = e => { if (e.pointerId === stick.id) { stick.id = null; stick.dx = stick.dy = 0; ring.style.opacity = 0; knob.style.transform = '' } if (e.pointerId === look.id) look.id = null }
 	addEventListener('pointerup', lift); addEventListener('pointercancel', lift)
 	$('#run').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); me.press = !(me.press || me.shift); me.shift = false; me.still = 0; legs(me.press) })
-	let thumb = null
-	$('#back').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); thumb = e.pointerId; behind(true) })
-	for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, e => { if (e.pointerId === thumb) { thumb = null; behind(false) } })
-	addEventListener('keydown', e => { if (e.metaKey || e.ctrlKey) return; keys.add(e.code); if (e.code === 'ShiftLeft') { me.shift = true; legs(true) } if (e.code === 'KeyQ') behind(true); if (/^(Arrow|Space)/.test(e.code)) e.preventDefault() })
-	addEventListener('keyup', e => { keys.delete(e.code); if (e.code === 'ShiftLeft') { me.shift = false; legs(me.press) } if (e.code === 'KeyQ') behind(false) })
-	addEventListener('blur', () => { keys.clear(); me.shift = me.press = false; legs(false); behind(false) })
+	$('#torch').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); Torch.$set(!Torch.$on) })
+	addEventListener('keydown', e => { if (e.metaKey || e.ctrlKey) return; keys.add(e.code); if (e.code === 'ShiftLeft') { me.shift = true; legs(true) } if (e.code === 'KeyF' && !e.repeat) Torch.$set(!Torch.$on); if (/^(Arrow|Space)/.test(e.code)) e.preventDefault() })
+	addEventListener('keyup', e => { keys.delete(e.code); if (e.code === 'ShiftLeft') { me.shift = false; legs(me.press) } })
+	addEventListener('blur', () => { keys.clear(); me.shift = me.press = false; legs(false) })
 	document.addEventListener('visibilitychange', () => { if (document.hidden) Sounds.ctx.suspend(); else Sounds.ctx.resume() })
 	for (const ev of ['touchstart', 'touchmove', 'gesturestart', 'contextmenu']) document.addEventListener(ev, e => { if (!e.target.closest('button, #front, #menu')) e.preventDefault() }, { passive: false })
 	$('#more').onclick = () => $('#menu').classList.toggle('open')
@@ -136,11 +130,11 @@ const start = async () => {
 	const move = dt => {
 		let x = stick.dx + (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0), z = stick.dy + (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) - (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0)
 		const pad = navigator.getGamepads && [...navigator.getGamepads()].find(Boolean)
-		if (pad) { const d = v => Math.abs(v) < .16 ? 0 : v; x += d(pad.axes[0] || 0); z += d(pad.axes[1] || 0); turn(d(pad.axes[2] || 0) * dt * 1000, d(pad.axes[3] || 0) * dt * 700, .003); if (pad.buttons[10] && pad.buttons[10].pressed && !me.press) { me.press = true; legs(true) } const b = !!(pad.buttons[1] && pad.buttons[1].pressed); if (b !== !!me.pad) { me.pad = b; behind(b) } }
+		if (pad) { const d = v => Math.abs(v) < .16 ? 0 : v; x += d(pad.axes[0] || 0); z += d(pad.axes[1] || 0); turn(d(pad.axes[2] || 0) * dt * 1000, d(pad.axes[3] || 0) * dt * 700, .003); if (pad.buttons[10] && pad.buttons[10].pressed && !me.press) { me.press = true; legs(true) } const b = !!(pad.buttons[3] && pad.buttons[3].pressed); if (b && !me.pad) Torch.$set(!Torch.$on); me.pad = b }
 		if (me.bot) [x, z] = me.bot(dt)
 		const m = Math.hypot(x, z); if (m > 1) { x /= m; z /= m }
 		const going = m > .1; me.still = going ? 0 : me.still + dt; if (me.press && me.still > .35) { me.press = false; legs(me.shift) }
-		const rush = R.one(Pace.$fear(fear, now(), Him.$now.$mode === 'run' && Him.$now.$who === 1)), want = (me.press || me.shift ? Pace.$run + rush : Pace.$walk) * Ears.$drag(me.x, me.z); me.speed += (want - me.speed) * (1 - Math.exp(-dt * 7))
+		rush = R.one(Pace.$fear(fear, now(), Him.$now.$mode === 'run' && Him.$now.$who === 1)); const quick = me.press || me.shift, can = R.one(Pace.$breathe(wind, dt, quick && last > 3, rush > 0)), want = (quick ? can ? Pace.$run + rush : Pace.$jog : Pace.$walk) * Ears.$drag(me.x, me.z); me.speed += (want - me.speed) * (1 - Math.exp(-dt * 7))
 		const c = Math.cos(me.yaw), s = Math.sin(me.yaw), gx = (x * c + z * s) * me.speed, gz = (-x * s + z * c) * me.speed, k = 1 - Math.exp(-dt * 14)
 		// over one of the holes there is nothing to stand on
 		const hole = Finds.$pits.$pits.slice(1).find(b => me.x > b[1] + .3 && me.x < b[3] - .3 && me.z > b[2] + .3 && me.z < b[4] - .3)
@@ -162,7 +156,8 @@ const start = async () => {
 		requestAnimationFrame(frame)
 		const t = clock(), dt = Math.min(.1, t - at), serverNow = now(); at = t; if (!alive || dt <= 0 || debug.still) return
 		let speed = 0
-		if (!held) { speed = move(dt); stand(dt, speed) }
+		if (!held) { speed = move(dt); stand() }
+		Feet.$tick(dt)
 		last += (speed - last) * (1 - Math.exp(-dt * 18))
 		if (t - said > .05) { said = t; tell() }
 		if (t - looked > .4) { looked = t; around(me.x, me.z) }
@@ -186,14 +181,19 @@ const start = async () => {
 		} else {
 			const eye = cam.$CFrame.$Position
 			Ears.$ending(n.$mode === 'catch' || n.$mode === 'halt' && n.$after !== undefined)
-			Ears.$step(dt, eye, p.$X, p.$Z, Him.$playing, Him.$age, Him.$from); Ears.$walk(dt, last, eye.$X, eye.$Z)
+			Ears.$step(dt, eye, p.$X, p.$Z, Him.$playing, Him.$age, Him.$from)
 			if (n.$mode === 'run' && age > .2 && Math.hypot(me.x - p.$X, me.z - p.$Z) < 3.4 && !Place.$wet(me.x, me.z) && Place.$clear(me.x, me.z, p.$X, p.$Z)) {
 				const yaw = Him.$root.$ToOrientation(Him.$root).v[1], [x, z, y] = all(Place.$face(me.x, me.z, p.$X, p.$Z, yaw))
 				tell(); server.post({ t: 'touch', x, z, yaw: y }); reached({ x, z, yaw: y }, Him.$time, false); return
 			}
-			Eyes.$look(dt, !!me.back)
-			Body.$step(t, dt, cam, person, last)
-			Eyes.$after(cam, dt, serverNow % 1000, last, Him.$playing, Him.$age, p.$X, p.$Z, Him.$from)
+			gait.$tired = wind.$tired; gait.$light = Torch.$held; gait.$pitch = me.pitch
+			{ const s = Math.sin(me.yaw), c = Math.cos(me.yaw), k = Math.min(1, last / Math.max(.01, Math.hypot(me.vx, me.vz))), foot = R.one(Gait.$step(gait, dt, (-me.vx * s - me.vz * c) * k, (me.vx * c - me.vz * s) * k, me.yaw)); if (foot) Feet.$down(shoes, foot, last > Pace.$loud * Ears.$drag(me.x, me.z), me.x, me.z) }
+			Feet.$step(shoes)
+			const hard = Math.max(n.$mode === 'run' && n.$who === 1 ? 1 : 0, wind.$tired * .85); pulse += (hard - pulse) * (1 - Math.exp(-dt * (hard > pulse ? 1.4 : .16))); Feet.$heart(pulse)
+			{ const w = $('#wind'); w.style.opacity = wind.$left < .995 ? 1 : 0; w.firstChild.style.width = wind.$left * 100 + '%'; w.classList.toggle('dry', wind.$dry) }
+			const k = gait.$run + .4 * gait.$walk, ph = 2 * Math.PI * gait.$phase, arm = R.one(Body.$step(t, dt, cam, person, gait, Torch.$arm(cam.$CFrame, v3(Math.cos(ph) * .05 * k, Math.cos(2 * ph) * .06 * k, 0)), Torch.$held))
+			Torch.$step(t, dt, cam.$CFrame, arm, wind.$tired, person)
+			Eyes.$after(cam, dt, serverNow % 1000, last, gait, Him.$playing, Him.$age, p.$X, p.$Z, Him.$from)
 			dim(Math.max(Math.min(1, Math.max(0, -me.y / 9)) * (Finds.$at(me.x, me.z) ? 1 : 0), 1 - Math.min(1, Math.max(0, (t - fresh - .15) / .7)) * (closeBy() ? 1 : 0))); if (!closeBy()) fresh = Math.max(fresh, t - .15)
 			const s = Math.floor(serverNow - began); if (s !== told) { told = s; $('#clock').textContent = long(s); $('#dot').style.opacity = s % 2 ? .25 : 1 }
 		}
@@ -210,7 +210,7 @@ const start = async () => {
 		// too much for this screen?  Then a little less sharp
 		busy += dt; beats++; frames++; if (busy > 2.5) { const f = beats / busy; if (f < 48 && q > .7 && t > 8) { q = Math.max(.7, q * .85); fit() } else if (f > 58 && q < Math.min(devicePixelRatio || 1, 1.6) && ++low > 6) { low = 0; q *= 1.06; fit() } debug.fps = f; busy = beats = 0 }
 	}
-	const debug = window.game = { me, Him, cam, draw, server, why, get held() { return held }, get fps() { return this.f }, set fps(v) { this.f = v }, get frames() { return frames }, put, load, get q() { return q }, limp: () => limp, dim, poseHim, Beat: load('shared/Beat') }
+	const debug = window.game = { Torch, Body, get gait() { return gait }, me, Him, cam, draw, server, why, get held() { return held }, get fps() { return this.f }, set fps(v) { this.f = v }, get frames() { return frames }, put, load, get q() { return q }, limp: () => limp, dim, poseHim, Beat: load('shared/Beat') }
 
 	say.textContent = 'Tap to wake up'; document.body.classList.add('ready')
 	const go = () => {

@@ -19,6 +19,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Place = require(Shared:WaitForChild("Place"))
 local Pace = require(Shared:WaitForChild("Pace"))
 local Kill = require(Shared:WaitForChild("Kill"))
+local Gait = require(Shared:WaitForChild("Gait"))
 local Him = require(Client:WaitForChild("Him"))
 local Ears = require(Client:WaitForChild("Ears"))
 local Eyes = require(Client:WaitForChild("Eyes"))
@@ -31,6 +32,9 @@ local Mood = require(Client:WaitForChild("Mood"))
 local Glass = require(Client:WaitForChild("Glass"))
 local Menu = require(Client:WaitForChild("Menu"))
 local Prints = require(Client:WaitForChild("Prints"))
+local Feet = require(Client:WaitForChild("Feet"))
+local Torch = require(Client:WaitForChild("Torch"))
+local Others = require(Client:WaitForChild("Others"))
 local net = ReplicatedStorage:WaitForChild("Net")
 
 for _, k in { Enum.CoreGuiType.PlayerList, Enum.CoreGuiType.Health, Enum.CoreGuiType.Backpack, Enum.CoreGuiType.EmotesMenu } do
@@ -47,12 +51,16 @@ walls.Parent = rooms
 Halls.load(walls)
 
 local where, mode, touchHim, woke, hello, note, print_ = net:WaitForChild("Where") :: any, net:WaitForChild("Mode") :: any, net:WaitForChild("Touch") :: any, net:WaitForChild("Woke") :: any, net:WaitForChild("Hello") :: any, net:WaitForChild("Note") :: any, net:WaitForChild("Print") :: any
+local aim = net:WaitForChild("Aim") :: any
 local TOUCH = 3.4
+
+Legs.load(Screen.button, Screen.running)
+local click = Torch.load(Screen.light, Screen.lighting, Legs.pressed, function(on: boolean, pitch: number, tired: number) aim:FireServer(on, pitch, tired) end)
 
 -- everything he needs is on your device before you wake up, so he never shows up half loaded
 do
 	local need: { Instance } = { body, rooms:WaitForChild("Carpet"), rooms:WaitForChild("Ceiling") }
-	for _, list in { heard, Halls.samples(), Mood.load() } do
+	for _, list in { heard, Halls.samples(), Mood.load(), Feet.load(), click } do
 		for _, s in list do table.insert(need, s) end
 	end
 	local ready = false
@@ -71,7 +79,6 @@ local held: { at: any, from: CFrame, since: number, sure: boolean, off: boolean 
 local limp: any = nil -- the body he has, yours or somebody else's
 local fresh = 0 -- when this tape began, for the fade in
 
-Legs.load(Screen.button, Screen.running, Screen.backwards)
 
 local function parts(): (BasePart?, Humanoid?, Model?)
 	local c = me.Character
@@ -80,8 +87,15 @@ local function parts(): (BasePart?, Humanoid?, Model?)
 end
 
 local fear = Pace.calm() -- the adrenaline when he comes for you
+local wind = Pace.fresh() -- and your breath
+local gait = Gait.new()
+local pulse = 0 -- how hard your heart goes
+local shoes: Feet.Shoes? = nil
+local self_: Others.Person? = nil -- your real body.  You never see it, but the lamps do: it is your shadow
 local function wakeUp(tape: number)
-	fear = Pace.calm()
+	fear, wind, gait, pulse = Pace.calm(), Pace.fresh(), Gait.new(), 0
+	Torch.set(false)
+	Torch.again()
 	held = nil
 	Him.release()
 	if limp then
@@ -107,6 +121,8 @@ local function reached(at: any, since: number, sure: boolean)
 	local cam = workspace.CurrentCamera
 	held = { at = at, from = cam.CFrame, since = since, sure = sure, off = false }
 	Body.drop() -- from here on it is Limp's
+	Torch.set(false)
+	Feet.hush()
 	Him.take({ since = since, x = at.x, z = at.z, yaw = at.yaw })
 	Ears.taken()
 	Screen.play(false)
@@ -160,12 +176,9 @@ while not me.Character do task.wait(0.05) end
 Ears.start()
 wakeUp(tape)
 
--- The camera looks straight ahead again before Roblox reads which way you walk (it walks you the way the camera looks): so you can look back and
--- your legs keep going
-RunService:BindToRenderStep("EyesBefore", Enum.RenderPriority.Input.Value - 1, function(dt: number)
-	Eyes.before(workspace.CurrentCamera)
-	Eyes.look(dt, Legs.back and not held)
-end)
+-- your hands shake the camera after Roblox has put it somewhere; before it is moved again, that is taken off
+RunService:BindToRenderStep("EyesBefore", Enum.RenderPriority.Input.Value - 1, function() Eyes.before(workspace.CurrentCamera) end)
+Others.start(function() return workspace.CurrentCamera.CFrame.Position end)
 
 local frames, slow, clockAt = 0, 0, os.clock()
 local busy, beats, tired, eyeWas = 0, 0, 0, Vector3.new(0, -999, 0)
@@ -173,6 +186,7 @@ RunService:BindToRenderStep("Tape", Enum.RenderPriority.Camera.Value + 1, functi
 	local cam = workspace.CurrentCamera
 	local serverNow = workspace:GetServerTimeNow()
 	local root, human, character = parts()
+	Feet.tick(dt)
 
 	-- Your body is made by us and not by Roblox (R6), so nobody else tells the camera whose eyes it is in, and it can get here later than the news about it
 	if human and not held and cam.CameraSubject ~= human then
@@ -186,10 +200,12 @@ RunService:BindToRenderStep("Tape", Enum.RenderPriority.Camera.Value + 1, functi
 		speed = math.sqrt(v.X * v.X + v.Z * v.Z)
 		Legs.step(dt, human.MoveDirection.Magnitude > 0.1, root.Position.X, root.Position.Z)
 		local rush = Pace.fear(fear, serverNow, Him.now.mode == "run" and Him.now.who == me.UserId)
-		local want = (Legs.running and Pace.run + rush or Pace.walk) * Ears.drag(root.Position.X, root.Position.Z)
+		local can = Pace.breathe(wind, dt, Legs.running and speed > 3 and not held, rush > 0)
+		local want = (Legs.running and (can and Pace.run + rush or Pace.jog) or Pace.walk) * Ears.drag(root.Position.X, root.Position.Z)
 		human.WalkSpeed += (want - human.WalkSpeed) * (1 - math.exp(-dt * 7))
 		-- the camera is held 1.5 metres up.  Without this it is where the middle of your head is
 		human.CameraOffset = Vector3.new(0, 4.55 - 4.5, 0)
+		Screen.breath(dt, wind.left, wind.dry)
 	end
 
 	-- him
@@ -261,7 +277,6 @@ RunService:BindToRenderStep("Tape", Enum.RenderPriority.Camera.Value + 1, functi
 		end
 		Ears.ending(n.mode == "catch" or n.mode == "halt" and n.after ~= nil)
 		Ears.step(dt, eye, at.X, at.Z, Him.playing, Him.age, Him.from)
-		if human then Ears.walk(dt, speed, eye.X, eye.Z) end
 		if n.mode == "run" and age > 0.2 and root then
 			local p = root.Position
 			if (p.X - at.X) ^ 2 + (p.Z - at.Z) ^ 2 < TOUCH * TOUCH and not Place.wet(p.X, p.Z) and Place.clear(p.X, p.Z, at.X, at.Z) then
@@ -272,8 +287,27 @@ RunService:BindToRenderStep("Tape", Enum.RenderPriority.Camera.Value + 1, functi
 				return
 			end
 		end
-		Body.step(os.clock(), dt, cam, character, speed)
-		Eyes.after(cam, dt, serverNow % 1000, speed, Him.playing, Him.age, at.X, at.Z, Him.from)
+		if root and character then
+			if not shoes or shoes.sides[1].Parent ~= root then
+				shoes, self_ = Feet.new(root, 0), Others.read(character)
+				Torch.again()
+			end
+			local my = shoes :: Feet.Shoes
+			local pitch, yaw = cam.CFrame:ToOrientation()
+			local v, sin, cos = root.AssemblyLinearVelocity, math.sin(yaw), math.cos(yaw)
+			gait.tired, gait.light, gait.pitch = wind.tired, Torch.held, pitch
+			local foot = Gait.step(gait, dt, -v.X * sin - v.Z * cos, v.X * cos - v.Z * sin, yaw)
+			if foot ~= 0 then Feet.down(my, foot, speed > Pace.loud * Ears.drag(eye.X, eye.Z), eye.X, eye.Z) end
+			Feet.step(my)
+			-- your heart: he is after you, or you have nothing left.  It calms down slowly
+			local hard = math.max(n.mode == "run" and n.who == me.UserId and 1 or 0, wind.tired * 0.85)
+			pulse += (hard - pulse) * (1 - math.exp(-dt * (hard > pulse and 1.4 or 0.16)))
+			Feet.heart(pulse)
+			if self_ then Others.put(self_, Gait.pose(gait), false) end
+			local arm = Body.step(os.clock(), dt, cam, character, gait, Torch.arm(cam.CFrame, Vector3.new(math.cos(2 * math.pi * gait.phase) * 0.05, math.cos(4 * math.pi * gait.phase) * 0.06, 0) * (gait.run + 0.4 * gait.walk)), Torch.held)
+			Torch.step(os.clock(), dt, cam.CFrame, arm, wind.tired, character)
+		end
+		Eyes.after(cam, dt, serverNow % 1000, speed, gait, Him.playing, Him.age, at.X, at.Z, Him.from)
 		-- black while a tape begins, and the further you fall
 		Screen.dim(math.max(1 - math.clamp((os.clock() - fresh - 0.15) / 0.7, 0, 1), root and math.clamp((-3 - root.Position.Y) / 9, 0, 1) or 0))
 		Screen.clock(serverNow - began)
@@ -306,8 +340,8 @@ RunService:BindToRenderStep("Tape", Enum.RenderPriority.Camera.Value + 1, functi
 	if dt > 1 / 40 then slow += 1 end
 	if os.clock() - clockAt > 15 then
 		note:FireServer(string.format("%d frames a second, %d slow, lamps %d (step %d), blocks %d, walls %d, %s, %s, quality %s, screen %dx%d", math.round(frames / (os.clock() - clockAt)), slow, Lamps.lit, Lamps.ease, Halls.up, Halls.parts, Mood.wet > 0.5 and "in the pools" or string.format("%.0f from the pools", Mood.near), touch and "touch" or "keys", tostring(UserSettings():GetService("UserGameSettings").SavedQualityLevel), cam.ViewportSize.X, cam.ViewportSize.Y))
-		note:FireServer(Legs.note())
-		note:FireServer(string.format("body %s%s, light %s, seen by %s", human and human.RigType.Name or "none", Body.statue and " (no animation of its own)" or "", Lighting.LightingStyle.Name, cam.CameraSubject == human and "it" or "something else"))
+		note:FireServer(Legs.note() .. string.format(", breath %.0f%%, light %s, others %d", wind.left * 100, Torch.on and "on" or "off", Others.seen))
+		note:FireServer(string.format("body %s%s, light %s, seen by %s", human and human.RigType.Name or "none", self_ and #self_.joints < 5 and " (joints missing)" or "", Lighting.LightingStyle.Name, cam.CameraSubject == human and "it" or "something else"))
 		frames, slow, clockAt = 0, 0, os.clock()
 	end
 end)

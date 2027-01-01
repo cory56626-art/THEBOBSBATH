@@ -14,6 +14,10 @@ const Sounds = (() => {
 		for (let k = 0; k < len * 16; k++) { const at = Math.floor((.1 + .75 * Math.random()) * n), f = 420 + Math.random() * 900, m = Math.floor(s * (.02 + Math.random() * .035)); for (let i = 0; i < m && at + i < n; i++) { const t = i / m; d[at + i] += Math.sin(2 * Math.PI * (f + f * .8 * t) * i / s) * Math.sin(Math.PI * t) * .05 } }
 		return b
 	}
+	// your own steps, made here too: the thud of a shoe, what carpet or grass does under it, something hard.  By the number of the recording the game uses
+	const burst = (len, f, soft, seed) => { const s = ctx.sampleRate, n = Math.ceil(len * s), b = ctx.createBuffer(1, n, s), d = b.getChannelData(0); let a = 0, c = 0; for (let i = 0; i < n; i++) { const t = i / s, w = Math.min(1, 2 * Math.PI * f / s); a += w * (Math.random() * 2 - 1 - a); c += w * (a - c); d[i] = (soft ? a - c * .6 : c) * Math.min(1, t / (soft ? .02 : .002)) * Math.exp(-t / (len * .17)) } let m = 0; for (const v of d) m = Math.max(m, Math.abs(v)); for (let i = 0; i < n; i++) d[i] *= .3 / m; return b }
+	const made = {}, make = (id, a, b) => { const k = id + ':' + a; return made[k] || (made[k] = id >= 9120609000 && id < 9120610000 ? splash(b - a) : id < 9114530000 && id > 9114520000 ? burst(.42, 190, false) : id > 9118000000 && id < 9119000000 ? burst(.2, 1500, false) : burst(Math.max(.1, b - a), 2400, true)) }
+	const quietly = { 9114523636: .74, 9114523612: .78, 9114523629: 1.27, 9114523161: .85, 9114523358: 1.3, 9114523345: 1.4, 9114523351: 1.69 } // those recordings aren't equally loud, ours are
 	class Effect extends Inst {
 		constructor(k) {
 			super(k)
@@ -44,9 +48,10 @@ const Sounds = (() => {
 	}
 	class Sound extends Inst {
 		constructor() { super('Sound'); this.g = ctx.createGain(); this.g.gain.value = 0; this.vol = 0; this.speed = 1; this.pos = 0; this.src = null; this.from = 0 }
-		get $SoundId() { return this.id } set $SoundId(v) { this.id = v; const n = byId[+v.replace(/\D/g, '')]; this.file = n; this.b = files[n] }
-		get $SoundGroup() { return this.grp } set $SoundGroup(v) { this.grp = v; this.g.disconnect(); this.g.connect(v.in) }
-		get $PlaybackRegion() { return this.reg } set $PlaybackRegion(v) { this.reg = v; if (!this.file) { this.b = splash(v.b - v.a); this.shift = v.a } }
+		get $SoundId() { return this.id } set $SoundId(v) { this.id = v; const n = byId[+v.replace(/\D/g, '')]; this.file = n; this.num = +v.replace(/\D/g, ''); this.b = files[n] || (this.num > 9e9 && this.num < 1e10 ? make(this.num, 0, .42) : undefined) }
+		get $SoundGroup() { return this.grp } set $SoundGroup(v) { this.grp = v; this.wire() }
+		wire() { const e = this.kids.find(k => k instanceof Effect); this.g.disconnect(); if (e) { e.out.disconnect(); this.g.connect(e.in); e.out.connect(this.grp ? this.grp.in : master) } else this.g.connect(this.grp ? this.grp.in : master) }
+		get $PlaybackRegion() { return this.reg } set $PlaybackRegion(v) { this.reg = v; if (!this.file) { this.b = make(this.num, v.a, v.b); this.shift = v.a } }
 		get $Volume() { return this.vol } set $Volume(v) { if (v !== this.vol) { this.vol = v; this.g.gain.setTargetAtTime(v, ctx.currentTime, .006) } }
 		get $TimeLength() { return this.b ? this.b.duration : 0 }
 		get where() { return this.src ? this.pos + (ctx.currentTime - this.t0) * this.speed : this.pos }

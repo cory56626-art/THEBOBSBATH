@@ -167,10 +167,11 @@ Object.assign(String.prototype, {
 
 // the files of the game: script.Parent.X, require
 class Path { constructor(l) { this.l = l } }
+R.stock = {} // things that stand ready in ReplicatedStorage
 const node = l => new Proxy(new Path(l), {
 	get(p, k) {
 		if (typeof k !== 'string' || k[0] !== '$') return p[k]
-		if (k === '$WaitForChild' || k === '$FindFirstChild') return (_, n) => node([...l, n])
+		if (k === '$WaitForChild' || k === '$FindFirstChild') return (_, n) => R.stock[n] || node([...l, n])
 		return node(k === '$Parent' ? l.slice(0, -1) : [...l, k.slice(1)])
 	},
 })
@@ -195,6 +196,7 @@ class Inst {
 	$GetDescendants(s) { const o = [undefined], go = i => { for (const c of i.kids) { o.push(c); go(c) } }; go(s); return o }
 	$SetAttribute(s, k, v) { s.at[k] = v }
 	$GetAttribute(s, k) { return s.at[k] }
+	$PivotTo(s, c) { s.$CFrame = c }
 	$Destroy(s) { for (const c of [...s.kids]) c.$Destroy(c); s.$Parent = undefined; s.dead = true }
 	$Clone(s) {
 		const c = new Inst(s.kind)
@@ -250,6 +252,6 @@ const G = {
 		$writef32: (b, i, v) => dv(b).setFloat32(i, v, true), $writef64: (b, i, v) => dv(b).setFloat64(i, v, true), $writei16: (b, i, v) => dv(b).setInt16(i, v, true),
 	},
 	$task: { $wait() { throw new Error('nobody may wait here') }, $spawn(f) { f() } },
-	$math: { $rad: R.rad },
+	$math: { $rad: R.rad, $sin: Math.sin, $cos: Math.cos, $pi: Math.PI, $abs: Math.abs, $max: Math.max, $min: Math.min }, $Color3: { $new: (r, g, b) => [r, g, b], $fromRGB: (r, g, b) => [r / 255, g / 255, b / 255] },
 }
-const Services = { SoundService: new Inst('SoundService'), Players: {}, RunService: {} }
+const Services = { SoundService: new Inst('SoundService'), Players: {}, RunService: {}, UserInputService: { $InputBegan: { $Connect() { } } } }

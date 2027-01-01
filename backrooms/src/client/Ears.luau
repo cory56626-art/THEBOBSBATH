@@ -7,7 +7,6 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Assets = require(Shared:WaitForChild("Assets"))
 local Beat = require(Shared:WaitForChild("Beat"))
 local Place = require(Shared:WaitForChild("Place"))
-local Pace = require(Shared:WaitForChild("Pace"))
 local Pools = require(Shared:WaitForChild("Pools"))
 
 local Ears = {}
@@ -15,6 +14,7 @@ local METRE = 3
 local db = function(v: number): number return 10 ^ (v / 20) end
 
 local group, eq, room
+local voice, feet_ -- what comes out of him, and what he walks on: each under its own lid
 local run, walk, prowl, scream, hum
 local kill, drag, stomp -- the end: up to the drag in one piece, the carpet under you, the lens
 local thud -- you, after a fall
@@ -23,24 +23,14 @@ local VOICE = 2 -- the lid below lets only so much through at once, and he share
 local LOUD: { [string]: number } = { run = 1.6, prowl = 1.7, walk = 2.2, drag = 0.5 } -- all past the top when he is close; the lid keeps it clean.  More than this only squashes the steps flat
 local LAST: { [string]: number } = { run = 1.6, prowl = 1.7, walk = 2.2, drag = 0.4 }
 local KILL = 4
+local FEET = 0.7 -- how loud his feet are next to all the rest of him
 local WALL = 23 -- dB a wall takes off him.  Before the lid, which would only turn him up again
-local steps: { Sound } = {}
-local hard: { Sound } = {} -- the same shoes on wet tiles, with the hall answering
--- your legs in the water.  Real ones: "Water Wading, Walking Through Shallow Pool", from the sound library Roblox gives every game (Pro Sound Effects)
--- which recording, from when to when, how loud, how fast
-local WADING: { [string]: { { number } } } = {
-	waist = { { 9120609785, 0.10, 1.50, 0.8, 1 }, { 9120609785, 1.54, 2.60, 1.9, 1 }, { 9120609785, 2.60, 3.62, 1.4, 1 }, { 9120609785, 3.98, 5.05, 2, 1 }, { 9120609820, 0.55, 1.75, 0.95, 0.96 } },
-	ankle = { { 9120609739, 0.18, 1.05, 4.6, 1.12 }, { 9120609652, 0.20, 1.45, 1.4, 1.34 }, { 9120609628, 1.05, 1.90, 1.5, 1.3 }, { 9120609785, 1.54, 2.50, 1.9, 1.5 }, { 9120609785, 3.98, 4.95, 2, 1.46 } },
-}
-local wading: { [string]: { { s: Sound, take: { number }, loud: number } } } = { waist = {}, ankle = {} }
-local lastWade = 0
 local wall = 0 -- 0 same room, 1 a wall between you
 local cut = 1 -- the scream's own switch
 local tail = 1 -- lets the last footstep ring out, then silence
 local playing = ""
 local ringing: any = nil
 local lastAge = 0
-local lastStep, stride = 0, 0
 local lastFrom: number? = nil
 local was = ""
 local stomping = false
@@ -69,10 +59,21 @@ function Ears.load(root: BasePart): { Instance }
 	eq.Priority = 1
 	eq.Parent = group
 	-- lets everything be pushed right up without cracking
-	local lid = Instance.new("CompressorSoundEffect")
-	lid.Threshold, lid.Ratio, lid.Attack, lid.Release, lid.GainMakeup = -5, 50, 0.001, 0.09, 5.5
-	lid.Priority = 2
-	lid.Parent = group
+	local function under(name: string, loud: number): SoundGroup
+		local g = Instance.new("SoundGroup")
+		g.Name, g.Volume = name, loud
+		local lid = Instance.new("CompressorSoundEffect")
+		lid.Threshold, lid.Ratio, lid.Attack, lid.Release, lid.GainMakeup = -5, 50, 0.001, 0.09, 5.5
+		lid.Parent = g
+		g.Parent = group
+		return g
+	end
+	voice, feet_ = under("Voice", 1), under("Feet", FEET)
+	-- and the two of them together
+	local top = Instance.new("CompressorSoundEffect")
+	top.Threshold, top.Ratio, top.Attack, top.Release, top.GainMakeup = -0.5, 50, 0.001, 0.09, 0
+	top.Priority = 2
+	top.Parent = group
 	group.Parent = SoundService
 	room = Instance.new("SoundGroup")
 	room.Name = "Room"
@@ -81,58 +82,18 @@ function Ears.load(root: BasePart): { Instance }
 	local feet, mouth = Instance.new("Attachment"), Instance.new("Attachment")
 	feet.Position, mouth.Position = Vector3.new(0, 1.2, 0), Vector3.new(0, 7, 0)
 	feet.Parent, mouth.Parent = root, root
-	run = sound("Run", Assets.run, feet, true, group)
-	walk = sound("Walk", Assets.walk, feet, true, group)
-	prowl = sound("Prowl", Assets.prowl, feet, true, group)
-	slam = sound("Slam", Assets.slam, feet, false, group)
-	tread = sound("Tread", Assets.tread, feet, false, group)
-	scream = sound("Scream", Assets.scream, mouth, true, group)
-	kill = sound("Kill", Assets.kill, feet, false, group)
-	drag = sound("Drag", Assets.drag, feet, true, group)
-	stomp = sound("Stomp", Assets.stomp, SoundService, false, group)
+	run = sound("Run", Assets.run, feet, true, feet_)
+	walk = sound("Walk", Assets.walk, feet, true, feet_)
+	prowl = sound("Prowl", Assets.prowl, feet, true, feet_)
+	slam = sound("Slam", Assets.slam, feet, false, feet_)
+	tread = sound("Tread", Assets.tread, feet, false, feet_)
+	scream = sound("Scream", Assets.scream, mouth, true, voice)
+	kill = sound("Kill", Assets.kill, feet, false, voice)
+	drag = sound("Drag", Assets.drag, feet, true, feet_)
+	stomp = sound("Stomp", Assets.stomp, SoundService, false, voice)
 	hum = sound("Hum", Assets.hum, SoundService, true, room)
 	thud = sound("Thud", Assets.drop, SoundService, false, room)
-	for i = 1, 8 do
-		local s = sound("Step", Assets.steps, SoundService, false, room)
-		s.PlaybackRegionsEnabled = true
-		s.PlaybackRegion = NumberRange.new((i - 1) * 0.5, i * 0.5 - 0.02)
-		steps[i] = s
-	end
-	local tiles = Instance.new("SoundGroup")
-	tiles.Name = "Tiles"
-	local bright = Instance.new("EqualizerSoundEffect")
-	bright.LowGain, bright.MidGain, bright.HighGain = -9, 1, 7
-	bright.Priority = 1
-	bright.Parent = tiles
-	local echo = Instance.new("ReverbSoundEffect")
-	echo.DecayTime, echo.Density, echo.Diffusion, echo.DryLevel, echo.WetLevel = 2.4, 1, 1, 0, -13
-	echo.Priority = 2
-	echo.Parent = tiles
-	tiles.Parent = SoundService
-	for i = 1, 8 do
-		local s = steps[i]:Clone()
-		s.Name = "Tile"
-		s.SoundGroup = tiles
-		s.Parent = SoundService
-		hard[i] = s
-	end
-	local pool = Instance.new("SoundGroup")
-	pool.Name = "Wading"
-	local hall = echo:Clone()
-	hall.WetLevel = -16
-	hall.Parent = pool
-	pool.Parent = SoundService
-	local need: { Instance } = { run, walk, prowl, slam, tread, scream, kill, drag, stomp, hum, thud, steps[1] }
-	for kind, list in WADING do
-		for i, take in list do
-			local s = sound("Wade", take[1], SoundService, false, pool)
-			s.PlaybackRegionsEnabled = true
-			s.PlaybackRegion = NumberRange.new(take[2], take[3])
-			wading[kind][i] = { s = s, take = take, loud = 0 }
-			table.insert(need, s)
-		end
-	end
-	return need
+	return { run, walk, prowl, slam, tread, scream, kill, drag, stomp, hum, thud }
 end
 
 function Ears.start()
@@ -290,50 +251,6 @@ end
 function Ears.drag(x: number, z: number): number
 	local f = Pools.floor(x, z) or 0
 	return f < -2 and 0.72 or f < -1 and 0.9 or 1
-end
-
--- your own feet: soft on the carpet, wet on the tiles, and through the water
-function Ears.walk(dt: number, speed: number, x: number, z: number)
-	-- no recording ends with a click
-	for _, list in wading do
-		for _, w in list do
-			if w.loud > 0 then
-				local left = (w.take[3] - w.s.TimePosition) / w.take[5]
-				w.s.Volume = w.loud * math.clamp(left / 0.22, 0, 1)
-				if not w.s.IsPlaying then w.loud = 0 end
-			end
-		end
-	end
-	local deep = Pools.floor(x, z)
-	local loud = speed > Pace.loud * Ears.drag(x, z)
-	if speed < 1.5 then
-		stride = 0.6
-		return
-	end
-	stride += speed * dt / (loud and 6.6 or 5)
-	if stride >= 1 then
-		stride -= 1
-		if deep and deep < -1 then
-			local waist = deep < -2
-			local list = waist and wading.waist or wading.ankle
-			local k = math.random(1, #list - 1)
-			if k >= lastWade then k += 1 end
-			lastWade = k
-			local w = list[k]
-			w.loud = w.take[4] * (waist and (loud and 1.35 or 0.8) or (loud and 0.95 or 0.5)) * (0.85 + math.random() * 0.3)
-			w.s.Volume = w.loud
-			w.s.PlaybackSpeed = w.take[5] * (0.95 + math.random() * 0.1) * (loud and 1.1 or 1)
-			w.s:Play()
-			return
-		end
-		local i = math.random(1, 7)
-		if i >= lastStep then i += 1 end
-		lastStep = i
-		local s = (deep and hard or steps)[i]
-		s.Volume = loud and 0.55 or 0.28
-		s.PlaybackSpeed = 0.94 + math.random() * 0.12
-		s:Play()
-	end
 end
 
 function Ears.quiet(on: boolean)
