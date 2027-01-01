@@ -10,7 +10,7 @@ CH = dict(
     rib=[('RibUpper', .036, .03, 0), ('RibLower', .03, .02, .03), ('RibPalm', .02, .03, .02), ('RibFingers', .028, .018, .018)], collar=[('CollarPalm', .022, .02, 0), ('CollarFingers', .025, .015, .014)],
     left=[('LeftThigh', .12, .08, 0), ('LeftShin', .08, .08, .08), ('LeftFoot', .06, .05, .03)], back=[('BackThigh', .12, .08, 0), ('BackShin', .08, .08, .08), ('BackFoot', .06, .05, .03)], tie=[('TieOne', .03, .03, 0), ('TieTwo', .03, .03, .04), ('TieThree', .03, .03, .04), ('TieFour', .03, .03, .04)])
 PIECE = dict(head=(14500, 0, .62, None, 0), long=(6400, 2, .80, ['long', 'thumb'], 3), right=(7600, 2, .78, ['right', 'extra'], 3), rib=(2800, 2, .70, ['rib'], 2), collar=(2000, 2, .80, ['collar'], 2),
-    shirt=(6800, 1, 1.0, ['body', 'long', 'right'], 30), tail=(700, 1, .9, ['tail'], 4), trousers=(4600, 1, .62, ['hips', 'left', 'back'], 20), belt=(500, 1, .8, ['Hips'], 0), shoeL=(900, 1, .8, ['LeftFoot'], 0), shoeR=(900, 1, .8, ['BackFoot'], 0), tie=(500, 1, .9, ['tie'], 0))
+    shirt=(6800, 1, 1.0, ['body', 'long', 'right'], 30), trousers=(4600, 1, .62, ['hips', 'left', 'back'], 20), belt=(500, 1, .8, ['Hips'], 0), shoeL=(900, 1, .8, ['LeftFoot'], 0), shoeR=(900, 1, .8, ['BackFoot'], 0), tie=(500, 1, .9, ['tie'], 0))
 CH['hips'] = [('Hips', .17, .16, 0)]; CH['tail'] = [('Hips', .17, .16, 0)]
 flat = lambda t: (t[:, 1, 0] - t[:, 0, 0]) * (t[:, 2, 1] - t[:, 0, 1]) - (t[:, 2, 0] - t[:, 0, 0]) * (t[:, 1, 1] - t[:, 0, 1])
 ss = lambda x: np.clip(x, 0, 1) ** 2 * (3 - 2 * np.clip(x, 0, 1))
@@ -32,7 +32,7 @@ def smooth(w, f, n, m=1.):
     for _ in range(n): w = w * (1 - .6 * m) + (A @ w) / g * .6 * m
     return w
 def head_weights(v, f):
-    q = (v - head.O) / head.K; w = np.zeros((len(v), NB)); z, y = q[:, 2], q[:, 1]; n = ss((-z - 7.5 - 1.35 * np.maximum(0, -y - .5)) / 8); c = ss((-z - 20) / 6); j = head.jaw(v) * (1 - c); w[:, ID['Chest']] = c; w[:, ID['Neck']] = (1 - c) * n * (1 - j); w[:, ID['Jaw']] = j; w[:, ID['Head']] = (1 - c) * (1 - n) * (1 - j); return w
+    q = (v - head.O) / head.K; w = np.zeros((len(v), NB)); z, y = q[:, 2], q[:, 1]; n = ss((-z - 9. - 1.45 * np.maximum(0, -y - .5)) / 8); c = ss((-z - 22) / 6); j = head.jaw(v) * (1 - c); w[:, ID['Chest']] = c; w[:, ID['Neck']] = (1 - c) * n * (1 - j); w[:, ID['Jaw']] = j; w[:, ID['Head']] = (1 - c) * (1 - n) * (1 - j); return w
 def four(w): k = np.argsort(-w, 1)[:, :4]; kw = np.take_along_axis(w, k, 1); kw[kw < .012] = 0; return k, kw / kw.sum(1, keepdims=True)
 def light(v, f, n):                                           # fewer triangles, the same shape
     me = bpy.data.meshes.new('m'); me.from_pydata(v.tolist(), [], f.tolist()); ob = bpy.data.objects.new('m', me); bpy.context.scene.collection.objects.link(ob); m = ob.modifiers.new('d', 'DECIMATE'); m.ratio = min(1, n / len(f)); m.use_collapse_triangulate = True

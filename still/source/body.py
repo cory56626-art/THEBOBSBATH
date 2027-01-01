@@ -54,7 +54,7 @@ def skin():
 def folds(F, seed, amp, along=2, size=.05):                   # cloth: long soft creases
     st = [1., 1., 1.]; st[along] = 2.6; F.noise(size, amp, seed, st); st[along] = .45; F.noise(size * 1.5, amp * .8, seed + 1, st)
 def shirt():
-    out = {}; F = Field(V(-.60, -.26, 1.18), V(.68, .25, 2.36), .0062)
+    out = {}; F = Field(V(-.60, -.28, 1.02), V(.68, .28, 2.36), .0062)
     for s in (-1, 1):
         F.cone(V(s * .060, .01, 1.40), V(s * .055, .015, 1.60), .112, .108, .05, flat=(V(0, 1, 0), 1.08)); F.cone(V(s * .055, .015, 1.60), V(s * .100, .005, 1.95), .112, .132, .06, flat=(V(0, 1, 0), 1.06)); F.cone(V(s * .10, .005, 1.95), V(s * .215, .012, 2.085), .125, .080, .07)
         F.cone(V(s * .215, .012, 2.085), V(s * .05, .012, 2.17), .070, .095, .06); F.ball(V(s * .085, .075, 1.98), (.09, .05, .13), .05)                                  # shoulder, shoulder blade
@@ -63,8 +63,9 @@ def shirt():
     # the sleeves: the left one is torn off above its first elbow, the right one is rolled up
     u = nz(ARML[1] - ARML[0]); F.line([ARML[0] - u * .03, ARML[0] + u * .12, ARML[0] + u * .37], [.080, .074, .071], .05); u2 = nz(ARMR[1] - ARMR[0]); u3 = nz(ARMR[2] - ARMR[1]); e = ARMR[1]
     F.line([ARMR[0] - u2 * .03, ARMR[0] + u2 * .15, e - u2 * .02], [.080, .074, .064], .05); F.line([e, e + u3 * .10], [.064, .058], .03); F.cone(e + u3 * .095, e + u3 * .145, .0645, .063, .008)
-    folds(F, 11, .0017, 2, .038); folds(F, 21, .0006, 0, .03)
-    x, y, z = [(F.ax[i]).reshape([-1 if j == i else 1 for j in range(3)]) for i in range(3)]; F.D += .0030 * np.sin((z - 1.42) * 78 + 9 * x + 2 * np.sin(x * 21)) * np.exp(-((z - 1.52) / .07) ** 2) + .0026 * np.sin((z * .8 + np.abs(x) * .9) * 70 + 3 * np.sin(y * 20)) * np.exp(-((np.abs(x) - .24) / .07) ** 2) * (z > 1.8)
+    F.cone(V(0, .012, 1.50), V(0, .018, 1.10), .150, .190, .04, flat=(V(0, 1, 0), 1.22)); F.cone(V(.0, -.30, 1.22), V(0, -.24, .98), .015, .10, .03, True); F.cone(V(0, .02, 1.06), V(0, .02, .98), .22, .22, .01, True)                   # the skirt of the jacket, open in front
+    folds(F, 11, .0011, 2, .085)
+    x, y, z = [(F.ax[i]).reshape([-1 if j == i else 1 for j in range(3)]) for i in range(3)]; F.D += .0014 * np.sin((z - 1.42) * 78 + 9 * x + 2 * np.sin(x * 21)) * np.exp(-((z - 1.52) / .07) ** 2) + .0016 * np.sin((z * .8 + np.abs(x) * .9) * 70 + 3 * np.sin(y * 20)) * np.exp(-((np.abs(x) - .24) / .07) ** 2) * (z > 1.8)
     F.D = F.D.astype(np.float32)
     # hollow where a sleeve ends, and torn open where the others come out
     F.cone(ARML[0] + u * .28, ARML[0] + u * .55, .060, .082, .004, True); F.cone(e + u3 * .10, e + u3 * .20, .052, .052, .004, True)
@@ -86,13 +87,13 @@ def shirt():
 def trousers():
     F = Field(V(-.40, -.25, .03), V(.40, .28, 1.50), .0066)
     for s, L in ((1, LEGL), (-1, LEGR)):
-        h, k, a = L[0], L[1], L[2]; F.line([h + V(-s * .02, 0, .04), lerp(h, k, .35), k + V(0, .006, .03)], [.118, .104, .080], .05); F.line([k + V(0, .006, .03), lerp(k, a, .4), a + (k - a) * .10 + V(0, 0, 0)], [.080, .080, .084], .04)
-        f = -1 if s > 0 else 1; c = a + V(0, .0, .03); F.cone(lerp(k, a, .78), c, .083, .090, .02)
+        h, k, a = L[0], L[1], L[2]; F.line([h + V(-s * .02, 0, .04), lerp(h, k, .35), k + V(0, .006, .03)], [.104, .088, .068], .05); F.line([k + V(0, .006, .03), lerp(k, a, .4), a + (k - a) * .10 + V(0, 0, 0)], [.068, .066, .072], .04)
+        f = -1 if s > 0 else 1; c = a + V(0, .0, .03); F.cone(lerp(k, a, .78), c, .072, .080, .02)
         for q, w in ((lerp(h, k, .5), .010), (lerp(k, a, .45), .010)): F.cone(lerp(h, k, .25) + V(0, -.095, 0), k + V(0, -.072, 0), .006, .006, .012); F.cone(k + V(0, -.072, 0), a + V(0, -.072, .08), .006, .006, .012)                              # the crease
     F.cone(V(0, .015, 1.26), V(0, .015, 1.395), .160, .150, .05, flat=(V(0, 1, 0), 1.28)); F.cone(V(0, .015, 1.39), V(0, .015, 1.422), .158, .156, .01, flat=(V(0, 1, 0), 1.25)); F.cone(V(0, .03, 1.17), V(0, .03, 1.24), .10, .12, .05)
-    folds(F, 41, .0019, 2, .04); x, y, z = [(F.ax[i]).reshape([-1 if j == i else 1 for j in range(3)]) for i in range(3)]
-    F.D += (.0030 * np.sin(z * 95 + 5 * x + 3 * np.sin(y * 24 + x * 9)) * (np.exp(-((z - .72) / .08) ** 2) + 1.25 * np.exp(-((z - .19) / .09) ** 2)) + .003 * np.sin((z + np.abs(x) * 1.1) * 85) * np.exp(-((z - 1.19) / .06) ** 2)).astype(np.float32)
-    for L in (LEGL, LEGR): a = L[2]; F.cone(a + V(0, 0, -.10), a + V(0, 0, .035), .074, .070, .006, True)
+    folds(F, 41, .0011, 2, .09); x, y, z = [(F.ax[i]).reshape([-1 if j == i else 1 for j in range(3)]) for i in range(3)]
+    F.D += (.0016 * np.sin(z * 95 + 5 * x + 3 * np.sin(y * 24 + x * 9)) * (np.exp(-((z - .72) / .08) ** 2) + 1.25 * np.exp(-((z - .19) / .09) ** 2)) + .0016 * np.sin((z + np.abs(x) * 1.1) * 85) * np.exp(-((z - 1.19) / .06) ** 2)).astype(np.float32)
+    for L in (LEGL, LEGR): a = L[2]; F.cone(a + V(0, 0, -.10), a + V(0, 0, .035), .063, .060, .006, True)
     G = Field(V(-.22, -.20, 1.36), V(.22, .20, 1.47), .004); G.cone(V(0, .013, 1.404), V(0, .013, 1.428), .168, .168, .004, flat=(V(0, 1, 0), 1.235)); x, y, z = [(G.ax[i]).reshape([-1 if j == i else 1 for j in range(3)]) for i in range(3)]; G.D = np.maximum(G.D, np.abs(z - 1.416).astype(np.float32) - .018); G.box(V(.004, -.130, 1.416), (.027, .008, .022), .004, .002); G.box(V(.004, -.138, 1.416), (.017, .008, .012), .003, .002, True)
     return {'trousers': F, 'belt': G}
 def shoes():

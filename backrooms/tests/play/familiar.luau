@@ -161,7 +161,11 @@ do
 		t += 1 / 60
 		root().AssemblyLinearVelocity = V.new(dx / d * 12, 0, dz / d * 12)
 		local q = root().CFrame.Position
-		if Place.clear(q.X, q.Z, q.X + dx / d * 1, q.Z + dz / d * 1, 1) then put(q.X + dx / d * 0.2, q.Z + dz / d * 0.2) end
+		-- (past whatever is in the way)
+		for _, turn in { 0, 0.5, -0.5, 1, -1, 1.4, -1.4 } do
+			local ax, az = (dx * math.cos(turn) - dz * math.sin(turn)) / d, (dx * math.sin(turn) + dz * math.cos(turn)) / d
+			if Place.clear(q.X, q.Z, q.X + ax, q.Z + az, 1) then put(q.X + ax * 0.2, q.Z + az * 0.2) break end
+		end
 		e:frame(1 / 60)
 	end
 	root().AssemblyLinearVelocity = V.zero

@@ -26,7 +26,7 @@ B = []
 def bone(n, a, b, on, front): B.append(dict(n=n, a=np.array(a, float), b=np.array(b, float), on=on, f=np.array(front, float)))
 F_, U_ = V(0, -1, 0), V(0, 0, 1)
 for i, n in enumerate(('Hips', 'Waist', 'Chest', 'Neck', 'Head')): bone(n, SPINE[i], SPINE[i + 1], ('Root', 'Hips', 'Waist', 'Chest', 'Neck')[i], F_)
-bone('Jaw', J, HP(0, -7, -15), 'Head', U_)
+bone('Jaw', J, HP(0, -7, -17), 'Head', U_)
 from head import EYES, eye
 for e_, n in zip(EYES, 'ABCD'): p_, d_ = eye(e_); bone('Eye' + n, HP(*p_), HP(*(p_ + d_ * 2)), 'Head', U_)     # the upper two, and the lower two
 def arm(side, pts, names, on, front):

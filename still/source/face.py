@@ -4,12 +4,11 @@
 # python face.py PICTURES  ->  PICTURES/face.npz and face.png
 import numpy as np, sys; from PIL import Image, ImageDraw; from scipy.fft import dctn, idctn; from scipy.ndimage import gaussian_filter, map_coordinates
 S, CX, CY = 36., 507.5, 455.                                  # dots in one centimetre; where the middle of it is, between the upper eyes
-H, W = 1210, 1024
+H, W = 1210, 1024; TEETH = (360, 660)
 # the prints: from which row of the photo, how far down, how far to the side, how much turned (degrees, round its own middle)
-LAYERS = [dict(dy=0, dx=0, r=0, at=(507, 450)), dict(dy=82, dx=-9, r=1.6, at=(507, 452)), dict(dy=44, dx=-3, r=.5, at=(510, 590)), dict(dy=152, dx=9, r=-1.9, at=(508, 712))]
-SOFT = 7.
+LAYERS = [dict(dy=0, dx=0, r=0, at=(512, 450)), dict(dy=100, dx=-12, r=2.2, at=(512, 452)), dict(dy=62, dx=-4, r=.6, at=(512, 590)), dict(dy=202, dx=12, r=-2.6, at=(512, 750))]
 def seams(x):                                                 # the rows where one print ends and the next begins
-    u = (x - 507) / 130; return [497 + 4 * u * u, 574 + 0 * x, 811 - 50 * np.minimum(np.abs(u), 1.35) ** 2]
+    u = (x - 512) / 130; return [498 + 0 * x, 612 - 12 * np.minimum(np.abs(u), 1.6) ** 2, 880 - 56 * np.minimum(np.abs(u), 1.3) ** 2]
 EYE = [[33, 7, 163, 144, 145, 153, 154, 155, 133, 173, 157, 158, 159, 160, 161, 246], [263, 249, 390, 373, 374, 380, 381, 382, 362, 398, 384, 385, 386, 387, 388, 466]]   # its right one, its left one
 IRIS = [[468, 469, 470, 471, 472], [473, 474, 475, 476, 477]]
 INNER = [78, 95, 88, 178, 87, 14, 317, 402, 318, 324, 308, 415, 310, 311, 312, 13, 82, 81, 80, 191]
@@ -33,8 +32,10 @@ def shape(L):                                                 # how far towards 
     y, x = np.mgrid[:1024, :W] / 8.; return map_coordinates(o, [y, x], order=3, mode='nearest')
 def calm(im):                                                 # no lamps on his forehead, and less of the photographer's light
     L = im @ [.3, .59, .11]; B = gaussian_filter(im, (24, 24, 0)); LB = B @ [.3, .59, .11]; hot = gaussian_filter(np.clip((L - LB - .025) / .10, 0, 1) * (LB > .45), 2)[..., None]; return im * (1 - hot * .8) + (B + (im - gaussian_filter(im, (3, 3, 0)))) * hot * .8
+def dead(im):                                                 # no blood left in him: the purple round his eyes goes brown and black
+    im = np.clip(im, 0, 1); L = (im @ [.3, .59, .11])[..., None]; red = gaussian_filter(np.clip((im[..., 0] - im[..., 1]) * 9 - .5, 0, 1) * (L[..., 0] < .5), 3)[..., None]; c = L * [1.03, .99, .93]; im = im * .55 + c * .45; return im * (1 - red * .8) + np.minimum(L, .5) ** 1.25 * [.92, .78, .70] * red * .8
 def make(pics):
-    im = np.asarray(Image.open(pics + '/badge.png').convert('RGB'), float) / 255; L = np.load(pics + '/badge.npy'); im = calm(im); Z = shape(L); y, x = np.mgrid[:H, :W].astype(float); pick = sum((y > s).astype(int) for s in seams(x)); src = []; dep = []
+    im = np.asarray(Image.open(pics + '/staff.png').convert('RGB'), float) / 255; L = np.load(pics + '/staff.npy'); im = dead(calm(im)); Z = shape(L); y, x = np.mgrid[:H, :W].astype(float); pick = sum((y > s).astype(int) for s in seams(x)); src = []; dep = []
     for l in LAYERS: u, v = back(l, x, y); src.append(np.stack([map_coordinates(im[..., i], [v, u], order=3, mode='nearest') for i in range(3)], -1)); dep.append(map_coordinates(Z, [v, u], order=1, mode='nearest'))
     pic = np.stack([merge(pick, [np.log(np.clip(s[..., i], .012, 1)) for s in src]) for i in range(3)], -1); pic = np.clip(np.exp(pic), 0, 1)
     # the same light everywhere on it
@@ -46,5 +47,5 @@ def make(pics):
     for i, l in enumerate((2, 3)): d['inner%d' % i] = cm(LAYERS[l], INNER); d['outer%d' % i] = cm(LAYERS[l], OUTER)
     d['oval0'] = cm(LAYERS[0], OVAL); d['oval3'] = cm(LAYERS[3], OVAL); np.savez(pics + '/face.npz', **d); Image.fromarray((pic * 255 + .5).astype(np.uint8)).save(pics + '/face.png'); return d
 if __name__ == '__main__':
-    d = make(sys.argv[1]); far = d['far']; print('nearest', far.min(), 'chin', d['oval3'][:, 1].min(), 'nose at', np.unravel_index(far.argmin(), far.shape)); print({k: v.shape for k, v in d.items()})
+    d = make(sys.argv[1]); far = d['far']; print('nearest', far.min(), 'chin', d['oval3'][:, 1].min(), 'nose at', np.unravel_index(far.argmin(), far.shape))
     f = far; gx, gy = np.gradient(f)[1] * S, np.gradient(f)[0] * S; n = 1 / np.sqrt(1 + gx ** 2 + gy ** 2); s = np.clip((.6 - .5 * gx - .6 * gy) * n, 0, 1); Image.fromarray((s * 255).astype(np.uint8)).save(sys.argv[1] + '/face_shape.png')
