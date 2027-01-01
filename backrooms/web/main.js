@@ -138,7 +138,7 @@ const start = async () => {
 		const c = Math.cos(me.yaw), s = Math.sin(me.yaw), gx = (x * c + z * s) * me.speed, gz = (-x * s + z * c) * me.speed, k = 1 - Math.exp(-dt * 14)
 		// over one of the holes there is nothing to stand on
 		const hole = Finds.$pits.$pits.slice(1).find(b => me.x > b[1] + .3 && me.x < b[3] - .3 && me.z > b[2] + .3 && me.z < b[4] - .3)
-		if (hole || me.y < -.5) {
+		if (hole || me.hole && me.y < -.5 && !Pools.$wet(me.x, me.z)) {
 			const b = hole || me.hole; me.hole = b; me.down = (me.down || 0) + 80 * dt; me.y = Math.max(-40, me.y - me.down * dt)
 			me.x = Math.min(b[3] - 1, Math.max(b[1] + 1, me.x + me.vx * dt)); me.z = Math.min(b[4] - 1, Math.max(b[2] + 1, me.z + me.vz * dt)); return 0
 		}
@@ -150,6 +150,14 @@ const start = async () => {
 		return dt > 0 ? Math.hypot(me.x - ox, me.z - oz) / dt : 0
 	}
 	const near = () => { let d = Infinity; for (const w of Pools.$ways.slice(1)) d = Math.min(d, Math.hypot(w[1] - me.x, w[2] - me.z)); return Math.max(0, 1 - d / 70) }
+	// the light of the pool room you are in, and the daylight near you (Mood, Glow.kinds)
+	const Pool_ = load('shared/Pools'), KINDS = load('shared/Glow').$kinds, flatten = k => { const q = KINDS['$' + k]; return { ambient: q.$ambient.slice(1), fog: q.$fog.slice(1), tint: q.$tint.slice(1), gone: q.$gone, mirror: q.$mirror, ripple: q.$ripple } }
+	const suns = Pool_.$plans.slice(1).flatMap(p => p.$lamps.slice(1)).filter(l => l.$pool === 'sun'); let light = flatten('dim'), kind = 'dim'
+	const lights = (e, now, dt) => {
+		kind = Pool_.$light(e.$X, e.$Z) || kind; const to = flatten(kind), k = now || wet < .05 ? 1 : 1 - Math.exp(-dt * 2.4), m = (a, b) => a + (b - a) * k
+		light = { ambient: light.ambient.map((v, i) => m(v, to.ambient[i])), fog: light.fog.map((v, i) => m(v, to.fog[i])), tint: light.tint.map((v, i) => m(v, to.tint[i])), gone: m(light.gone, to.gone), mirror: m(light.mirror, to.mirror), ripple: m(light.ripple, to.ripple) }
+		const d = l => (l[1] - e.$X) ** 2 + (l[2] - e.$Z) ** 2; suns.sort((a, b) => d(a) - d(b)); draw.U.suns.value.forEach((v, i) => v.set(suns[i][1], suns[i].$y, suns[i][2], suns[i].$size / 2))
+	}
 	const lin = v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4, mixc = (a, b, t, k = 1) => a.map((v, i) => (lin(v) + (lin(b[i]) - lin(v)) * t) * k)
 	let sunk = 0, wet = 0, wide = 0, odd = 0, own = null, at = clock(), said = 0, last = 0, looked = 0, busy = 0, beats = 0, low = 0, frames = 0
 	const frame = () => {
@@ -198,10 +206,11 @@ const start = async () => {
 			dim(Math.max(Math.min(1, Math.max(0, -me.y / 9)) * (Finds.$at(me.x, me.z) ? 1 : 0), 1 - Math.min(1, Math.max(0, (t - fresh - .15) / .7)) * (closeBy() ? 1 : 0))); if (!closeBy()) fresh = Math.max(fresh, t - .15)
 			const s = Math.floor(serverNow - began); if (s !== told) { told = s; $('#clock').textContent = long(s); $('#dot').style.opacity = s % 2 ? .25 : 1 }
 		}
-		const e = cam.$CFrame.$Position, inside = Pools.$wet(e.$X, e.$Z); wet = jumped ? +inside : Math.min(1, Math.max(0, wet + (inside ? dt : -dt) / 1.3)); const out = Street.$inside(e.$X, e.$Z); wide = jumped ? +out : Math.min(1, Math.max(0, wide + (out ? dt : -dt) / 1.6)); const found = Finds.$at(e.$X, e.$Z), mood = found && found.$mood; if (mood) own = mood; odd = jumped ? +!!mood : Math.min(1, Math.max(0, odd + (mood ? dt : -dt) / 1.6)); jumped = false
+		const jumping = jumped, e = cam.$CFrame.$Position, inside = Pools.$wet(e.$X, e.$Z); wet = jumped ? +inside : Math.min(1, Math.max(0, wet + (inside ? dt : -dt) / 1.3)); const out = Street.$inside(e.$X, e.$Z); wide = jumped ? +out : Math.min(1, Math.max(0, wide + (out ? dt : -dt) / 1.6)); const found = Finds.$at(e.$X, e.$Z), mood = found && found.$mood; if (mood) own = mood; odd = jumped ? +!!mood : Math.min(1, Math.max(0, odd + (mood ? dt : -dt) / 1.6)); jumped = false
 		const w = wet * wet * (3 - 2 * wet), U = draw.U; Ears.$away(Math.max(wet, own ? own.$hush * odd : 0), 1); if (!(h && h.off)) Sounds.pools(w, inside ? 1 : near() ** 1.6 * .8)
+		lights(e, jumping, dt)
 		const o = wide * wide * (3 - 2 * wide), f = odd * odd * (3 - 2 * odd), mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k), to = (a, b, c) => { const v = mix(a, b, o); return own ? mix(v, c.slice(1), f) : v } // the light of the street and of the places to find (Mood)
-		U.amb.value.setRGB(...mixc(to([.63, .6, .51], [.58, .53, .385], own && own.$ambient), [.51, .57, .57], w, 1.22)); U.fog.value.setRGB(...mixc(to([.37, .335, .235], [.17, .145, .07], own && own.$fog), [.3, .37, .37], w)); { let g = 330 + 130 * o; if (own) g += (own.$gone - g) * f; U.gone.value = g + (520 - g) * w } U.over.value = 2 ** (.1 - .1 * w); U.time.value = t % 10000; U.lamps.value = lamps
+		U.amb.value.setRGB(...mixc(to([.63, .6, .51], [.58, .53, .385], own && own.$ambient), light.ambient, w, 1.22)); U.fog.value.setRGB(...mixc(to([.37, .335, .235], [.17, .145, .07], own && own.$fog), light.fog, w)); { let g = 330 + 130 * o; if (own) g += (own.$gone - g) * f; U.gone.value = g + (light.gone - g) * w; U.rip.value.set(...light.tint.map(v => v * (1 - light.ripple) * w)); U.mir.value = light.mirror / .22 } U.over.value = 2 ** (.1 - .1 * w); U.time.value = t % 10000; U.lamps.value = lamps
 		while (marks.length && (marks.length > 120 || Wet.$shows(lua(marks[0]), serverNow) <= 0)) marks.shift()
 		draw.prints(marks, p => Wet.$shows(lua(p), serverNow))
 		poseHim(); draw.him(Math.hypot(p.$X - e.$X, p.$Z - e.$Z) < 340, p.$X, p.$Z)

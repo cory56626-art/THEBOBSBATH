@@ -11,7 +11,7 @@ const Baker = shapes => {
 		const q = Rooms.$at(px, pz)
 		for (const b of [...list(q.$walls), ...list(q.$pillars)].filter(b => !b.$low && !(b.$door && b.$state !== 0))) for (let i = Math.max(0, Math.floor(b[1] / B)); i <= Math.min(W - 1, Math.floor(b[3] / B)); i++) for (let j = Math.max(0, Math.floor(b[2] / B)); j <= Math.min(W - 1, Math.floor(b[4] / B)); j++) (bins[i * W + j] || (bins[i * W + j] = [])).push(b[1], b[2], b[3], b[4])
 		for (const b of [...(q.$low ? list(q.$low) : []), ...list(q.$walls).filter(b => b.$low)]) for (let i = Math.floor(b[1] / B); i <= Math.floor(b[3] / B); i++) for (let j = Math.floor(b[2] / B); j <= Math.floor(b[4] / B); j++) (low[i * W + j] || (low[i * W + j] = [])).push(b[1], b[2], b[3], b[4], b.$y1)
-		lampsAt.set(k, list(q.$lamps).filter(l => l[3] > 0).map(l => { const g = Glow(l); return { x: l[1], z: l[2], y: g.$y, f: l[3] === 2, power: g.$power, range: g.$range, c: [g.$color[1], g.$color[2], g.$color[3]].map(v => v ** 2.2), deep: g.$deep, round: g.$round, cone: g.$cone && [g.$cone[1], g.$cone[2]], wide: l.$post ? .7 : l.$lantern || l.$glow && !l.$w ? .2 : l.$w || l.$size || 3.4 } }))
+		lampsAt.set(k, list(q.$lamps).filter(l => l[3] > 0 && l.$pool !== 'sun').map(l => { const g = Glow(l); return { x: l[1], z: l[2], y: g.$y, f: l[3] === 2, power: g.$power, range: g.$range, c: [g.$color[1], g.$color[2], g.$color[3]].map(v => v ** 2.2), deep: g.$deep, round: g.$round, cone: g.$cone && [g.$cone[1], g.$cone[2]], wide: l.$post ? .7 : l.$lantern || l.$glow && !l.$w ? .2 : l.$w || l.$size || 3.4 } }))
 	}
 	const clear = (x0, z0, x1, z1) => {
 		const dx = x1 - x0, dz = z1 - z0, n = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dz)) / 6)); let last = -1
@@ -141,9 +141,10 @@ const Baker = shapes => {
 		const L = []
 		for (const l of list(piece.$lamps)) {
 			const lamp = l.$y !== undefined, w = (lamp ? l.$size : 3.6) / 2, d = (lamp ? l.$size : 1.8) / 2, y = lamp ? l.$y - (l.$deep ? 0 : .06) : H - .03
-			if (l.$lantern || l.$glow && !l.$w) continue
+			if (l.$lantern || l.$glow && !l.$w || l.$pool === 'sky' || l.$pool === 'well') continue
 			if (l.$glow) { L.push([l[1] - x0, y, l[2] - z0, l.$w / 2, l.$d / 2, 5]); continue }
 			if (l.$post) { L.push([l[1] - x0, l.$y - .06, l[2] - z0, 1.1, .37, 5]); continue }
+			if (l.$pool) { const bed = l.$pool === 'glow' || l.$pool === 'amber'; L.push([l[1] - x0, bed ? l.$y + .06 : y, l[2] - z0, w, d, bed ? (l.$pool === 'amber' ? 7 : 4) : l.$pool === 'sun' ? 8 : l[3] ? 3 : 6]); continue }
 			L.push([l[1] - x0, y, l[2] - z0, w, d, lamp ? (l.$deep ? 4 : 3) : l[3]])
 		}
 		// the street and the house: things made elsewhere (tools/street_shapes.py), and boxes in the colours of the house
@@ -197,7 +198,7 @@ const Baker = shapes => {
 		if (wet) {
 			for (const b of list(Pools.$solids(px, pz))) {
 				const k = b.$kind
-				if (k === 'floor') { flat(b.$y1 === 0 ? 'tile' : 'mosaic', b, b.$y1, 1, 3, 3); round('mosaic', b, Math.max(b.$y0, b.$y1 - 2.8), b.$y1, b.$mask, 3, b.$y1, 6, [b.$y1 - 2.8, b.$y1]) }
+				if (k === 'floor') { flat(b.$y1 === 0 ? 'tile' : 'mosaic', b, b.$y1, 1, 3, 4); round('mosaic', b, Math.max(b.$y0, b.$y1 - 2.8), b.$y1, b.$mask, 3, b.$y1, 6, [b.$y1 - 2.8, b.$y1]) }
 				else if (k === 'ceiling') { flat(b.$wet ? 'wetceiling' : 'tile', b, b.$y0, -1, 3, 6); round('tile', b, b.$y0, b.$y1, b.$mask, 3, b.$y1, 6) }
 				else if (k === 'rim') { round('tile', b, -8, b.$y1, 15, 3, b.$y1, 3); round('tile', b, b.$y0, -8, 15, 3, b.$y1, 8); flat('tile', b, b.$y1, 1, 3, 3) }
 				else if (k === 'bottom') flat('mosaic', b, b.$y1, 1, 3, 6)

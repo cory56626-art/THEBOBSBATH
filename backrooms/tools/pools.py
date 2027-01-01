@@ -1,12 +1,13 @@
 # draws the floor plans of the pool rooms and writes them to src/shared/PoolMaps.luau.  python tools/pools.py [show]
 # one letter is 6 by 6 studs:  # tiled wall   . dry floor   ~ ankle deep   w waist deep   X a well with no bottom to see
 #                              o column on the floor or in the water   + archway   = archway you wade through
+# light: the corner of a room and what light it has (shared/Glow): day, glow, dim, dark, amber.  suns: one more skylight, in squares
 # the second plan is the ceiling:  1 low  2 high  3 very high, and a b c the same with a lamp in it
 import os, sys
 import numpy as np
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 class Plan:
-    def __init__(s, n): s.n = n; s.f = np.full((n, n), '#'); s.c = np.full((n, n), '1'); s.ribs = []
+    def __init__(s, n): s.n = n; s.f = np.full((n, n), '#'); s.c = np.full((n, n), '1'); s.ribs = []; s.light = {}; s.suns = []
     def room(s, x0, z0, x1, z1, floor='.', high=1, lamps=(3, 3), first=(1, 1)):
         s.f[z0:z1 + 1, x0:x1 + 1] = floor; s.c[z0:z1 + 1, x0:x1 + 1] = str(high)
         for z in range(z0 + first[1], z1 + 1, lamps[1]):
@@ -80,10 +81,15 @@ for x, z in ((3, 7), (11, 7), (19, 7), (3, 15), (11, 15), (19, 15)): c.wet(x, z)
 for x, z in ((11, 0), (19, 23)): c.door(x, z)
 for x, z in ((0, 11), (23, 9)): c.door(x, z)
 
+m.light = {(1, 1): 'glow', (24, 1): 'day', (1, 11): 'dim', (1, 15): 'glow', (8, 15): 'dim', (15, 15): 'day', (34, 15): 'glow', (1, 22): 'dark', (8, 22): 'day', (1, 29): 'dim',
+           **{(x[0], 34): k for x, k in zip(xs, 'glow dim day glow amber dim day glow'.split())}, **{(x[0], 40): k for x, k in zip(xs, 'dim glow day glow dim day dark glow'.split())}}
+a.light = {(1, 1): 'glow', (5, 5): 'day'}
+b.light = {(1, 1): 'glow'}; b.suns = [(10, 10)]                  # nothing but water and columns, and one patch of sun on the only dry spot
+c.light = {(x[0], z[0]): k for (z, x), k in zip(((z, x) for z in r for x in r), 'glow dim day dim day dark glow dim glow'.split())}
 ALL = [('great', m, 5, 3), ('ring', a, 1, 1), ('columns', b, 1, 7), ('rooms', c, 8, 7)]   # name, plan, first piece it covers
 if len(sys.argv) > 1:
     for n, p, _, _ in ALL: print(n); print('\n'.join(p.text(p.f)))
 o = '--!strict\n-- drawn by tools/pools.py, which explains the letters.  at: the first 144 stud piece each one covers\nreturn {\n'
 for n, p, x, z in ALL:
-    o += '\t{ name = "%s", at = { %d, %d }, size = %d,\n\t\tfloor = {\n%s\t\t},\n\t\tceiling = {\n%s\t\t},\n\t\tribs = { %s },\n\t},\n' % (n, x, z, p.n, ''.join('\t\t\t"%s",\n' % r for r in p.text(p.f)), ''.join('\t\t\t"%s",\n' % r for r in p.text(p.c)), ', '.join('{ %d, %d, %d }' % q for q in p.ribs))
+    o += '\t{ name = "%s", at = { %d, %d }, size = %d,\n\t\tfloor = {\n%s\t\t},\n\t\tceiling = {\n%s\t\t},\n\t\tribs = { %s },\n\t\tlight = { %s },\n\t\tsuns = { %s },\n\t},\n' % (n, x, z, p.n, ''.join('\t\t\t"%s",\n' % r for r in p.text(p.f)), ''.join('\t\t\t"%s",\n' % r for r in p.text(p.c)), ', '.join('{ %d, %d, %d }' % q for q in p.ribs), ', '.join('{ %d, %d, "%s" }' % (*k, v) for k, v in p.light.items()), ', '.join('{ %d, %d }' % q for q in p.suns))
 open(os.path.join(HERE, 'src/shared/PoolMaps.luau'), 'w').write(o + '}\n')

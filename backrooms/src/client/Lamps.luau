@@ -10,7 +10,7 @@ local Lamps = { ease = 1, lit = 0, turned = 1 } -- turned: up or down, from the 
 local REACH, SHADOWS = { 100, 78, 58, 44 }, { 9, 5, 2, 0 }
 local MOST = 38 -- lit at once.  On a wide open floor the furthest ones give way
 local ALWAYS = 26 -- this close, its light can come round a corner
-type Lamp = { part: BasePart, glow: SurfaceLight, bad: boolean, seed: number, x: number, z: number, d: number, want: number, now: number, fresh: boolean, bright: number, far: number, lens: ImageLabel?, halo: ImageLabel?, piece: number, own: number, power: number, color: Color3, shown: number, door: number?, ajar: number }
+type Lamp = { part: BasePart, costs: number, first: number, glow: SurfaceLight, bad: boolean, seed: number, x: number, z: number, d: number, want: number, now: number, fresh: boolean, bright: number, far: number, lens: ImageLabel?, halo: ImageLabel?, piece: number, own: number, power: number, color: Color3, shown: number, door: number?, ajar: number }
 local all: { Lamp } = {}
 local near: { Lamp } = {}
 local turn, again = 0, 0
@@ -23,7 +23,7 @@ function Lamps.add(p: BasePart)
 	if not g then return end
 	-- a lamp high up in a hall can be seen from further away (Far)
 	local face = p:FindFirstChild("Face", true)
-	local l: Lamp = { lens = face and face:FindFirstChild("Lens") :: ImageLabel?, halo = face and face:FindFirstChild("Glow") :: ImageLabel?, bright = (g :: SurfaceLight).Brightness, far = p:GetAttribute("Far") or 1, part = p, glow = g :: SurfaceLight, bad = p.Name == "Flicker", seed = math.random() * 100, x = p.Position.X, z = p.Position.Z, d = math.huge, want = 0, now = 0, fresh = true, piece = Power.at(p.Position.X, p.Position.Z), own = math.random(), power = 1, color = p.Color, shown = 1, door = p:GetAttribute("Door") :: number?, ajar = 1 }
+	local l: Lamp = { lens = face and face:FindFirstChild("Lens") :: ImageLabel?, halo = face and face:FindFirstChild("Glow") :: ImageLabel?, bright = (g :: SurfaceLight).Brightness, far = p:GetAttribute("Far") or 1, part = p, glow = g :: SurfaceLight, bad = p.Name == "Flicker", costs = p:GetAttribute("Soft") and 0 or g:IsA("PointLight") and 3 or 1, first = g:IsA("SpotLight") and 0.4 or 1, seed = math.random() * 100, x = p.Position.X, z = p.Position.Z, d = math.huge, want = 0, now = 0, fresh = true, piece = Power.at(p.Position.X, p.Position.Z), own = math.random(), power = 1, color = p.Color, shown = 1, door = p:GetAttribute("Door") :: number?, ajar = 1 }
 	table.insert(all, l)
 	table.insert(near, l)
 end
@@ -74,9 +74,12 @@ function Lamps.step(now: number, dt: number, eye: Vector3, jump: boolean?)
 	end
 	if now > again then
 		again = now + 0.3
-		table.sort(near, function(a, b) return a.d < b.d end)
-		for i, l in near do
-			local s = i <= SHADOWS[Lamps.ease]
+		table.sort(near, function(a, b) return a.d * a.first < b.d * b.first end)
+		-- one that shines all round has to look for shadows on all sides, so it counts for three
+		local left = SHADOWS[Lamps.ease]
+		for _, l in near do
+			local s = l.costs > 0 and left >= l.costs
+			if s then left -= l.costs elseif l.costs > 0 then left = math.min(left, 2) end
 			if l.glow.Shadows ~= s then l.glow.Shadows = s end
 		end
 	end

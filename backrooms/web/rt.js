@@ -213,6 +213,7 @@ workspace.$BulkMoveTo = (_, parts, at) => { for (let i = 1; i < parts.length; i+
 class Random { $NextNumber(_, a = 0, b = 1) { return a + Math.random() * (b - a) } $NextInteger(_, a, b) { return a + Math.floor(Math.random() * (b - a + 1)) } }
 const dv = b => b.v || (b.v = new DataView(b.buffer))
 const G = {
+	$pcall: (f, ...a) => { try { const v = f(...a); return [true].concat(Array.isArray(v) ? v : [v]) } catch (e) { return [false, String(e)] } },
 	$CFrame: CFrame, $Instance: { $new: k => new Inst(k) }, $workspace: workspace,
 	$Vector3: { $new: v3, $zero: v3(0, 0, 0), $one: v3(1, 1, 1), $xAxis: v3(1, 0, 0), $yAxis: v3(0, 1, 0), $zAxis: v3(0, 0, 1) },
 	$NumberRange: { $new: (a, b) => ({ a, b }) }, $Random: { $new: () => new Random() },

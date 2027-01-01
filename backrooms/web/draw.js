@@ -4,10 +4,10 @@ const Draw = canvas => {
 	const T = THREE, gl = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
 	gl.outputColorSpace = T.LinearSRGBColorSpace; T.ColorManagement.enabled = false; gl.autoClear = true
 	const scene = new T.Scene(), cam = new T.PerspectiveCamera(66, 1, .08, 560); cam.matrixAutoUpdate = false
-	const U = { fog: { value: new T.Color() }, gone: { value: 330 }, amb: { value: new T.Color() }, over: { value: 1.07 }, eye: { value: new T.Vector3() }, time: { value: 0 }, lamps: { value: 1 }, wet: { value: 0 }, tp: { value: new T.Vector3() }, td: { value: new T.Vector3(0, 0, -1) }, ton: { value: 0 } }
+	const U = { fog: { value: new T.Color() }, gone: { value: 330 }, amb: { value: new T.Color() }, over: { value: 1.07 }, eye: { value: new T.Vector3() }, time: { value: 0 }, lamps: { value: 1 }, wet: { value: 0 }, rip: { value: new T.Vector3() }, mir: { value: 1 }, suns: { value: Array.from({ length: 6 }, () => new T.Vector4(0, -99, 0, 1)) }, tp: { value: new T.Vector3() }, td: { value: new T.Vector3(0, 0, -1) }, ton: { value: 0 } }
 	const pics = {}, pic = (n, o = {}) => pics[n] || (pics[n] = (() => { const t = new T.TextureLoader().load('t/' + n, () => { t.ready = true }); t.flipY = false; t.wrapS = t.wrapT = o.clamp ? T.ClampToEdgeWrapping : T.RepeatWrapping; t.anisotropy = o.clamp ? 1 : 8; t.colorSpace = T.NoColorSpace; return t })())
 	const COMMON = `
-precision highp float; uniform vec3 fog, amb, eye; uniform float gone, over, time, lamps, wet, ton; uniform vec3 tp, td;
+precision highp float; uniform vec3 rip; uniform float mir; uniform vec4 suns[6]; uniform vec3 fog, amb, eye; uniform float gone, over, time, lamps, wet, ton; uniform vec3 tp, td;
 // your flashlight: a hard bright middle and a wide faint edge
 vec3 beam(vec3 w, vec3 N) { vec3 v = tp - w; float d = length(v); v /= d; float a = dot(-v, td), near = clamp(1. - d / 60., 0., 1.), k = smoothstep(.962, .972, a) * 4.5 * near * near / (1. + d * d * .0012) + smoothstep(.76, .95, a) * .9 * pow(clamp(1. - d / 34., 0., 1.), 2.); return vec3(1., .905, .672) * k * ton * clamp(dot(N, v), 0., 1.); }
 vec3 lin(vec3 c) { return c * (c * (c * .305306011 + .682171111) + .012522878); }
@@ -49,13 +49,19 @@ void main() {
 	vec3 L = length(dir) > .1 ? normalize(dir) : N; float bend = clamp(max(dot(M, L), 0.) / max(dot(N, L), .22), 0., 2.2);
 	vec3 A = amb * (1. + .35 * (dot(M, N) - 1.) * 4.);
 	vec3 c = a * (A + E * bend + beam(w, M));
+	#ifdef POOL
+	// daylight through a hole with bars across it, the way it falls in the game (Pools.sun)
+	for (int i = 0; i < 6; i++) { vec4 s = suns[i]; vec3 S = s.xyz - vec3(4., -14., 2.4), D = S - w; if (w.y > s.y - .2) continue; vec2 P = abs((w + D * ((s.y - w.y) / D.y)).xz - s.xz); float m = max(P.x, P.y), far = length(D), b = .03 + far * .0022, k = far / 60.;
+		float hit = smoothstep(s.w + b, s.w - b, m) * smoothstep(.13 - b, .13 + b, abs(P.x - s.w / 3.)) * smoothstep(.13 - b, .13 + b, abs(P.y - s.w / 3.)); k = max(0., 1. - k * k * k * k); c += a * hit * max(0., dot(M, D / far)) * 1.3 * 1.38 * k * k * vec3(1., .925, .77); }
+	#endif
 	vec3 h = normalize(L + V); float sp = pow(max(dot(M, h), 0.), shine > .5 ? 90. : shine > .1 ? 34. : 14.) * (shine > .5 ? 1.1 : shine > .1 ? shine : .05); c += E * sp * (.25 + .75 * pow(1. - max(dot(M, V), 0.), 3.));
 	#ifdef POOL
 	float fr = pow(1. - max(dot(M, V), 0.), 4.); c += (amb * .35 + E * .25) * fr * .5 * step(-.55, w.y);
-	if (w.y < -.55) { float down = -.55 - w.y, way = down + down / max(.12, V.y); c += a * caustic(w.xz) * vec3(.75, 1., .95) * .55 * step(.5, N.y); c *= exp(-way * vec3(.13, .028, .03)); c += vec3(.0, .05, .05) * (1. - exp(-way * .05)); }
+	if (w.y < -.55) { float down = -.55 - w.y, way = down + down / max(.12, V.y); c += a * caustic(w.xz) * (vec3(.75, 1., .95) * amb + E * .7) * .9 * step(.5, N.y); c *= exp(-way * vec3(.13, .028, .03)); c += vec3(.0, .05, .05) * (1. - exp(-way * .05)); }
 	#ifdef WETCEIL
-	c += a * caustic(w.xz) * vec3(.8, 1., .95) * .32;
+	c += caustic(w.xz) * rip * .8;
 	#endif
+	if (abs(N.y) < .5 && w.y > -.6) c += caustic(vec2(dot(w, X), w.y * 1.0)) * rip * pow(clamp(1. - (w.y + .6) / 9., 0., 1.), 1.4) * .9;
 	#endif
 	#ifdef GLASS
 	vec3 R = reflect(-V, N); if (R.y > .001) { vec2 q = w.xz + R.xz * (9.15 - w.y) / R.y, m = (floor(q / 12.) + .5) * 12.; m = vec2((floor(m.x / 3.6) + .5) * 3.6, (floor(m.y / 1.8) + .5) * 1.8); vec2 d = abs(q - m) - vec2(1.71, .81); float f = .38 + .5 * pow(1. - max(dot(N, V), 0.), 2.); c += (max(d.x, d.y) < 0. ? vec3(1.5, 1.45, 1.3) : vec3(.05, .045, .03)) * f * step(1008., q.y); }
@@ -82,15 +88,19 @@ void main() {
 		shade: flat('varying vec2 t; varying vec3 w; void main() { vec2 d = abs(t - .5) * 2.; float r = clamp(1. - length(d), 0., 1.); gl_FragColor = vec4(0., 0., 0., .6 * pow(r, 2.2)); }', { off: -2 }),
 	}
 	const lampU = { lens: { value: pic('lens.png', { clamp: 1 }) }, flick: { value: 1 } }
-	const LAMP = new T.ShaderMaterial({ vertexShader: 'attribute float kind; varying float k; varying vec2 t; varying vec3 w; void main() { t = uv; k = kind; vec4 p = modelMatrix * vec4(position, 1.); w = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }', fragmentShader: COMMON + 'uniform sampler2D lens; uniform float flick; varying float k; varying vec2 t; varying vec3 w; void main() { float on = k > 1.5 && k < 2.5 ? flick : k > .5 ? 1. : 0.; on *= mix(1., min(lamps, 1.2), .6); vec3 c; if (k > 2.5) { vec2 e = min(t, 1. - t); float rim = smoothstep(.0, .02, min(e.x, e.y)); c = (k > 4.5 ? vec3(1.9, 1.82, 1.6) : k > 3.5 ? vec3(.2, .8, .74) : vec3(.95, 1.02, 1.)) * (.4 + .6 * rim) * on; } else c = lin(texture2D(lens, t).rgb) * mix(vec3(.22, .21, .17), vec3(1.9, 1.85, 1.7), on); gl_FragColor = vec4(show(c, distance(eye, w) * .7), 1.); }', uniforms: uni(lampU), side: T.DoubleSide })
+	const LAMP = new T.ShaderMaterial({ vertexShader: 'attribute float kind; varying float k; varying vec2 t; varying vec3 w; void main() { t = uv; k = kind; vec4 p = modelMatrix * vec4(position, 1.); w = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }', fragmentShader: COMMON + 'uniform sampler2D lens; uniform float flick; varying float k; varying vec2 t; varying vec3 w; void main() { float on = k > 1.5 && k < 2.5 ? flick : k > .5 ? 1. : 0.; on *= mix(1., min(lamps, 1.2), .6); vec3 c; if (k > 2.5) { vec2 e = min(t, 1. - t); float rim = smoothstep(.0, .02, min(e.x, e.y)); c = (k > 7.5 ? vec3(1.5, 1.6, 1.68) * step(.022, abs(abs(t.x - .5) - .1667)) * step(.022, abs(abs(t.y - .5) - .1667)) + .05 : k > 6.5 ? vec3(1.9, 1.05, .35) : k > 5.5 ? vec3(.17, .19, .18) : k > 4.5 ? vec3(1.9, 1.82, 1.6) : k > 3.5 ? vec3(.55, 1.5, 1.4) : vec3(.95, 1.02, 1.)) * (.4 + .6 * rim) * on; } else c = lin(texture2D(lens, t).rgb) * mix(vec3(.22, .21, .17), vec3(1.9, 1.85, 1.7), on); gl_FragColor = vec4(show(c, distance(eye, w) * .7), 1.); }', uniforms: uni(lampU), side: T.DoubleSide })
 	const HALO = flat('uniform float flick; varying vec2 t; varying vec3 w; varying float k; void main() { float on = k > 1.5 ? flick : 1.; float r = length((t - .5) * 2.); float a = .8 * pow(clamp(1. - r, 0., 1.), 2.) * on * min(lamps, 1.2) * clamp(1. - distance(eye, w) / 220., 0., 1.); gl_FragColor = vec4(1., .955, .8, a); }', { u: { flick: lampU.flick } })
 	const WATER = flat(`varying vec2 t; varying vec3 w; varying float k;
 vec2 hill(vec2 p) { vec2 g = vec2(0.); g += .010 * vec2(1., .35) * cos(dot(p, vec2(1., .35)) * 1.3 + time * 1.1); g += .008 * vec2(-.5, 1.) * cos(dot(p, vec2(-.5, 1.)) * 2.1 + time * 1.4); g += .007 * vec2(.8, -.9) * cos(dot(p, vec2(.8, -.9)) * 3.3 - time * 1.9); return g; }
 void main() { vec3 V = eye - w; float far = length(V); V /= far; vec2 g = hill(w.xz) * clamp(40. / far, .15, 1.); vec3 N = normalize(vec3(-g.x, 1., -g.y)); float c = max(dot(N, V), 0.), f = .02 + .98 * pow(1. - c, 5.); vec3 R = reflect(-V, N);
-	vec2 q = w.xz + R.xz / max(R.y, .06) * 18.; vec2 s = abs(fract(q / 24.) - .5) * 24.; float soft = .25 + length(q - w.xz) * .02; float lamp = smoothstep(2.6 + soft, 2.6 - soft, max(s.x, s.y)) * exp(-length(q - w.xz) / 160.); vec2 j = abs(fract(q / 1.5) - .5); float line = smoothstep(.46, .5, max(j.x, j.y)) * exp(-length(q - w.xz) / 40.);
-	vec3 sky = amb * (.75 - .18 * line) + lamp * 1.1; gl_FragColor = vec4(show(mix(vec3(.02, .10, .10), sky, clamp(f * 1.6, 0., 1.)), far * .6), clamp(.10 + f * 1.25, 0., .93)); }`, { off: 0 })
+	vec2 q = w.xz + R.xz / max(R.y, .06) * 18.; vec2 s = abs(fract(q / 24.) - .5) * 24.; float soft = .25 + length(q - w.xz) * .02; float lamp = mir * smoothstep(2.6 + soft, 2.6 - soft, max(s.x, s.y)) * exp(-length(q - w.xz) / 160.); vec2 j = abs(fract(q / 1.5) - .5); float line = smoothstep(.46, .5, max(j.x, j.y)) * exp(-length(q - w.xz) / 40.);
+	vec3 sky = amb * (.75 - .18 * line) + lamp * 1.1; gl_FragColor = vec4(show(mix(amb * vec3(.35, .8, .8), sky, clamp(f * 1.6, 0., 1.)), far * .6), clamp(.10 + f * 1.25, 0., .93)); }`, { off: 0 })
 	WATER.depthTest = true; WATER.polygonOffset = false
 	const pieces = new Map()
+	// the air the daylight falls through: two soft sheets across each other
+	const SHAFT = flat('varying vec2 t; varying vec3 w; void main() { vec2 q = 1. - pow(abs(t * 2. - 1.), vec2(2.)); gl_FragColor = vec4(.86, .94, 1., .11 * pow(q.x, 1.6) * pow(q.y, .8)); }', { off: 0 }); SHAFT.side = T.DoubleSide; SHAFT.blending = T.AdditiveBlending; SHAFT.polygonOffset = false
+	const shaft = (x, y, z, w) => { const p = [], t = [], k = [], n = [], W = w * (1 + y / 14), X = x + 4 * y / 14, Z = z + 2.4 * y / 14; for (const [a, b] of [[1, 0], [0, 1], [.7, .7], [.7, -.7]]) { const o = p.length / 3; p.push(x - a * w, y, z - b * w, x + a * w, y, z + b * w, X - a * W, 0, Z - b * W, X + a * W, 0, Z + b * W); t.push(0, 0, 1, 0, 0, 1, 1, 1); k.push(0, 0, 0, 0); n.push(o, o + 1, o + 2, o + 1, o + 3, o + 2) }
+		const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(t, 2)); g.setAttribute('kind', new T.Float32BufferAttribute(k, 1)); g.setIndex(n); g.computeBoundingSphere(); return g }
 	const geo = s => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(s.p, 3)); g.setAttribute('normal', new T.BufferAttribute(s.n, 4, true)); g.setAttribute('uv', new T.BufferAttribute(s.t, 2)); g.setAttribute('l', new T.BufferAttribute(s.l, 4, true)); g.setAttribute('d', new T.BufferAttribute(s.d, 4, true)); if (s.c) g.setAttribute('c', new T.BufferAttribute(s.c, 3, true)); g.setIndex(new T.BufferAttribute(s.i, 1)); g.computeBoundingSphere(); return g }
 	const quads = (list, up) => { // x, y, z, half wide, half deep, kind
 		const p = [], t = [], k = [], i = []
@@ -104,6 +114,7 @@ void main() { vec3 V = eye - w; float far = length(V); V /= far; vec2 g = hill(w
 		for (const k in m.sheets) put(geo(m.sheets[k]), LOOK[k], k === 'shade' ? 1 : 0)
 		if (m.lamps.length) { put(quads(m.lamps), LAMP); const h = m.lamps.filter(l => l[5] === 1 || l[5] === 2).map(l => [l[0], l[1] - .03, l[2], 6, 5, l[5]]); if (h.length) put(quads(h), HALO, 2) }
 		if (m.water) { const [a, b, c, d, y] = m.water; put(quads([[(a + c) / 2, y, (b + d) / 2, (c - a) / 2, (d - b) / 2, 0]]), WATER, 3) }
+		for (const [x, y, z, w, , k] of m.lamps) if (k === 8) put(shaft(x, y, z, w), SHAFT, 4)
 		g.updateMatrixWorld(true); g.traverse(o => { o.matrixAutoUpdate = false }); scene.add(g); pieces.set(m.px * 10 + m.pz, g)
 	}
 	const drop = k => { const g = pieces.get(k); scene.remove(g); g.traverse(o => { if (o.geometry) o.geometry.dispose() }); pieces.delete(k) }

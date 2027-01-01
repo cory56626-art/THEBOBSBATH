@@ -36,3 +36,7 @@ def ceiling(d):                                                  # d: which way 
 s = 2; m = 512; q = ((np.mgrid[0:m * s, 0:m * s] + .5) / (m * s) * 2 - 1); one = np.ones((m * s, m * s))
 for name, d in dict(skyside=np.dstack([q[1], -q[0], -one]), skytop=np.dstack([q[1], one, q[0]])).items():
     c = ceiling(d / np.linalg.norm(d, axis=2)[..., None]).reshape(m, s, m, s, 3).mean((1, 3)); Image.fromarray((c * 255 + .5).astype(np.uint8)).save(f'{out}/{name}.png')
+# daylight in the air under a skylight: soft at every edge, and a little streaky.  The same whichever way round it is put up
+m = 256; v, u = (np.mgrid[0:m, 0:m] + .5) / m * 2 - 1; soft = lambda q: np.clip(1 - q * q, 0, 1) ** 1.6
+streak = 1 + .16 * gf(r.standard_normal((m, m)), (40, 3))[:, :] / gf(r.standard_normal((m, m)), (40, 3)).std() * .5
+a = np.clip(soft(u) * soft(v) * streak, 0, 1); Image.fromarray(np.dstack([np.full((m, m), 255)] * 3 + [a * 255]).astype(np.uint8)).save(f'{out}/shaft.png')

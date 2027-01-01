@@ -143,15 +143,15 @@ end
 say("your steps and your heart cost %.2f ms a frame", (os.clock() - a) / 240 * 1000)
 Feet.drop(shoes)
 Torch.set(true)
-for i = 1, 30 do local eye = CFrame.new(60, 4, 60) Torch.step(i / 60, 1 / 60, eye, Torch.arm(eye, Vector3.zero), 0, nil) end
+for i = 1, 30 do local eye = CFrame.new(60, 4, 60) Torch.step(i / 60, 1 / 60, eye, Torch.arm(eye, Vector3.zero), 0, nil, false, 0) end
 local lamp = workspace:FindFirstChild("Torch")
 say("flashlight: %s", lamp and string.format("%.2f x %.2f x %.2f, light %s", lamp.Size.X, lamp.Size.Y, lamp.Size.Z, tostring(lamp:FindFirstChildWhichIsA("SpotLight", true) ~= nil)) or "NOT THERE")
-Torch.step(1, 1 / 60, CFrame.new(60, 4, 60), nil, 0, nil)
+Torch.step(1, 1 / 60, CFrame.new(60, 4, 60), nil, 0, nil, false, 0)
 local Eyes = require(C.Eyes)
 local cam = Instance.new("Camera")
 cam.Parent = workspace
 local gait = require(RS.Shared.Gait).new()
-Eyes.before(cam) Eyes.after(cam, 1 / 60, 5, 17, gait, "run", 1.5, 60, 60) Eyes.after(cam, 1 / 60, 5, 17, gait, "prowl", 1.5, 60, 60, 0.3)
+Eyes.before(cam) Eyes.after(cam, 1 / 60, 5, 17, gait, "run", 1.5, 60, 60, nil, 0) Eyes.after(cam, 1 / 60, 5, 17, gait, "prowl", 1.5, 60, 60, 0.3, 0)
 -- the end, from the touch to the blue, with a real avatar in his hands
 local Kill = require(RS.Shared.Kill)
 local Limp = require(C.Limp)

@@ -10,7 +10,7 @@ local function linear(v) return v <= 0.04045 and v / 12.92 or ((v + 0.055) / 1.0
 local function screen(v) return v >= 1 and 255 or math.floor(255 * (v <= 0.0031308 and v * 12.92 or 1.055 * v ^ (1 / 2.4) - 0.055)) end
 local grid = {}
 for px = 0, Rooms.pieces - 1 do for pz = 0, Rooms.pieces - 1 do for _, l in Rooms.at(px, pz).lamps do if l[3] > 0 then
-	local g = Glow(l) g.x, g.z = l[1], l[2]
+	local g = Glow(l) g.x, g.z = l[1] + (g.off and g.off[1] or 0), l[2] + (g.off and g.off[2] or 0)
 	local k = l[1] // 48 * 1000 + l[2] // 48
 	grid[k] = grid[k] or {} table.insert(grid[k], g)
 end end end end
@@ -20,7 +20,7 @@ local function bright(ambient, tile, x, y, z, nx, ny, nz, strong)
 		local dx, dy, dz = g.x - x, g.y - y, g.z - z
 		local d = math.sqrt(dx * dx + dy * dy + dz * dz)
 		if d < g.range then
-			local c = g.cone and math.clamp((dy / d - g.cone[1]) / (g.cone[2] - g.cone[1]), 0, 1)
+			local c = g.cone and math.clamp(((g.aim and -(dx * g.aim[1] + dy * g.aim[2] + dz * g.aim[3]) or dy) / d - g.cone[1]) / (g.cone[2] - g.cone[1]), 0, 1)
 			local wide = (g.deep or g.round) and 1 or c and c * c * (3 - 2 * c) or math.clamp((dy / d - 0.17) / 0.25, 0, 1)
 			sum += 1.38 * strong * g.power * wide * (1 - (d / g.range) ^ 4) ^ 2 * math.max(0, (dx * nx + dy * ny + dz * nz) / d) * linear(g.color[2])
 		end
@@ -29,30 +29,38 @@ local function bright(ambient, tile, x, y, z, nx, ny, nz, strong)
 end
 -- the green of the pictures (tools/materials.py), on average
 local OVER = 2 ^ 0.1
-local POOL = { ambient = Glow.ambient[2], floor = Glow.tile[2], wall = Glow.tile[2], ceiling = Glow.tile[2], over = 1 }
 local ok = true
+-- the pool rooms, one line for each kind of light.  Lowest allowed (the darkest corner must still be there), middle from and to, and the brightest: sun on white tiles is the only thing that may be nearly white
+local SHOULD = {
+	day = { floor = { 40, 60, 215, 256 }, wall = { 40, 60, 190, 252 }, ceiling = { 35, 40, 120, 200 } },
+	glow = { floor = { 20, 25, 90, 200 }, wall = { 20, 45, 190, 245 }, ceiling = { 20, 60, 200, 245 } },
+	amber = { floor = { 15, 20, 110, 170 }, wall = { 15, 45, 190, 245 }, ceiling = { 15, 45, 200, 245 } },
+	dim = { floor = { 30, 55, 190, 235 }, wall = { 30, 40, 160, 225 }, ceiling = { 30, 30, 90, 190 } },
+	dark = { floor = { 15, 15, 80, 190 }, wall = { 15, 15, 130, 220 }, ceiling = { 15, 15, 150, 220 } },
+}
 for _, strong in { 0.5, 1, 2 } do
-	for i = 1, #Pools.areas do
-		local of, a = POOL, Pools.areas[i]
+	for _, kind in { "day", "glow", "amber", "dim", "dark" } do
 		math.randomseed(4)
-		local t = { floor = {}, wall = {}, ceiling = {} }
-		while #t.floor < 1200 do
-			local x, z = math.random() * (a[3] - a[1]) + a[1], math.random() * (a[4] - a[2]) + a[2]
-			if Pools.floor(x, z) ~= nil then
-				table.insert(t.floor, of.over * bright(of.ambient, of.floor, x, 0, z, 0, 1, 0, strong))
+		local t, a = { floor = {}, wall = {}, ceiling = {} }, Glow.kinds[kind].ambient[2]
+		for i = 1, #Pools.areas do
+			local q = Pools.areas[i]
+			for x = q[1] + 1.5, q[3], 3 do for z = q[2] + 1.5, q[4], 3 do
+				if Pools.light(x, z) ~= kind or not Pools.floor(x, z) or math.random() > 0.4 then continue end
+				table.insert(t.floor, bright(a, Glow.tile[2], x, 0, z, 0, 1, 0, strong))
 				local s = math.random(4)
-				table.insert(t.wall, of.over * bright(of.ambient, of.wall, x, 1 + math.random() * 7, z, s == 1 and 1 or s == 2 and -1 or 0, 0, s == 3 and 1 or s == 4 and -1 or 0, strong))
-				table.insert(t.ceiling, of.over * bright(of.ambient, of.ceiling, x, 9, z, 0, -1, 0, strong))
-			end
+				table.insert(t.wall, bright(a, Glow.tile[2], x, 1 + math.random() * 7, z, s == 1 and 1 or s == 2 and -1 or 0, 0, s == 3 and 1 or s == 4 and -1 or 0, strong))
+				table.insert(t.ceiling, bright(a, Glow.tile[2], x, 11.9, z, 0, -1, 0, strong))
+			end end
 		end
 		local words = {}
 		for _, k in { "floor", "wall", "ceiling" } do
 			table.sort(t[k])
 			local function q(p) return screen(t[k][math.max(1, math.ceil(#t[k] * p))]) end
+			local m = SHOULD[kind][k]
 			table.insert(words, string.format("%s %3d %3d %3d", k, q(0.02), q(0.5), q(0.98)))
-			if q(0.5) > 250 or q(0.5) < 120 or strong == 1 and (q(0.98) > 247 or q(0.5) < 135 or q(0.5) > 210) then ok = false words[#words] ..= " <- WRONG" end
+			if q(0.02) < m[1] * (strong < 1 and 0.8 or 1) or strong == 1 and (q(0.5) < m[2] or q(0.5) > m[3] or q(0.98) > m[4]) then ok = false words[#words] ..= " <- WRONG" end
 		end
-		print(string.format("lamps x%.1f  %-8s %s", strong, Pools.plans[i].name, table.concat(words, "   ")))
+		print(string.format("lamps x%.1f  %-8s %s   (%d)", strong, kind, table.concat(words, "   "), #t.floor))
 	end
 end
 -- the yellow rooms: on the floor and the walls, where it is light (Power.level), half dark, dark, and with the power off.  Lowest allowed, middle from and to, highest allowed

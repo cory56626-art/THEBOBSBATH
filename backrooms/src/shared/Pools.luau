@@ -13,7 +13,7 @@ local HIGH = { 12, 18, 27 }
 local ARCH = { { 5.5, 3 }, { 4.5, 6 }, { 3, 9 } } -- archways 1, 2 and 3 squares wide: where the round part starts, and its radius
 local TOP, BED = Pools.top, Pools.bed
 
-type Plan = { name: string, n: number, px: number, pz: number, f: { number }, c: { number }, ribs: { { number } }, h: { number }? }
+type Plan = { name: string, n: number, px: number, pz: number, f: { number }, c: { number }, ribs: { { number } }, h: { number }?, room: { number }, kinds: { string }, lamps: { any } }
 local plans: { Plan } = {}
 local by: { [number]: Plan } = {}
 local B = string.byte
@@ -24,7 +24,7 @@ local DOOR = { [B("+")] = true, [B("=")] = true }
 local LIT = { [B("a")] = 1, [B("b")] = 2, [B("c")] = 3 }
 for _, m in Maps :: any do
 	local n = m.size
-	local p: Plan = { name = m.name, n = n, px = m.at[1], pz = m.at[2], f = table.create(n * n, 0), c = table.create(n * n, 0), ribs = m.ribs }
+	local p: Plan = { name = m.name, n = n, px = m.at[1], pz = m.at[2], f = table.create(n * n, 0), c = table.create(n * n, 0), ribs = m.ribs, room = table.create(n * n, 0), kinds = {}, lamps = {} }
 	for x = 0, n - 1 do
 		for z = 0, n - 1 do
 			p.f[x * n + z + 1] = B(m.floor[z + 1], x + 1)
@@ -39,6 +39,88 @@ Pools.plans = plans
 local function at(p: Plan, x: number, z: number): number
 	if x < 0 or z < 0 or x >= p.n or z >= p.n then return SOLID end
 	return p.f[x * p.n + z + 1]
+end
+
+-- THE LIGHT.  Every room has its own, so there is always another one to walk into (tools/pools.py says which, Glow how strong):
+-- day: sun through a hole in the ceiling, with no sky above it.  glow: not one lamp, only the water, lit from the bottom.  amber: the same, but wrong.
+-- dim: a few warm lamps, and the rest are dead.  dark: nothing but what comes up out of the well
+Pools.sun = { 4, -14, 2.4 } -- the way it falls, everywhere the same, from 14 studs above the ceiling
+local APART = { day = 30, dim = 34 } -- studs between two that are on
+for m, p in plans do
+	local map, n = (Maps :: any)[m], p.n
+	local function wet(i: number, j: number): boolean return (LEVEL[at(p, i, j)] or 0) < 0 and not DOOR[at(p, i, j)] and not COLUMN[at(p, i, j)] end
+	for r, q in map.light do
+		-- all the squares of the room this is a corner of
+		local cells, i0, j0, i1, j1 = { { q[1], q[2] } }, n, n, 0, 0
+		p.kinds[r] = q[3]
+		p.room[q[1] * n + q[2] + 1] = r
+		local k = 1
+		while k <= #cells do
+			local i, j = cells[k][1], cells[k][2]
+			i0, j0, i1, j1 = math.min(i0, i), math.min(j0, j), math.max(i1, i), math.max(j1, j)
+			for _, d in { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } } do
+				local a, b = i + d[1], j + d[2]
+				local f = at(p, a, b)
+				if f ~= SOLID and not DOOR[f] and p.room[a * n + b + 1] == 0 then
+					p.room[a * n + b + 1] = r
+					table.insert(cells, { a, b })
+				end
+			end
+			k += 1
+		end
+		table.sort(cells, function(a, b) return a[1] * n + a[2] < b[1] * n + b[2] end)
+		local x0, z0 = p.px * PIECE, p.pz * PIECE
+		local function high(i: number, j: number): number local c = p.c[i * n + j + 1] return HIGH[LIT[c] or c - 48] end
+		local kind, put = q[3], p.lamps
+		local function sun(x: number, z: number, y: number)
+			table.insert(put, { x, z, 1, y = y, size = y < 15 and 7.5 or 9, pool = "sun" })
+			table.insert(put, { x, z, 1, y = y - 3, size = 1, pool = "sky" }) -- what it throws back at the walls
+		end
+		local on: { { number } } = {}
+		local function far(x: number, z: number, d: number): boolean
+			for _, o in on do if (o[1] - x) ^ 2 + (o[2] - z) ^ 2 < d * d then return false end end
+			return true
+		end
+		if kind == "day" and i1 - i0 < 8 and j1 - j0 < 8 then
+			sun(x0 + (i0 + i1 + 1) / 2 * C, z0 + (j0 + j1 + 1) / 2 * C, high(i0 + 2, j0 + 2))
+		elseif kind == "day" or kind == "dim" then
+			for _, c in cells do
+				local f, l = at(p, c[1], c[2]), LIT[p.c[c[1] * n + c[2] + 1]]
+				if not l or COLUMN[f] or f == DEEP then continue end
+				local x, z = x0 + (c[1] + 0.5) * C, z0 + (c[2] + 0.5) * C
+				local lit = far(x, z, APART[kind])
+				if lit then table.insert(on, { x, z }) end
+				if kind == "day" then
+					if lit then sun(x, z, HIGH[l]) end
+				else
+					table.insert(put, { x, z, lit and (#on == 3 and 2 or 1) or 0, y = HIGH[l], size = 4.5, pool = "lamp" })
+				end
+			end
+		elseif kind == "glow" or kind == "amber" then
+			local n_ = 0
+			for _, c in cells do if wet(c[1], c[2]) then n_ += 1 end end
+			local d = math.max(19, math.sqrt(n_ * C * C / 15)) -- never more than fifteen or so to a room
+			for _, c in cells do
+				-- not right against a wall: it would only light the wall
+				if not wet(c[1], c[2]) then continue end
+				local x, z = x0 + (c[1] + 0.5) * C, z0 + (c[2] + 0.5) * C
+				if far(x, z, d) then
+					table.insert(on, { x, z })
+					table.insert(put, { x, z, 1, y = LEVEL[at(p, c[1], c[2])], size = 2.2, pool = kind })
+				end
+			end
+		end
+	end
+	for _, q in map.suns do
+		local x, z, y = (p.px * N + q[1]) * C, (p.pz * N + q[2]) * C, HIGH[LIT[p.c[q[1] * n + q[2] + 1]] or p.c[q[1] * n + q[2] + 1] - 48]
+		table.insert(p.lamps, { x, z, 1, y = y, size = 7.5, pool = "sun" })
+		table.insert(p.lamps, { x, z, 1, y = y - 3, size = 1, pool = "sky" })
+	end
+end
+-- what light the room has that you stand in.  Nothing in a doorway
+function Pools.light(x: number, z: number): string?
+	local p = by[x // PIECE * 1000 + z // PIECE]
+	return p and p.kinds[p.room[(x - p.px * PIECE) // C * p.n + (z - p.pz * PIECE) // C + 1]] or nil
 end
 
 -- is this piece of the building a pool?
@@ -136,17 +218,18 @@ function Pools.walls(px: number, pz: number): ({ any }, { any }, { any })
 			if COLUMN[f] then
 				local h = HIGH[LIT[c] or c - 48]
 				table.insert(pillars, { x - 1.35, z - 1.35, x + 1.35, z + 1.35, kind = "column", y0 = BED, y1 = h })
-			elseif LIT[c] and f ~= SOLID and not DOOR[f] and f ~= DEEP then
-				table.insert(lamps, { x, z, 1, y = HIGH[LIT[c]], size = 4.5 })
 			end
 			if f == DEEP and at(p, i - 1, j) ~= DEEP and at(p, i, j - 1) ~= DEEP then
 				local w, d = 1, 1
 				while at(p, i + w, j) == DEEP do w += 1 end
 				while at(p, i, j + d) == DEEP do d += 1 end
 				table.insert(lamps, { x0 + (i + w / 2) * C, z0 + (j + d / 2) * C, 1, y = Pools.deep + 1.2, size = w * C - 5, deep = true })
+				-- and what gets up over the edge
+				table.insert(lamps, { x0 + (i + w / 2) * C, z0 + (j + d / 2) * C, 1, y = 0.4, size = 1, pool = "well" })
 			end
 		end
 	end
+	for _, l in p.lamps do if l[1] // PIECE == px and l[2] // PIECE == pz then table.insert(lamps, l) end end
 	return walls, pillars, lamps
 end
 
@@ -246,8 +329,39 @@ function Pools.solids(px: number, pz: number): { any }
 	end, function(v, i0, j0, i1, j1)
 		local wet = v > 1000
 		local y = v % 1000
-		table.insert(out, { x0 + (ox + i0) * C, z0 + (oz + j0) * C, x0 + (ox + i1) * C, z0 + (oz + j1) * C, kind = "ceiling", y0 = y, y1 = TOP, wet = wet, mask = sides(ox + i0, oz + j0, ox + i1, oz + j1, function(i, j) return ceil(i, j) > y end) })
+		table.insert(out, { x0 + (ox + i0) * C, z0 + (oz + j0) * C, x0 + (ox + i1) * C, z0 + (oz + j1) * C, kind = "ceiling", y0 = y, y1 = TOP, wet = wet, light = p.kinds[p.room[(ox + i0) * n + oz + j0 + 1]], mask = sides(ox + i0, oz + j0, ox + i1, oz + j1, function(i, j) return ceil(i, j) > y end) })
 	end)
+	-- the light the water throws on the walls: one thin sheet along every wall that stands in the water, or two squares from it
+	local function near(i: number, j: number, di: number, dj: number): boolean
+		if at(p, i, j) == SOLID or DOOR[at(p, i, j)] or at(p, i - di, j - dj) ~= SOLID then return false end
+		for q = 0, 2 do
+			local f = at(p, i + di * q, j + dj * q)
+			if f == SOLID then return false end
+			if (LEVEL[f] or 0) < 0 or f == DEEP then return true end
+		end
+		return false
+	end
+	for _, d in { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } } do
+		local di, dj = d[1], d[2]
+		for a = 0, N - 1 do
+			local from = -1
+			for b = 0, N do
+				local i, j = di ~= 0 and ox + a or ox + b, di ~= 0 and oz + b or oz + a
+				local yes = b < N and near(i, j, di, dj) and (from < 0 or p.room[i * n + j + 1] == p.room[(di ~= 0 and i or ox + from) * n + (di ~= 0 and oz + from or j) + 1])
+				if from >= 0 and not yes then
+					local i0, j0 = di ~= 0 and ox + a or ox + from, di ~= 0 and oz + from or oz + a
+					local x, z, w = x0 + i0 * C, z0 + j0 * C, (b - from) * C
+					local c = p.c[i0 * n + j0 + 1]
+					local q = { kind = "ripple", y0 = Pools.water, y1 = math.min(HIGH[LIT[c] or c - 48], 11), di = di, dj = dj, light = p.kinds[p.room[i0 * n + j0 + 1]] } :: any
+					if di ~= 0 then local e = di > 0 and x or x + C q[1], q[2], q[3], q[4] = math.min(e, e + di * 0.06), z, math.max(e, e + di * 0.06), z + w
+					else local e = dj > 0 and z or z + C q[1], q[2], q[3], q[4] = x, math.min(e, e + dj * 0.06), x + w, math.max(e, e + dj * 0.06) end
+					table.insert(out, q)
+					from = -1
+				end
+				if from < 0 and b < N and near(i, j, di, dj) then from = b end
+			end
+		end
+	end
 	-- wells: a low wall round a hole that goes down and down
 	for i = ox, ox + N - 1 do
 		for j = oz, oz + N - 1 do

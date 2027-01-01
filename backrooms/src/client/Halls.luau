@@ -28,7 +28,7 @@ local ACROSS = Rooms.width / BLOCK
 local PER = Rooms.piece / BLOCK
 local FAST = 6 -- walls and such that go up in one frame, whatever it takes.  More if there is time
 local TIME = 0.0008 -- seconds
-local SHINE = 130 -- studs: nearer than this the light from the water moves over the ceiling
+local SHINE, RIPPLES = 130, 75 -- studs: nearer than this the light from the water moves over the ceiling, and over the walls
 local YELLOW, TRIM = Color3.fromRGB(203, 182, 110), Color3.fromRGB(187, 170, 120)
 
 type Block = { x: number, z: number, seen: number, walls: { any }, lamps: { BasePart } }
@@ -39,7 +39,7 @@ local standing: { [any]: { part: Instance?, uses: number } } = {} -- a long wall
 local plans: { [number]: { [number]: { walls: { any }, lamps: { any } } } } = {}
 local queue: { any }, head: number = {}, 1 -- still to be put up
 local rubbish: { Instance } = {}
-local shine: { [any]: { gui: SurfaceGui, one: ImageLabel, two: ImageLabel, x: number, z: number } } = {}
+local shine: { [any]: { gui: SurfaceGui, one: ImageLabel, two: ImageLabel, x: number, z: number, reach: number, b: any, wall: boolean, near: boolean, look: number } } = {}
 local angle = 0
 
 local function part(name: string, size: Vector3, at: Vector3, color: Color3): Part
@@ -119,9 +119,10 @@ local function tiles(p: BasePart, mask: number, id: string)
 end
 -- the light the water throws on the ceiling: two of the same picture sliding over each other
 local DOTS, WIDTH = 10, 21 -- dots to a stud, studs to a picture
-local function shimmer(p: BasePart, b: any)
+local function shimmer(p: BasePart, b: any, face: Enum.NormalId?)
 	local g = Instance.new("SurfaceGui")
-	g.Face = Enum.NormalId.Bottom
+	local kind = (Glow.kinds :: any)[b.light or "dim"]
+	g.Face = face or Enum.NormalId.Bottom
 	g.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
 	g.PixelsPerStud = DOTS
 	g.LightInfluence = 0
@@ -133,15 +134,22 @@ local function shimmer(p: BasePart, b: any)
 		local l = Instance.new("ImageLabel")
 		l.BackgroundTransparency = 1
 		l.Image = "rbxassetid://" .. Assets.shimmer
-		l.ImageTransparency = 0.8
+		l.ImageTransparency = kind.ripple
+		l.ImageColor3 = Color3.new(kind.tint[1], kind.tint[2], kind.tint[3])
 		l.ScaleType = Enum.ScaleType.Tile
 		l.TileSize = UDim2.fromOffset(WIDTH * DOTS, WIDTH * DOTS)
 		l.Size = UDim2.new(1, WIDTH * DOTS, 1, WIDTH * DOTS)
+		if face then -- clearest just above the water, and gone further up
+			local fade = Instance.new("UIGradient")
+			fade.Rotation = 90
+			fade.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.45, 0.62), NumberSequenceKeypoint.new(0.9, 0), NumberSequenceKeypoint.new(1, 0) })
+			fade.Parent = l
+		end
 		l.Parent = g
 		out[i] = l
 	end
 	g.Parent = p
-	shine[b] = { gui = g, one = out[1], two = out[2], x = (b[1] + b[3]) / 2, z = (b[2] + b[4]) / 2 }
+	shine[b] = { gui = g, one = out[1], two = out[2], x = (b[1] + b[3]) / 2, z = (b[2] + b[4]) / 2, reach = face and RIPPLES or SHINE, b = b, wall = face ~= nil, near = true, look = 0 }
 end
 local shapes: { [string]: MeshPart } = {}
 for _, f in { "Pool", "Street", "Finds" } do
@@ -166,6 +174,13 @@ local MAKE: { [string]: (any) -> Instance } = {
 		tiles(p, b.mask, "tile")
 		p.CastShadow = false
 		if b.wet then shimmer(p, b) end
+		return p
+	end,
+	ripple = function(b)
+		local p = part("Ripple", Vector3.new(b[3] - b[1], b.y1 - b.y0, b[4] - b[2]), Vector3.new((b[1] + b[3]) / 2, (b.y0 + b.y1) / 2, (b[2] + b[4]) / 2), TILE)
+		p.Transparency = 1
+		p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = false, false, false, false
+		shimmer(p, b, b.di == 1 and Enum.NormalId.Right or b.di == -1 and Enum.NormalId.Left or b.dj == 1 and Enum.NormalId.Back or Enum.NormalId.Front)
 		return p
 	end,
 	rim = function(b)
@@ -430,25 +445,99 @@ local function findLamp(l: any): Part
 	return p
 end
 
+-- nothing you can touch, and nothing the light of other lamps falls through
+local function bit(parent: Instance, size: Vector3, at: Vector3, color: Color3, shadow: boolean): Part
+	local p = part("Bit", size, at, color)
+	p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = false, false, false, shadow
+	p.Parent = parent
+	return p
+end
+local SUN = Vector3.new(Pools.sun[1], Pools.sun[2], Pools.sun[3])
+local PANE, IRON = Color3.fromRGB(244, 250, 255), Color3.fromRGB(92, 100, 100)
+-- a hole in the ceiling with bars across it, and daylight falling through.  What shines is above the ceiling, so the edge of the hole and the bars throw real shadows
+local function sunLamp(l: any): Part
+	local x, y, z, w = l[1], l.y, l[2], l.size
+	local p = part("Lit", Vector3.new(0.2, 0.2, 0.2), Vector3.zero, PANE)
+	p.Transparency = 1
+	p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = false, false, false, false
+	p.CFrame = CFrame.lookAt(Vector3.new(x, y, z) - SUN, Vector3.new(x, y, z), Vector3.xAxis)
+	local pane = bit(p, Vector3.new(w, 0.1, w), Vector3.new(x, y - 0.06, z), PANE, false)
+	pane.Material = Enum.Material.Neon
+	for _, d in { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } } do
+		local a, b = d[1], d[2]
+		-- round the hole: unseen, inside the ceiling, and the frame that hangs out of it
+		bit(p, Vector3.new(a ~= 0 and 5 or w + 10, 0.4, b ~= 0 and 5 or w + 10), Vector3.new(x + a * (w / 2 + 2.5), y + 0.5, z + b * (w / 2 + 2.5)), TILE, true)
+		bit(p, Vector3.new(a ~= 0 and 0.45 or w + 0.9, 0.9, b ~= 0 and 0.45 or w + 0.9), Vector3.new(x + a * (w / 2 + 0.22), y - 0.45, z + b * (w / 2 + 0.22)), TILE, true)
+	end
+	for _, q in { -1, 1 } do
+		bit(p, Vector3.new(0.26, 0.3, w), Vector3.new(x + q * w / 6, y - 0.3, z), IRON, true)
+		bit(p, Vector3.new(w, 0.3, 0.26), Vector3.new(x, y - 0.3, z + q * w / 6), IRON, true)
+	end
+	-- the air it falls through
+	local a, b = Instance.new("Attachment"), Instance.new("Attachment")
+	a.Parent, b.Parent = p, p
+	a.WorldPosition, b.WorldPosition = Vector3.new(x, y - 0.2, z), Vector3.new(x, y, z) + SUN * ((y + 0.6) / -SUN.Y)
+	local ray = Instance.new("Beam")
+	ray.Attachment0, ray.Attachment1 = a, b
+	ray.Width0, ray.Width1 = w * 1.05, w * (1 + y / -SUN.Y) * 1.05
+	ray.Texture, ray.TextureMode, ray.TextureLength, ray.TextureSpeed = "rbxassetid://" .. Assets.shaft, Enum.TextureMode.Stretch, 1, 0
+	ray.FaceCamera, ray.Segments = true, 1
+	ray.LightEmission, ray.LightInfluence = 1, 0
+	ray.Color = ColorSequence.new(Color3.fromRGB(226, 240, 246))
+	ray.Transparency = NumberSequence.new(0.84, 0.95)
+	ray.Parent = p
+	return p
+end
+-- what shines, without anything to see
+local function bare(l: any, height: number): Part
+	local p = part("Lit", Vector3.new(0.2, 0.2, 0.2), Vector3.new(l[1], height, l[2]), PANE)
+	p.Transparency = 1
+	return p
+end
+-- a round lamp in the bottom of the pool
+local function bedLamp(l: any, height: number): Part
+	local c = (Glow.water :: any)[l.pool]
+	local p = bare(l, height)
+	local disc = bit(p, Vector3.new(0.12, l.size, l.size), Vector3.new(l[1], l.y + 0.05, l[2]), Color3.new(0.6 + 0.4 * c[1], 0.6 + 0.4 * c[2], 0.6 + 0.4 * c[3]), false)
+	disc.Shape, disc.Material = Enum.PartType.Cylinder, Enum.Material.Neon
+	disc.CFrame = CFrame.new(disc.Position) * CFrame.Angles(0, 0, math.pi / 2)
+	local ring = bit(p, Vector3.new(0.1, l.size + 0.5, l.size + 0.5), Vector3.new(l[1], l.y + 0.03, l[2]), IRON, false)
+	ring.Shape = Enum.PartType.Cylinder
+	ring.CFrame = CFrame.new(ring.Position) * CFrame.Angles(0, 0, math.pi / 2)
+	return p
+end
 local function poolLamp(l: any): Part
 	local deep = l.deep
-	local p = part(deep and "Deep" or "Lit", Vector3.new(l.size, 0.12, l.size), Vector3.new(l[1], l.y - (deep and 0 or 0.05), l[2]), deep and Color3.fromRGB(120, 232, 222) or Color3.fromRGB(240, 250, 246))
-	p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = false, false, false, false
-	p.Material = Enum.Material.Neon
-	local g: any
-	if deep then
-		g = Instance.new("PointLight")
-	else
-		g = Instance.new("SurfaceLight")
-		g.Face = Enum.NormalId.Bottom
-		g.Angle = 160
+	local p: Part
+	if l.pool == "lamp" or deep then
+		p = part(deep and "Deep" or l[3] == 0 and "Dead" or l[3] == 2 and "Flicker" or "Lit", Vector3.new(l.size, 0.12, l.size), Vector3.new(l[1], l.y - (deep and 0 or 0.05), l[2]), deep and Color3.fromRGB(120, 232, 222) or l[3] == 0 and Color3.fromRGB(112, 118, 114) or Color3.fromRGB(255, 246, 226))
+		if l[3] ~= 0 then p.Material = Enum.Material.Neon end
+	end
+	if l[3] == 0 then
+		p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = false, false, false, false
+		return p
 	end
 	local how = Glow(l)
+	local g: any
+	if l.pool == "sun" then
+		p = sunLamp(l)
+		g = Instance.new("SpotLight")
+		g.Face, g.Angle = Enum.NormalId.Front, 52
+	else
+		p = p or (l.size > 2 and bedLamp(l, how.y) or bare(l, how.y))
+		if how.round or deep then g = Instance.new("PointLight")
+		else
+			g = Instance.new("SurfaceLight")
+			g.Face, g.Angle = Enum.NormalId.Bottom, 160
+		end
+	end
+	p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = false, false, false, false
 	g.Color, g.Range, g.Brightness = Color3.new(how.color[1], how.color[2], how.color[3]), how.range, how.power
 	g.Name = "Glow"
 	g.Enabled, g.Shadows = false, false
 	g.Parent = p
 	p:SetAttribute("Far", how.far)
+	p:SetAttribute("Soft", l.pool == "sky") -- light thrown back by everything round it has no shadow
 	return p
 end
 
@@ -684,7 +773,22 @@ function Halls.step(now: number, x: number, z: number, vx: number, vz: number, j
 	local size = WIDTH * DOTS
 	local a, b, c, d = now * 9 % size, now * 5 % size, now * 7 % size, now * 8 % size
 	for _, s in shine do
-		local on = math.abs(s.x - x) < SHINE and math.abs(s.z - z) < SHINE
+		-- three times a second or so: is any of it near, and can you see it from here?
+		if now > s.look or jump then
+			s.look = now + 0.25 + math.random() * 0.15
+			local reach = Lamps.ease < 3 and s.reach or s.reach * 0.5
+			local q = s.b
+			local cx, cz = math.clamp(x, q[1], q[3]), math.clamp(z, q[2], q[4])
+			local yes = math.abs(s.x - x) < SHINE and math.abs(s.z - z) < SHINE and (cx - x) ^ 2 + (cz - z) ^ 2 < reach * reach
+			if yes then
+				local function seen(px: number, pz: number): boolean return Place.clear(x, z, px + (q.di or 0) * 0.4, pz + (q.dj or 0) * 0.4) end
+				yes = (cx - x) ^ 2 + (cz - z) ^ 2 < 144 or seen(cx, cz) or seen(s.x, s.z) or seen(q[1] + 1, q[2] + 1) or seen(q[3] - 1, q[4] - 1) or seen(q[1] + 1, q[4] - 1) or seen(q[3] - 1, q[2] + 1)
+				-- and the back of a wall has nothing on it you could see
+				if s.wall and ((q.di or 0) * (x - s.x) < 0 or (q.dj or 0) * (z - s.z) < 0) then yes = false end
+			end
+			s.near = yes
+		end
+		local on = s.near
 		if s.gui.Enabled ~= on then s.gui.Enabled = on end
 		if on then
 			s.one.Position = UDim2.fromOffset(a - size, b - size)
