@@ -23,13 +23,14 @@ local ss = Body.ss
 local root: BasePart
 local N = #Body.bones
 local bones: { Bone } = table.create(N)
-local out, shown, frozen = table.create(N, CFrame.identity), table.create(N, CFrame.identity), table.create(N, CFrame.identity)
+local out, shown = table.create(N, CFrame.identity), table.create(N, CFrame.identity)
 local look = Body.look()
 local trail: { { number } } = {}
 local waiting: { any } = {}
 local now_: any = { mode = "stand", since = 0, who = 0, from = 0, x = 0, z = 0, yaw = 0, count = -1, at = nil }
 local mine: any = nil -- while he has you: { at, since }
-local fading, FADE = math.huge, 0.28 -- seconds since he began to do something else
+local fading, FADE, UP = math.huge, 0.28, 0.85 -- seconds since he began to do something else, how long he takes to get into it, and how long to get up from the floor again
+local faded, slow = 1, FADE -- how far he had got a frame ago
 local clip: number? = nil -- studs he has come since he set off from standing there
 local was: { number }? = nil
 local foot = 0
@@ -102,8 +103,7 @@ local function place(t: number): (number, number, number)
 	return p[2] + (q[2] - p[2]) * w, p[3] + (q[3] - p[3]) * w, p[4] + wrap(q[4] - p[4]) * w
 end
 local function freeze()
-	for i = 1, N do frozen[i] = shown[i] end
-	fading = 0
+	fading, faded, slow = 0, 0, FADE
 end
 local function begin(info: any)
 	local before = now_
@@ -126,6 +126,7 @@ local function begin(info: any)
 			was = nil
 		end
 		freeze()
+		if before.mode == "catch" then slow = UP end
 	end
 end
 -- how long he has been walking when he has come that far
@@ -241,9 +242,12 @@ function Still.step(serverNow: number, dt: number, ear: Vector3, target: Vector3
 	if not plan then Body.pose(look, out) end
 	tied += dt
 	if tied < 0.35 and not plan then for k, i in TIE do out[i] = loose[k]:Lerp(out[i], ss(tied / 0.35)) end end
-	local w = ss(fading / (plan and 0.18 or FADE))
+	-- always on from how he is right now: half round is as far one way as the other, and from a fixed beginning an arm would change its mind in the middle of it
+	local w = ss(fading / (plan and 0.18 or slow))
+	local on = faded < 1 and math.clamp((w - faded) / (1 - faded), 0, 1) or 1
+	faded = w
 	for i = 1, N do
-		shown[i] = w < 1 and frozen[i]:Lerp(out[i], w) or out[i]
+		shown[i] = on < 1 and shown[i]:Lerp(out[i], on) or out[i]
 		bones[i].Transform = shown[i]
 	end
 	Still.head = (cf * CFrame.new(0, Body.HEIGHT, -0.4)).Position

@@ -8,7 +8,8 @@ local Blood = {}
 Blood.COLOR = Color3.fromRGB(66, 9, 8)
 Blood.DRY = Color3.fromRGB(48, 14, 11)
 local DROP = 52
-type Bit = { p: Part, from: Vector3, v: Vector3, lands: number, wide: number, turn: number }
+type Bit = { p: Part, from: Vector3, v: Vector3, lands: number, wide: number, turn: number, down: boolean? }
+local THICK = 0.1 -- most of a square is under the carpet: you only see the top of it, and no two tops are less than 0.006 studs apart, or they flicker
 type Lot = { bits: { Bit }, pool: { { any } }, model: Model, done: boolean }
 Blood.all = {} :: { Lot }
 
@@ -55,10 +56,10 @@ function Blood.spill(at: Vector3, px: number, pz: number, off: number?): Lot
 	for i = 1, 7 do
 		local a, out = d(2 * math.pi), i == 1 and 0 or 0.35 + d(0.75)
 		local p = square(model)
-		p.Size = Vector3.new(0.05, 0.02, 0.05)
+		p.Size = Vector3.new(0.05, THICK, 0.05)
 		p.Transparency = 1
 		-- each a hair higher than the last, or they would flicker
-		table.insert(lot.pool, { p, Vector3.new(px + math.cos(a) * out, 0.012 + i * 0.003, pz + math.sin(a) * out), i == 1 and 1.5 or 0.45 + d(0.6), i * 0.16 })
+		table.insert(lot.pool, { p, Vector3.new(px + math.cos(a) * out, 0.006 + i * 0.006 - THICK / 2, pz + math.sin(a) * out), i == 1 and 1.5 or 0.45 + d(0.6), i * 0.16 })
 	end
 	model.Parent = workspace
 	table.insert(Blood.all, lot)
@@ -76,10 +77,11 @@ function Blood.step(lot: Lot, t: number, lies: number)
 			still = false
 			local q = b.from + b.v * t - Vector3.new(0, 0.5 * DROP * t * t, 0)
 			p.CFrame = CFrame.new(q) * CFrame.Angles(t * 9 + b.turn, t * 7, 0)
-		elseif p.Size.Y > 0.03 then
+		elseif not b.down then
+			b.down = true
 			local q = b.from + b.v * b.lands
-			p.Size = Vector3.new(b.wide * 2.8, 0.02, b.wide * 2.8)
-			p.CFrame = CFrame.new(q.X, 0.012 + (k % 9) * 0.002, q.Z) * CFrame.Angles(0, b.turn, 0)
+			p.Size = Vector3.new(b.wide * 2.8, THICK, b.wide * 2.8)
+			p.CFrame = CFrame.new(q.X, 0.056 + (k % 5) * 0.006 - THICK / 2, q.Z) * CFrame.Angles(0, b.turn, 0)
 		end
 	end
 	for _, s in lot.pool do
@@ -87,7 +89,7 @@ function Blood.step(lot: Lot, t: number, lies: number)
 		if w < 0.985 then still = false end
 		local p = s[1] :: Part
 		p.Transparency = w > 0 and 0 or 1
-		p.Size = Vector3.new(s[3] * w + 0.02, 0.02, s[3] * w + 0.02)
+		p.Size = Vector3.new(s[3] * w + 0.02, THICK, s[3] * w + 0.02)
 		p.CFrame = CFrame.new(s[2])
 	end
 	lot.done = still and t > 2

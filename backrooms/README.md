@@ -100,6 +100,8 @@ Rarely more than one or two in a piece, most of them between a hallway and a roo
 - **Almond Water** (`src/server/Bottles.luau`): a bottle next to two in five of them. Drinking one gives you all your breath back. The server decides who gets it, and it is back after four minutes when nobody is near.
 - `tests/play/scenes.luau` checks both. "Next odd room" in the test menu goes through all sixteen.
 
+And there is a little blood in ten places (`src/shared/Stains.luau`), dry, all of it flat squares, mostly where the lamps never work. Three of them have a trail that goes up to a wall and ends there. Test: `tests/stains.luau`.
+
 ## The Familiar
 Somebody you know joins, and isn't who they look like.  The idea is as old as doppelgangers; what it does, how it moves and how it ends are our own.
 - `src/server/Familiar.luau` is its head. It plays like somebody on a phone: one thumb turns the picture in swipes (`eyes`), the other has the stick all the way over or not at all (`go`). It has errands (`next`): along with you for a while, standing about, off on its own where you can't see it, over to some wall to look at it, once round you. Then it comes running after you. Its light is on most of the time.

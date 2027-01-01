@@ -397,9 +397,9 @@ do
 	roof(X1, Z0, f.w, Z1, TOP)
 	for k = 0, 2 do stand(f, "Windows2", X0 + 6 + 12 * k, TOP, Z0, math.pi, { r = 6, far = true }) end
 	dark(f, X0, Z0 - 1.04, X1, Z0 - 1, TOP, UP)
-	panel(f, "olive", X0 - 0.5, Z0, X0 + 0.02, Z1, TOP, UP, EAST)
-	panel(f, "olive", X1 - 0.02, Z0, X1 + 0.5, Z1, TOP, UP, WEST)
-	panel(f, "olive", X0, Z1 - 0.02, X1, Z1 + 0.5, TOP, UP, NORTH)
+	panel(f, "olive", X0 - 0.5, Z0, X0 + 0.02, Z1, TOP + 0.03, UP, EAST) -- (in the ceiling, not level with it: tests/fight.py)
+	panel(f, "olive", X1 - 0.02, Z0, X1 + 0.5, Z1, TOP + 0.03, UP, WEST)
+	panel(f, "olive", X0, Z1 - 0.02, X1, Z1 + 0.5, TOP + 0.03, UP, NORTH)
 	roof(X0, Z0, X1, Z1, UP)
 	local TRIM = { 112, 106, 44 }
 	wood(f, X0 - 1.6, Z0 - 1.6, X1 + 1.6, Z0, TOP - 0.35, TOP, TRIM)

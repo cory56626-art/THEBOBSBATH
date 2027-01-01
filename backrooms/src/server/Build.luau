@@ -11,6 +11,7 @@ local Pools = require(Shared:WaitForChild("Pools"))
 local Street = require(Shared:WaitForChild("Street"))
 local Finds = require(Shared:WaitForChild("Finds"))
 local Office = require(Shared:WaitForChild("Office"))
+local Stains = require(Shared:WaitForChild("Stains"))
 
 local H, S = Rooms.height, Rooms.piece
 
@@ -64,8 +65,22 @@ local function water()
 	end
 end
 
+-- somebody was here before you (Stains)
+local function blood(parent: Instance)
+	for _, one in Stains.list() do
+		local m = Instance.new("Model")
+		m.Name = "Stain"
+		for _, q in one.squares do
+			local p = sheet(m, "Square", q[4] - 0.025, q[1] - q[3] / 2, q[2] - q[3] / 2, Color3.fromRGB(64, 18, 9):Lerp(Color3.fromRGB(40, 14, 7), q[5]), q[3], q[3], 0.05)
+			p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = false, false, false, false
+		end
+		m.Parent = parent
+	end
+end
+
 return function(parent: Instance)
 	water()
+	blood(parent)
 	for px = 0, Rooms.pieces - 1 do
 		for pz = 0, Rooms.pieces - 1 do
 			if Pools.of(px, pz) then continue end

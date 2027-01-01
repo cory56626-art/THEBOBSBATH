@@ -21,8 +21,8 @@ local p = his().CFrame.Position
 check(one.mode == "stand" and math.sqrt((one.x - p.X) ^ 2 + (one.z - p.Z) ^ 2) > 60, "he stands at the other end, somebody else at this one")
 -- you stand beside them, out of his way, and look at them
 local sx, sz = nil, nil
-for a = 0, 15 do for r = 9, 14, 2.5 do local x, z = p.X + math.cos(a * math.pi / 8) * r, p.Z + math.sin(a * math.pi / 8) * r
-	if not sx and Place.clear(p.X, p.Z, x, z) and math.abs((x - p.X) * (one.z - p.Z) - (z - p.Z) * (one.x - p.X)) / math.sqrt((one.x - p.X) ^ 2 + (one.z - p.Z) ^ 2) > 7 then sx, sz = x, z end
+for a = 0, 31 do for r = 5, 15, 2 do local x, z = p.X + math.cos(a * math.pi / 16) * r, p.Z + math.sin(a * math.pi / 16) * r
+	if not sx and Place.clear(p.X, p.Z, x, z) and math.abs((x - p.X) * (one.z - p.Z) - (z - p.Z) * (one.x - p.X)) / math.sqrt((one.x - p.X) ^ 2 + (one.z - p.Z) ^ 2) > 4 then sx, sz = x, z end
 end end
 check(sx ~= nil, "there is room beside them")
 root().CFrame = CF.new(sx, 3, sz)
