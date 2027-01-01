@@ -83,8 +83,11 @@ Running takes breath (`Pace.breathe`): 12 seconds flat out, 8 to get it back, an
 ## The tape
 Under NO SIGNAL it says how long this tape was and your longest one. `src/server/Best.luau` keeps the longest in the DataStore `BackroomsBest`.
 
+## Which way round things are
+Roblox turns every model it is given half round. `tools/shapes.py` therefore hands them over turned half round already. `tests/way.py VERSION` shoots rays at every one of them on Roblox's servers and compares: run it after any new model. For a while all of them were the wrong way round in the game (doors hung on their knobs, the flashlight pointed backwards) while the page in `web/` looked right.
+
 ## Doors
-Some of the ways between rooms have a door (`LEAF` in `src/shared/Rooms.luau`), and so do the house and the green light. `src/shared/Doors.luau` is the list everybody shares, `src/server/Keeper.luau` decides who may open or shut one, `src/client/Hinges.luau` swings them, `src/client/Ask.luau` is the button and `src/client/Creaks.luau` the sound (made of recordings the game already had). A shut door stops every look. Walking, Remainder opens it; when he is after somebody he goes straight through it in one go, and it stays broken until nobody has been near for a while. The shapes are made by `tools/doors_shapes.py`, which also sends a ray through every spot of the leaf to see that there is no hole. `tests/play/doors.luau` and `tests/doorway.luau` (on a real server) check it all.
+Rarely more than one or two in a piece, most of them between a hallway and a room (`LEAF` in `src/shared/Rooms.luau`; the user found the 1,900 there used to be far too many), and so do the house and the green light. `src/shared/Doors.luau` is the list everybody shares, `src/server/Keeper.luau` decides who may open or shut one, `src/client/Hinges.luau` swings them, `src/client/Ask.luau` is the button and `src/client/Creaks.luau` the sound (made of recordings the game already had). A shut door stops every look. Walking, Remainder opens it; when he is after somebody he goes straight through it in one go, and it stays broken until nobody has been near for a while. The shapes are made by `tools/doors_shapes.py`, which also sends a ray through every spot of the leaf to see that there is no hole. `tests/play/doors.luau` and `tests/doorway.luau` (on a real server) check it all.
 
 ## How he finds you
 - **Your flashlight** (`Brain:glows`): in the dark he sees its light move on a wall, even when he can't see you, and comes to look. Turned off, he knows nothing. `tests/glow.luau`.

@@ -102,7 +102,7 @@ run(160) check(SDoors.get(id).state == 9, "after 160 s with you beside it: still
 for i = 20, 100 do local p = Place.spot(i, 30) if math.abs(p[1] - x) + math.abs(p[2] - z) > 400 and not Place.wet(p[1], p[2]) then put(p[1], p[2]) break end end run(8)
 check(math.abs(SDoors.get(id).state) < 9 and Doors.get(id).state == SDoors.get(id).state, "you far away (%d studs): there is a door again (%s %s)", math.sqrt((body().CFrame.Position.X - x) ^ 2 + (body().CFrame.Position.Z - z) ^ 2), SDoors.get(id).state, Doors.get(id).state)
 -- the button on the screen
-if SDoors.get(id).state ~= 0 then SDoors.set(id, 0) run(1) end -- he may have been through it already
+if SDoors.get(id).state ~= 0 then SDoors.set(id, 0, 1) run(1) end -- he may have been through it already
 put(x - nx * 3.5, z - nz * 3.5) run(1.5) h = Hinges.up[id]
 local cx = e.cx e.cx = "client" e.signal(e.unwrap(h.prompt), "PromptShown"):Fire(roblox.Enum.ProximityPromptInputType.Touch) e.cx = cx run(0.1)
 local gui = e.unwrap(e.player:FindFirstChild("PlayerGui")):FindFirstChild("Ask")

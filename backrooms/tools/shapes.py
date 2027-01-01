@@ -81,8 +81,10 @@ def write(S, glb, js):
     def put(a, kind, target, **o):
         nonlocal raw
         raw += b'\0' * (-len(raw) % 4); views.append(dict(buffer=0, byteOffset=len(raw), byteLength=a.nbytes, target=target)); raw += a.tobytes(); acc.append(dict(bufferView=len(views) - 1, componentType=5125 if a.dtype == np.uint32 else 5126, count=len(a) if a.ndim > 1 else a.size, type=kind, **o)); return len(acc) - 1
+    # Roblox turns whatever it is given half round, so that its front is at -z: it gets them turned half round already (tests/way.py)
+    TURN = np.array([-1, 1, -1], 'f4')
     for k, s in S.items():
-        q = s.P - s.mid.astype('f4'); at = dict(POSITION=put(q, 'VEC3', 34962, min=q.min(0).tolist(), max=q.max(0).tolist()), NORMAL=put(s.N, 'VEC3', 34962), TEXCOORD_0=put(s.T, 'VEC2', 34962))
+        q = (s.P - s.mid.astype('f4')) * TURN; at = dict(POSITION=put(q, 'VEC3', 34962, min=q.min(0).tolist(), max=q.max(0).tolist()), NORMAL=put(s.N * TURN, 'VEC3', 34962), TEXCOORD_0=put(s.T, 'VEC2', 34962))
         meshes.append(dict(name=k, primitives=[dict(attributes=at, indices=put(s.I.reshape(-1), 'SCALAR', 34963))])); nodes.append(dict(name=k, mesh=len(meshes) - 1))
     g = json.dumps(dict(asset=dict(version='2.0'), scene=0, scenes=[dict(nodes=list(range(len(nodes))))], nodes=nodes, meshes=meshes, accessors=acc, bufferViews=views, buffers=[dict(byteLength=len(raw))])).encode(); g += b' ' * (-len(g) % 4); raw += b'\0' * (-len(raw) % 4)
     open(glb, 'wb').write(struct.pack('<4sIII4s', b'glTF', 2, 28 + len(g) + len(raw), len(g), b'JSON') + g + struct.pack('<I4s', len(raw), b'BIN\0') + raw)

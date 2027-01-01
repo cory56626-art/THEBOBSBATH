@@ -381,15 +381,26 @@ local function make(px: number, pz: number): Piece
 		end
 		change(2 + math.floor(d() * 2), CRAWL)
 		change(1 + math.floor(d() * 2.5), HALFWALL)
-		-- some of the ways from one room to the next have a door in them, down a hallway most
+		-- now and then there is a door, never more than three in a piece and never two close together: between a hallway and a room if there is such a place
 		d = dice(px, pz, 33)
-		local beside = { va and va - 1 or -1, va or -1, ha and ha - 1 or -1, ha or -1 }
+		local many = math.floor(d() * 2.8 + 0.45)
+		local ways: { { number } } = {} -- squares along x and z, 1 if it is in V, and how much it wants one
 		for i = 0, N - 1 do
 			for j = 0, N - 1 do
 				local k = i * N + j + 1
-				local v, h = d(), d()
-				if i < N - 1 and V[k] == GAP and v < ((i == beside[1] or i == beside[2]) and 0.55 or 0.2) then V[k] = LEAF end
-				if j < N - 1 and H[k] == GAP and h < ((j == beside[3] or j == beside[4]) and 0.55 or 0.2) then H[k] = LEAF end
+				if i < N - 1 and V[k] == GAP then table.insert(ways, { i + 0.5, j, 1, k, d() + ((i + 1 == va or i == va) and 1 or 0) }) end
+				if j < N - 1 and H[k] == GAP then table.insert(ways, { i, j + 0.5, 0, k, d() + ((j + 1 == ha or j == ha) and 1 or 0) }) end
+			end
+		end
+		table.sort(ways, function(a, b) return a[5] > b[5] end)
+		local have: { { number } } = {}
+		for _, w in ways do
+			if #have >= many then break end
+			local free = true
+			for _, o in have do if (o[1] - w[1]) ^ 2 + (o[2] - w[2]) ^ 2 < 16 then free = false end end
+			if free then
+				table.insert(have, w)
+				if w[3] == 1 then V[w[4]] = LEAF else H[w[4]] = LEAF end
 			end
 		end
 	end
