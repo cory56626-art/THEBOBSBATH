@@ -1,9 +1,10 @@
 -- lune run tests/light.luau : how bright floors, walls and ceilings come out on the screen, 0 to 255, with every lamp that reaches them.
--- The light is Roblox's Realistic since version 145: a lamp lights only what faces it, never the ceiling it hangs from.  Roblox does not say how strong its lamps are, and
--- this has NOT been measured yet, only reckoned from the old light (Soft), which was.  So it is tried with lamps half as strong and twice as strong as we think:
--- even then nothing may burn out and nothing may drown.  That is why about half the light everywhere is the even one that comes from nowhere (ambient).
+-- The light is Roblox's Realistic: a lamp lights only what faces it, never the ceiling it hangs from.  Roblox does not say how strong its lamps are, and this has NOT been measured,
+-- only reckoned from the old light (Soft), which was.  So it is tried with lamps half as strong and twice as strong as we think.
+-- In the yellow rooms the lamps do nearly everything: light under them, dim between them, dark where they are dead, and next to nothing when the power is off.
 local load = require("./load")
-local Place, Pools, Rooms, Street = load("shared/Place"), load("shared/Pools"), load("shared/Rooms"), load("shared/Street")
+local Place, Pools, Rooms, Street, Power = load("shared/Place"), load("shared/Pools"), load("shared/Rooms"), load("shared/Street"), load("shared/Power")
+local DRY, WIDE, NIGHT = 0.312, 0.272, 0.38 -- client Mood
 local Glow = load("shared/Glow")
 local function linear(v) return v <= 0.04045 and v / 12.92 or ((v + 0.055) / 1.055) ^ 2.4 end
 local function screen(v) return v >= 1 and 255 or math.floor(255 * (v <= 0.0031308 and v * 12.92 or 1.055 * v ^ (1 / 2.4) - 0.055)) end
@@ -27,17 +28,17 @@ local function bright(ambient, tile, x, y, z, nx, ny, nz, strong)
 	return sum * linear(tile / 255)
 end
 -- the green of the pictures (tools/materials.py), on average
-local YELLOW = { ambient = 0.6, floor = 125, wall = 183, ceiling = 222, over = 2 ^ 0.1 }
+local OVER = 2 ^ 0.1
 local POOL = { ambient = Glow.ambient[2], floor = Glow.tile[2], wall = Glow.tile[2], ceiling = Glow.tile[2], over = 1 }
 local ok = true
 for _, strong in { 0.5, 1, 2 } do
-	for i = 0, #Pools.areas do
-		local of, a = i == 0 and YELLOW or POOL, Pools.areas[i] or { 300, 300, 700, 700 }
+	for i = 1, #Pools.areas do
+		local of, a = POOL, Pools.areas[i]
 		math.randomseed(4)
 		local t = { floor = {}, wall = {}, ceiling = {} }
 		while #t.floor < 1200 do
 			local x, z = math.random() * (a[3] - a[1]) + a[1], math.random() * (a[4] - a[2]) + a[2]
-			if (i == 0) ~= (Pools.floor(x, z) ~= nil) then
+			if Pools.floor(x, z) ~= nil then
 				table.insert(t.floor, of.over * bright(of.ambient, of.floor, x, 0, z, 0, 1, 0, strong))
 				local s = math.random(4)
 				table.insert(t.wall, of.over * bright(of.ambient, of.wall, x, 1 + math.random() * 7, z, s == 1 and 1 or s == 2 and -1 or 0, 0, s == 3 and 1 or s == 4 and -1 or 0, strong))
@@ -51,8 +52,38 @@ for _, strong in { 0.5, 1, 2 } do
 			table.insert(words, string.format("%s %3d %3d %3d", k, q(0.02), q(0.5), q(0.98)))
 			if q(0.5) > 250 or q(0.5) < 120 or strong == 1 and (q(0.98) > 247 or q(0.5) < 135 or q(0.5) > 210) then ok = false words[#words] ..= " <- WRONG" end
 		end
-		print(string.format("lamps x%.1f  %-8s %s", strong, i == 0 and "yellow" or Pools.plans[i].name, table.concat(words, "   ")))
+		print(string.format("lamps x%.1f  %-8s %s", strong, Pools.plans[i].name, table.concat(words, "   ")))
 	end
+end
+-- the yellow rooms: on the floor and the walls, where it is light (Power.level), half dark, dark, and with the power off.  Lowest allowed, middle from and to, highest allowed
+for _, strong in { 0.5, 1, 2 } do
+	math.randomseed(4)
+	local t = { light = {}, dim = {}, dark = {}, off = {} }
+	for _ = 1, 9000 do
+		local x, z = 20 + math.random() * 1400, 20 + math.random() * 1400
+		if Pools.floor(x, z) or Street.inside(x, z) then continue end
+		local lit, s = Power.level(x, z), math.random(4)
+		local k = lit > 0.85 and "light" or lit > 0.25 and lit < 0.7 and "dim" or lit < 0.03 and "dark"
+		if not k then continue end
+		local function at(ambient, lamps)
+			local wall = OVER * bright(ambient, 183, x, 1 + math.random() * 7, z, s == 1 and 1 or s == 2 and -1 or 0, 0, s == 3 and 1 or s == 4 and -1 or 0, lamps)
+			return wall, OVER * bright(ambient, 125, x, 0, z, 0, 1, 0, lamps)
+		end
+		local a, b = at(DRY * (NIGHT + (1 - NIGHT) * lit), strong)
+		table.insert(t[k], a) table.insert(t[k], b)
+		a, b = at(DRY * NIGHT, 0)
+		table.insert(t.off, a) table.insert(t.off, b)
+	end
+	local words = {}
+	for _, w in { { "light", 60, 120, 205, 250 }, { "dim", 25, 50, 150, 240 }, { "dark", 8, 14, 45, 200 }, { "off", 8, 10, 28, 40 } } do
+		local list = t[w[1]]
+		table.sort(list)
+		local lo, mid, hi = screen(list[math.ceil(#list * 0.02)]), screen(list[#list // 2]), screen(list[math.ceil(#list * 0.98)])
+		local bad = strong == 1 and (lo < w[2] or mid < w[3] or mid > w[4] or hi > w[5])
+		if bad then ok = false end
+		table.insert(words, string.format("%s %d %d %d%s", w[1], lo, mid, hi, bad and " <- WRONG" or ""))
+	end
+	print(string.format("lamps x%.1f  yellow: %s", strong, table.concat(words, "   ")))
 end
 -- the street and the yard: dark between the lamps, but never so dark that you can't see where you walk, and nothing burnt out right under one
 do
@@ -61,10 +92,10 @@ do
 	for _, strong in { 0.5, 1, 2 } do
 		local words = {}
 		for _, of in {
-			{ "street carpet", 0.53, 163, function() return A[1] + 88 + math.random() * 50, A[2] + 6 + math.random() * 276 end, 2 ^ 0.1, 90, 90, 254 },
-			{ "asphalt", 0.53, 78, function() return A[1] + 62 + math.random() * 20, A[2] + 6 + math.random() * 276 end, 2 ^ 0.1, 40, 60, 200 },
-			{ "path", 0.6, 130, function() return Y[1] + 52 + math.random() * 40, Y[2] + 2 + math.random() * 22 end, 2 ^ 0.1, 90, 120, 240 },
-			{ "house", 0.6, 163, function() return Y[1] + 2 + math.random() * 90, Y[2] + 59.2 end, 2 ^ 0.1, 110, 130, 244, wall = true },
+			{ "street carpet", WIDE, 163, function() return A[1] + 88 + math.random() * 50, A[2] + 6 + math.random() * 276 end, 2 ^ 0.1, 35, 40, 254 },
+			{ "asphalt", WIDE, 78, function() return A[1] + 62 + math.random() * 20, A[2] + 6 + math.random() * 276 end, 2 ^ 0.1, 18, 30, 200 },
+			{ "path", DRY, 130, function() return Y[1] + 52 + math.random() * 40, Y[2] + 2 + math.random() * 22 end, 2 ^ 0.1, 35, 60, 240 },
+			{ "house", DRY, 163, function() return Y[1] + 2 + math.random() * 90, Y[2] + 59.2 end, 2 ^ 0.1, 40, 60, 244, wall = true },
 		} do
 			local t = {}
 			for _ = 1, 1500 do

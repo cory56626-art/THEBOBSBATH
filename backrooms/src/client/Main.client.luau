@@ -35,6 +35,7 @@ local Prints = require(Client:WaitForChild("Prints"))
 local Feet = require(Client:WaitForChild("Feet"))
 local Torch = require(Client:WaitForChild("Torch"))
 local Others = require(Client:WaitForChild("Others"))
+local Power = require(Shared:WaitForChild("Power"))
 local net = ReplicatedStorage:WaitForChild("Net")
 
 for _, k in { Enum.CoreGuiType.PlayerList, Enum.CoreGuiType.Health, Enum.CoreGuiType.Backpack, Enum.CoreGuiType.EmotesMenu } do
@@ -56,6 +57,11 @@ local TOUCH = 3.4
 
 Legs.load(Screen.button, Screen.running)
 local click = Torch.load(Screen.light, Screen.lighting, Legs.pressed, function(on: boolean, pitch: number, tired: number) aim:FireServer(on, pitch, tired) end)
+
+-- which pieces have electricity
+local function wired() Power.read(net:GetAttribute("Power") or "", os.clock()) end
+net:GetAttributeChangedSignal("Power"):Connect(wired)
+Power.read(net:GetAttribute("Power") or "", -99)
 
 -- everything he needs is on your device before you wake up, so he never shows up half loaded
 do
@@ -152,7 +158,7 @@ local go = net:WaitForChild("Go") :: any
 if places then
 	Menu.load(places, function(i: number)
 		if held then return end
-		if places[i] ~= "Remainder, now" then fresh = os.clock() end -- black, and it comes back up when you are there
+		if places[i] ~= "Remainder, now" and not places[i]:find("^Blackout") then fresh = os.clock() end -- black, and it comes back up when you are there
 		go:FireServer(i)
 	end, function(name: string)
 		Lamps.turned = name == "Darker" and 0.55 or name == "Brighter" and 1.7 or 1
@@ -319,7 +325,7 @@ RunService:BindToRenderStep("Tape", Enum.RenderPriority.Camera.Value + 1, functi
 	Lamps.step(os.clock(), dt, eyeWas, jump)
 	Mood.step(os.clock(), dt, eyeWas, jump, h ~= nil and h.off)
 	Glass.step(eyeWas)
-	Ears.away(Mood.hush)
+	Ears.away(Mood.hush, Mood.hum)
 	Prints.step(serverNow)
 
 	-- too much for this device? then fewer lamps

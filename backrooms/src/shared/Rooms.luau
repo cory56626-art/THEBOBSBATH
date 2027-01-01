@@ -140,6 +140,12 @@ local function street(px: number, pz: number): Piece
 	return { walls = walls, pillars = pillars, low = Street.low(px, pz), lamps = lamps, V = V, H = H, style = "street" }
 end
 
+-- a few pieces have no electricity at all, and never will
+function Rooms.dead(px: number, pz: number): boolean
+	if px < 0 or pz < 0 or px >= P or pz >= P or Pools.of(px, pz) or Street.of(px, pz) or Finds.of(px, pz) then return false end
+	return dice(px, pz, 30)() < 0.13
+end
+
 local STYLES = { { "rooms", 4 }, { "big", 3.2 }, { "open", 2.2 }, { "tight", 1.4 }, { "halls", 1.2 }, { "across", 1.2 } }
 
 local function make(px: number, pz: number): Piece
@@ -365,7 +371,15 @@ local function make(px: number, pz: number): Piece
 
 	if yard then table.insert(pillars, Street.pillar) end
 
-	-- a lamp in every square, lined up with the ceiling panels.  0 dead, 1 lit, 2 flickers
+	-- a lamp in every square, lined up with the ceiling panels.  0 dead, 1 lit, 2 flickers.  Here and there all of them over a whole corner are dead
+	local dead, d = Rooms.dead(px, pz), dice(px, pz, 31)
+	local dark: { { number } } = {}
+	for _ = 1, (yard or find) and 0 or math.floor(d() * 3.7) do table.insert(dark, { d() * N, d() * N, 1.8 + d() * 2 }) end
+	local function gone(i: number, j: number): boolean
+		if dead then return true end
+		for _, c in dark do if (i + 0.5 - c[1]) ^ 2 + (j + 0.5 - c[2]) ^ 2 < c[3] * c[3] and d() < 0.9 then return true end end
+		return false
+	end
 	for i = 0, N - 1 do
 		for j = 0, N - 1 do
 			local q = r()
@@ -373,7 +387,7 @@ local function make(px: number, pz: number): Piece
 			local x, z = x0 + (i + 0.5) * C, z0 + (j + 0.5) * C
 			local here = within(i, j) and (find :: any).lit(i - (find :: any).i0, j - (find :: any).j0)
 			if here == -1 then continue end -- no lamp there at all
-			table.insert(lamps, { (math.floor(x / 3.6) + 0.5) * 3.6, (math.floor(z / 1.8) + 0.5) * 1.8, here or q < (k and 0.30 or 0.17) and (yard and j < Street.rows and 1 or 0) or q < (k and 0.36 or 0.23) and 2 or 1 })
+			table.insert(lamps, { (math.floor(x / 3.6) + 0.5) * 3.6, (math.floor(z / 1.8) + 0.5) * 1.8, here or gone(i, j) and 0 or q < (k and 0.34 or 0.24) and (yard and j < Street.rows and 1 or 0) or q < (k and 0.41 or 0.31) and 2 or 1 })
 		end
 	end
 	if yard then for _, l in Street.lamps(pz) do table.insert(lamps, l) end end

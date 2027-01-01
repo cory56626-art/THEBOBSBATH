@@ -66,6 +66,8 @@ Every copy of a body is in the collision group Ghost, which the server sets up a
 ## Walking and running
 `src/client/Legs.luau` decides: Shift while it is held, the Run button or a gamepad's left stick until you stand still. Roblox also tells a button about a finger that only slides over it while you look around, so a finger counts only if it came down on the button. Opening the chat or leaving the game lets go of everything. Every 15 seconds the notes get a line with how much you ran, the fastest you really moved and how often a finger slid over the button: anything over about 24 means something is wrong.
 
+Every piece of the building has its own electricity (`src/shared/Power.luau`). `src/server/Switch.luau` decides when it fails, `src/server/Boxes.luau` hangs up the breaker boxes. Where it is dark Remainder only sees you from 15 studs, unless your flashlight is on. Three of four times he brings a blackout with him, and it follows you. `tests/power.luau` and `tests/play/dark.luau` check all this, `tests/light.luau` how bright things come out.
+
 One clock drives your legs, arms, head and steps (`Gait.luau`), and everybody else sees the same walk on you (`Others.luau`, which takes over from Roblox's own animations). Your hands only come into the picture at the front of each swing.
 
 The flashlight (F, Y on a gamepad, or the button) has no battery. `Torch.luau` holds it in your right hand and tells the server, so others see yours. `tests/play/body.luau` checks how much of the picture your arms and the flashlight fill.

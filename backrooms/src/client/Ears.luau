@@ -257,9 +257,10 @@ function Ears.quiet(on: boolean)
 	silent = on
 	hum.Volume = on and 0 or 0.05
 end
--- the lamps in the pool rooms and in the courtyard don't hum.  wet: how far in you are, 0 to 1
-function Ears.away(wet: number)
-	hum.Volume = silent and 0 or 0.05 * (1 - wet)
+-- it is the lamps that hum.  away: how far in you are where they don't (the pool rooms, the courtyard), 0 to 1.  lamps: how many of the ones round you are on.  It runs down as they die
+function Ears.away(away: number, lamps: number)
+	hum.Volume = silent and 0 or 0.05 * (1 - away) * lamps
+	hum.PlaybackSpeed = 0.45 + 0.55 * math.sqrt(lamps)
 end
 
 Ears.state = function() return { wall = wall, cut = cut, tail = tail, playing = playing, eq = eq, run = run, walk = walk, prowl = prowl, scream = scream, last = ringing, kill = kill, drag = drag, stomp = stomp } end

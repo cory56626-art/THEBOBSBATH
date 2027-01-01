@@ -28,6 +28,7 @@ function Roam.new(random: any)
 		random = random,
 		due = {} :: { [number]: number }, -- from when on he may come for each of them
 		look = 0, alone = nil :: number?, to = nil :: any,
+		before = nil :: ((any, number) -> number)?, cued = nil :: number?, -- asked once when he is about to come for somebody: how many seconds he should wait (Switch turns the lights off)
 		came = nil :: number?, till = 0, tries = 0, last = 0, -- this visit: since when, until when, how many other spots he tried, when he was last near anybody
 		hunted = {} :: { [number]: boolean }, close = {} :: { [number]: boolean },
 	}, Roam)
@@ -51,7 +52,7 @@ function Roam:over(now: number)
 	for id in self.hunted do self.due[id] = now + self.random:NextNumber(Roam.AFTER[1], Roam.AFTER[2]) end
 	table.clear(self.close)
 	table.clear(self.hunted)
-	self.came, self.to, self.alone = nil, nil, nil
+	self.came, self.to, self.alone, self.cued = nil, nil, nil, nil
 end
 
 -- called all the time; time: seconds it may think this once.  true: he has gone away, and somebody has to put him somewhere far off (Brain:gone)
@@ -97,13 +98,17 @@ function Roam:step(him: any, now: number, people: { any }, time: number): boolea
 	end
 	self.alone = self.alone or now
 	if now - self.alone < 1 then return false end
+	if to and ready and not here and self.before then
+		if not self.cued then self.cued = now + self.before(who, now) end
+		if now < self.cued :: number then return false end
+	end
 	if to and ready then
 		self.to = nil
 		local d = (who.x - to.x) ^ 2 + (who.z - to.z) ^ 2
 		if d < (TO + 24) ^ 2 and hidden(to.x, to.z, people, 74) then
 			local a, off = self.random:NextNumber(0, 2 * math.pi), self.random:NextNumber(0, VAGUE)
 			him:elsewhere(to.x, to.z, now, who.x + (who.vx or 0) * 2 + math.cos(a) * off, who.z + (who.vz or 0) * 2 + math.sin(a) * off, self.random:NextNumber(0, 1) < WAITS)
-			self.alone, self.last = nil, now
+			self.alone, self.last, self.cued = nil, now, nil
 			if here then self.tries += 1 end
 			return false
 		end

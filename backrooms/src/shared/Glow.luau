@@ -1,7 +1,7 @@
 --!strict
 -- How much light every lamp gives.  In one place, so tests/light.luau can add them all up.
--- About half of the light is the even one that comes from nowhere (ambient; for the yellow rooms it is in Mood), and the lamps do the rest: Roblox does not
--- say how strong a lamp is in its Realistic light, and this way the picture holds even if we are wrong by half.
+-- The lamps do nearly all of it.  The even light that comes from nowhere (ambient; for the yellow rooms it is in Mood) is only what you see by where no lamp reaches,
+-- and it goes down with the lamps round you.  Until version 155 it was half of all the light there was, and the user found everything far too bright and nothing dark.
 local Rooms = require(script.Parent.Rooms)
 
 export type Glow = { y: number, power: number, range: number, color: { number }, far: number, deep: boolean?, cone: { number }?, round: boolean? }
@@ -11,7 +11,7 @@ local Glow = {
 }
 local function of(_: any, l: any): Glow
 	if l.glow then return { y = l.y, power = l.glow.power, range = l.glow.range, color = l.glow.color, far = l.glow.far, round = l.glow.round } end -- in one of the places to find (Finds)
-	if not l.y then return { y = Rooms.height, power = 0.36, range = 30, color = { 1, 0.955, 0.84 }, far = 1 } end
+	if not l.y then return { y = Rooms.height, power = 0.42, range = 30, color = { 1, 0.955, 0.84 }, far = 1 } end
 	if l.post then return { y = l.y, power = 1.55, range = 44, color = { 1, 0.965, 0.86 }, far = 3.4, cone = { 0.6, 0.9 } } end -- a street lamp: a round pool of light under it, and dark between them
 	if l.lantern then return { y = l.y, power = 0.7, range = 15, color = { 1, 0.7, 0.36 }, far = 1.2, round = true } end
 	if l.deep then return { y = l.y, power = 0.4, range = 34, color = { 96 / 255, 226 / 255, 214 / 255 }, far = 1, deep = true } end

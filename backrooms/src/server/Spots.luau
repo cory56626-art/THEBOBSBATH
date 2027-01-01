@@ -6,7 +6,7 @@ local Pools = require(Shared:WaitForChild("Pools"))
 local Street = require(Shared:WaitForChild("Street"))
 local Finds = require(Shared:WaitForChild("Finds"))
 
-export type Spot = { name: string, x: number?, z: number?, yaw: number?, him: boolean? }
+export type Spot = { name: string, x: number?, z: number?, yaw: number?, him: boolean?, dark: string? }
 local Spots = { list = {} :: { Spot }, beyond = {} :: { Spot } }
 
 -- the plan (PoolMaps), the square in it, and which way you look: 0 up the plan, 90 left, -90 right
@@ -39,6 +39,8 @@ place("The arches", "arches", 15, 90, -2)
 place("The pile", "heap", 45, 67, 0)
 place("The courtyard", "court", 42, 137.5, 0)
 table.insert(Spots.list, { name = "Remainder, now", him = true }) -- you stay where you are, and he comes
+table.insert(Spots.list, { name = "Blackout here", dark = "here" })
+table.insert(Spots.list, { name = "Blackout everywhere", dark = "all" })
 -- where the green light can take you
 for _, s in Spots.list do
 	if s.name == "The arches" or s.name == "The pile" or s.name == "The courtyard" or s.name == "The street" or s.name == "Big hall" or s.name == "Column forest" then table.insert(Spots.beyond, s) end

@@ -9,15 +9,18 @@ local Beat = require(Shared:WaitForChild("Shared"):WaitForChild("Beat"))
 local Pace = require(Shared:WaitForChild("Shared"):WaitForChild("Pace"))
 local Kill = require(Shared:WaitForChild("Shared"):WaitForChild("Kill"))
 local Look = require(Shared:WaitForChild("Shared"):WaitForChild("Look"))
+local Power = require(Shared:WaitForChild("Shared"):WaitForChild("Power"))
 local Ways = require(script.Parent:WaitForChild("Ways"))
 local Mind = require(script.Parent:WaitForChild("Mind"))
 
-export type Person = { id: number, x: number, z: number, speed: number, vx: number?, vz: number?, wet: boolean? } -- wet: in a pool room, where he doesn't look and doesn't go
+-- wet: in a pool room, where he doesn't look and doesn't go.  lit: how light it is where they are, 0 to 1 (Power).  torch: their flashlight is on, and he sees that from anywhere
+export type Person = { id: number, x: number, z: number, speed: number, vx: number?, vz: number?, wet: boolean?, lit: number?, torch: boolean? }
 
 local Brain = {}
 Brain.__index = Brain
 
 local SEES = 200 -- studs, down a long hallway
+local DARK, AFTER = 15, 27 -- and when you are somewhere pitch dark; and the same while he runs after you
 local TOUCHES = 4 -- this close behind him you are against his back
 local KNOWS = 2 -- seconds he still knows where you are after you turn a corner: he saw which way you went.  About as long as it takes him to get to that corner
 local TRUSTS = 5.6 -- then he works out which way you must have gone, runs there, looks, and tries the next likeliest.  This long blind: he has lost you
@@ -71,10 +74,16 @@ function Brain:faces(now: number): number
 	return self.yaw + Look.at(self.mode, now - self.since, self.count)
 end
 
+-- from how far off he can see somebody there
+local function reach(lit: number, near: number): number
+	local v = math.clamp((lit - 0.08) / 0.4, 0, 1)
+	return near + (SEES - near) * v * v
+end
 function Brain:sees(p: Person, now: number): boolean
 	local dx, dz = p.x - self.x, p.z - self.z
 	local d = math.sqrt(dx * dx + dz * dz)
 	if d > SEES or p.wet then return false end
+	if d > DARK and not p.torch and p.lit and d > reach(p.lit, self.mode == "run" and p.id == self.who and AFTER or DARK) then return false end
 	if d > TOUCHES and self.mode ~= "run" and math.abs(wrap(toward(dx, dz) - self:faces(now))) > Look.SIDE then return false end
 	return Place.clear(self.x, self.z, p.x, p.z)
 end
@@ -271,7 +280,7 @@ function Brain:tracks(now: number)
 		if p.t <= self.track then return end
 		local dx, dz = p.x - self.x, p.z - self.z
 		local d = math.sqrt(dx * dx + dz * dz)
-		if d < TRACKS and (d < TOUCHES or math.abs(wrap(toward(dx, dz) - self:faces(now))) < Look.SIDE) and Place.clear(self.x, self.z, p.x, p.z) then
+		if d < TRACKS and (d < DARK or d < reach(Power.about(p.x, p.z), DARK)) and (d < TOUCHES or math.abs(wrap(toward(dx, dz) - self:faces(now))) < Look.SIDE) and Place.clear(self.x, self.z, p.x, p.z) then
 			local here = Ways.at(self.x, self.z)
 			local new = self.track < now - 60
 			self.track, self.clue = p.t, now
@@ -351,6 +360,9 @@ function Brain:step_(now: number, dt: number, people: { Person })
 				self.mind:strike(here, function(m: number): boolean
 					if m == here then return true end
 					if not Ways.sees(here, m) or Ways.far(here, m) > SEES then return false end
+					-- where it is dark he can't say nobody is there
+					local away = math.sqrt((Ways.x[m] - x) ^ 2 + (Ways.z[m] - z) ^ 2)
+					if away > DARK and away > reach(Power.about(Ways.x[m], Ways.z[m]), DARK) then return false end
 					if mode == "run" then return true end
 					local dx, dz = Ways.x[m] - x, Ways.z[m] - z
 					return dx * dx + dz * dz < 36 or math.abs(wrap(toward(dx, dz) - yaw)) < Look.SIDE
@@ -365,6 +377,9 @@ function Brain:step_(now: number, dt: number, people: { Person })
 			if p.id == self.who then prey = p end
 		end
 		local blind = now - self.seenAt
+		-- in the dark he loses you sooner
+		local black = prey ~= nil and not prey.torch and (prey.lit or 1) < 0.1
+		local KNOWS, TRUSTS = black and KNOWS * 0.5 or KNOWS, black and TRUSTS * 0.6 or TRUSTS
 		if prey and not prey.wet and blind < KNOWS then self.lx, self.lz, self.lvx, self.lvz = prey.x, prey.z, prey.vx or 0, prey.vz or 0 end
 		if not prey then
 			self.who, self.checks = 0, false

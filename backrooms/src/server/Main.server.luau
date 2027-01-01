@@ -20,6 +20,9 @@ local Pools = require(Shared:WaitForChild("Pools"))
 local Street = require(Shared:WaitForChild("Street"))
 local Finds = require(Shared:WaitForChild("Finds"))
 local Wet = require(Shared:WaitForChild("Wet"))
+local Power = require(Shared:WaitForChild("Power"))
+local Switch = require(script.Parent:WaitForChild("Switch"))
+local Boxes = require(script.Parent:WaitForChild("Boxes"))
 
 -- what the copies of people's bodies (client Limp) are made of: it goes through everything
 PhysicsService:RegisterCollisionGroup("Ghost")
@@ -49,9 +52,10 @@ local rooms = Instance.new("Folder")
 rooms.Name = "Rooms"
 Build(rooms)
 rooms.Parent = workspace
+net:SetAttribute("Power", Power.text()) -- which pieces have electricity
 net.Parent = ReplicatedStorage
 
-type Life = { tape: number, awake: boolean, since: number, far: number, feet: Wet.Feet, ended: Vector3, moved: number, door: number }
+type Life = { tape: number, awake: boolean, since: number, far: number, feet: Wet.Feet, ended: Vector3, moved: number, door: number, lit: number, looked: number }
 local prints: { Wet.Print } = {} -- the ones that haven't dried, oldest first
 local lives: { [Player]: Life } = {}
 local random = Random.new()
@@ -59,6 +63,8 @@ local first
 repeat first = Place.spot(random:NextInteger(12, Place.squares - 13), random:NextInteger(12, Place.squares - 13)) until not Place.wet(first[1], first[2])
 local him = Brain.new(first[1], first[2], random:NextNumber(-3, 3), workspace:GetServerTimeNow(), random)
 local roam = Roam.new(random)
+local switch = Switch.new(random, workspace:GetServerTimeNow())
+roam.before = function(p: any, now: number): number return switch:before(p, now) end
 repeat until Ways.warm(him.x, him.z, 0.1) -- he knows his way about where he stands before anybody is here
 
 -- Most of the time he isn't here: he stands in the corner of the building farthest from everybody, without a sound, and nobody can get to him.
@@ -187,7 +193,7 @@ end
 
 local function joined(player: Player)
 	if lives[player] then return end
-	lives[player] = { tape = 0, awake = false, since = 0, far = 0, feet = Wet.new(), ended = Vector3.zero, moved = 0, door = 0 }
+	lives[player] = { tape = 0, awake = false, since = 0, far = 0, feet = Wet.new(), ended = Vector3.zero, moved = 0, door = 0, lit = 1, looked = 0 }
 	Tapes.open(player)
 	Best.open(player)
 	wake(player)
@@ -198,6 +204,7 @@ Players.PlayerRemoving:Connect(function(p)
 	local life = lives[p]
 	if life then Tapes.write(p, away and "left, he wasn't here" or string.format("left, he was %.0f studs away (%s)", life.far, him.mode)) end
 	lives[p] = nil
+	switch:forget(p.UserId)
 	looks[p] = nil
 	aimed[p] = nil
 	Best.close(p)
@@ -252,6 +259,12 @@ touch.OnServerEvent:Connect(function(player: Player, x: unknown, z: unknown, yaw
 	him:catch(player.UserId, fx, fz, fyaw, workspace:GetServerTimeNow())
 end)
 
+Boxes.build(rooms, function(player: Player, k: number)
+	local life, root, b = lives[player], rootOf(player), Power.box(k)
+	if not life or not life.awake or not root or not b or (root.Position.X - b.x) ^ 2 + (root.Position.Z - b.z) ^ 2 > 14 * 14 then return end
+	if switch:fix(k, workspace:GetServerTimeNow()) then Tapes.write(player, "threw a breaker") end
+end)
+
 -- to another place in the building, all of a sudden.  why: "fell", "door", or nothing for the test menu
 local function send(player: Player, life: Life, at: Vector3, yaw: number?, why: string?)
 	local body = player.Character
@@ -281,6 +294,11 @@ go.OnServerEvent:Connect(function(player: Player, which: unknown)
 	local life, spot, body = lives[player], Spots.list[which], player.Character
 	if not life or not life.awake or not spot or not body or not rootOf(player) then return end
 	Tapes.write(player, "test menu: " .. spot.name)
+	if spot.dark then
+		local now, p = workspace:GetServerTimeNow(), (rootOf(player) :: BasePart).Position
+		if spot.dark == "here" then switch:area(p.X, p.Z, now, 60) else switch:everywhere(now) end
+		return
+	end
 	if spot.him then
 		-- no waiting for him this once
 		roam:spare(player.UserId, workspace:GetServerTimeNow())
@@ -303,7 +321,7 @@ aim.OnServerEvent:Connect(function(player: Player, on: unknown, pitch: unknown, 
 	body:SetAttribute("Tired", math.clamp(tired, 0, 1))
 end)
 
-local count, sent, studied = him.count, 0, false
+local count, sent, studied, powered = him.count, 0, false, Power.version
 local beat = workspace:GetServerTimeNow()
 local packet = buffer.create(20)
 RunService.Heartbeat:Connect(function()
@@ -326,12 +344,21 @@ RunService.Heartbeat:Connect(function()
 		-- a few seconds to look around before he can find you
 		if life.awake and root and now - life.since > 4 then
 			local p, v = root.Position, root.AssemblyLinearVelocity
-			table.insert(people, { id = player.UserId, x = p.X, z = p.Z, speed = math.sqrt(v.X * v.X + v.Z * v.Z), vx = v.X, vz = v.Z, wet = Place.wet(p.X, p.Z) })
+			if now > life.looked then life.looked, life.lit = now + 0.2, Power.level(p.X, p.Z) end
+			table.insert(people, { lit = life.lit, torch = (player.Character :: Model):GetAttribute("Light") == true, id = player.UserId, x = p.X, z = p.Z, speed = math.sqrt(v.X * v.X + v.Z * v.Z), vx = v.X, vz = v.Z, wet = Place.wet(p.X, p.Z) })
 			by[player.UserId] = player
 			life.far = math.sqrt((p.X - him.x) ^ 2 + (p.Z - him.z) ^ 2)
 		end
 	end
 	if not studied then studied = Ways.study(0.004) end
+	switch:step(now, people)
+	if Power.version ~= powered then
+		powered = Power.version
+		net:SetAttribute("Power", Power.text())
+		Boxes.show()
+	end
+	for _, line in switch.news do Tapes.all(line) end
+	table.clear(switch.news)
 	if next(lives) == nil then
 		if not away then
 			-- everybody has gone, and so has he
@@ -354,6 +381,7 @@ RunService.Heartbeat:Connect(function()
 	end
 	if roam:step(him, now, people, 0.0015) then
 		away = true
+		switch:over()
 		hide(people)
 		him:gone(him.x, him.z, now)
 	end

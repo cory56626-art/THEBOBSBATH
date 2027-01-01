@@ -3,17 +3,18 @@
 -- If your device can't keep up it lights fewer of them, and stops their shadows, by itself.  Some lamps flicker.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Place = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Place"))
+local Power = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Power"))
 
 local Lamps = { ease = 1, lit = 0, turned = 1 } -- turned: up or down, from the owner's test menu
 local REACH, SHADOWS = { 100, 78, 58, 44 }, { 9, 5, 2, 0 }
 local MOST = 38 -- lit at once.  On a wide open floor the furthest ones give way
 local ALWAYS = 26 -- this close, its light can come round a corner
-type Lamp = { part: BasePart, glow: SurfaceLight, bad: boolean, seed: number, x: number, z: number, d: number, want: number, now: number, fresh: boolean, bright: number, far: number, lens: ImageLabel?, halo: ImageLabel? }
+type Lamp = { part: BasePart, glow: SurfaceLight, bad: boolean, seed: number, x: number, z: number, d: number, want: number, now: number, fresh: boolean, bright: number, far: number, lens: ImageLabel?, halo: ImageLabel?, piece: number, own: number, power: number, color: Color3, shown: number }
 local all: { Lamp } = {}
 local near: { Lamp } = {}
 local turn, again = 0, 0
-local WARM, OUT = Color3.fromRGB(255, 247, 226), Color3.fromRGB(96, 92, 80)
 local DARK = Color3.new(0.24, 0.23, 0.2)
+local NIGHT = Color3.new(0.022, 0.021, 0.019) -- the lamp itself while there is no electricity
 
 -- lamps come and go with the walls around you (Halls)
 function Lamps.add(p: BasePart)
@@ -21,7 +22,7 @@ function Lamps.add(p: BasePart)
 	if not g then return end
 	-- a lamp high up in a hall can be seen from further away (Far)
 	local face = p:FindFirstChild("Face", true)
-	local l: Lamp = { lens = face and face:FindFirstChild("Lens") :: ImageLabel?, halo = face and face:FindFirstChild("Glow") :: ImageLabel?, bright = (g :: SurfaceLight).Brightness, far = p:GetAttribute("Far") or 1, part = p, glow = g :: SurfaceLight, bad = p.Name == "Flicker", seed = math.random() * 100, x = p.Position.X, z = p.Position.Z, d = math.huge, want = 0, now = 0, fresh = true }
+	local l: Lamp = { lens = face and face:FindFirstChild("Lens") :: ImageLabel?, halo = face and face:FindFirstChild("Glow") :: ImageLabel?, bright = (g :: SurfaceLight).Brightness, far = p:GetAttribute("Far") or 1, part = p, glow = g :: SurfaceLight, bad = p.Name == "Flicker", seed = math.random() * 100, x = p.Position.X, z = p.Position.Z, d = math.huge, want = 0, now = 0, fresh = true, piece = Power.at(p.Position.X, p.Position.Z), own = math.random(), power = 1, color = p.Color, shown = 1 }
 	table.insert(all, l)
 	table.insert(near, l)
 end
@@ -30,6 +31,17 @@ function Lamps.remove(p: BasePart)
 		for i, l in list do
 			if l.part == p then table.remove(list, i) break end
 		end
+	end
+end
+
+-- how bright the lamp itself looks: 1 on, 0 no electricity
+local function show(l: Lamp, v: number)
+	if math.abs(v - l.shown) < 0.01 then return end
+	l.shown = v
+	if l.part.Transparency < 1 then l.part.Color = NIGHT:Lerp(l.color, v) end
+	if l.lens and l.halo then
+		l.lens.ImageColor3 = v < 0.02 and NIGHT or DARK:Lerp(Color3.new(1, 1, 1), v)
+		l.halo.ImageTransparency = 1 - v
 	end
 end
 
@@ -76,20 +88,17 @@ function Lamps.step(now: number, dt: number, eye: Vector3, jump: boolean?)
 			l.now = l.want
 		end
 		if l.now ~= l.want then l.now = if jump then l.want elseif l.now < l.want then math.min(l.want, l.now + dt * 3) else math.max(l.want, l.now - dt * 3) end
-		local on = l.now > 0
+		l.power = Power.glow(l.piece, l.own, now)
+		local v = l.power
+		if l.bad and v > 0 and l.now > 0 then
+			local n = math.noise(now * 1.3, l.seed) + 0.6 * math.noise(now * 11, l.seed + 9)
+			v *= n > 0.42 and 0.08 or n > 0.3 and 0.55 or 1
+		end
+		show(l, v)
+		local on = l.now > 0 and v > 0
 		if l.glow.Enabled ~= on then l.glow.Enabled = on end
 		if on then
 			lit += 1
-			local v = 1
-			if l.bad then
-				local n = math.noise(now * 1.3, l.seed) + 0.6 * math.noise(now * 11, l.seed + 9)
-				v = n > 0.42 and 0.08 or n > 0.3 and 0.55 or 1
-				l.part.Color = OUT:Lerp(WARM, v)
-				if l.lens and l.halo then
-					l.lens.ImageColor3 = DARK:Lerp(Color3.new(1, 1, 1), v)
-					l.halo.ImageTransparency = 1 - v
-				end
-			end
 			l.glow.Brightness = l.bright * v * l.now * Lamps.turned
 		end
 	end

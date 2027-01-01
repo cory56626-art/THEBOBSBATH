@@ -11,8 +11,9 @@ local Place = require(Shared:WaitForChild("Place"))
 local Pools = require(Shared:WaitForChild("Pools"))
 local Street = require(Shared:WaitForChild("Street"))
 local Finds = require(Shared:WaitForChild("Finds"))
+local Power = require(Shared:WaitForChild("Power"))
 
-local Mood = { wet = 0, street = 0, near = 0, dull = 0, find = 0, hush = 0 } -- hush: how much of the hum of the lamps is gone
+local Mood = { wet = 0, street = 0, near = 0, dull = 0, find = 0, hush = 0, lit = 1, hum = 1 } -- hush: how much of the hum of the lamps is gone for good here.  lit: how light it is where you are, the way your eyes see it.  hum: how much of it the lamps round you make
 local FAR = 70 -- studs from a doorway you can still just hear the water
 local LAPS = 6 -- how loud it is inside.  It is a very quiet recording
 -- real recordings from the sound library Roblox gives every game (Pro Sound Effects)
@@ -21,10 +22,11 @@ local DRIPS = { -- "Water Drips into Filled Bowl, Cave, Reverberant": which reco
 	{ 9126190654, 1.55, 2.15, 0.35 }, { 9126190654, 3.80, 4.44, 0.5 }, { 9126190654, 4.44, 5.15, 1.1 }, { 9126190654, 5.75, 7.3, 1.0 },
 	{ 9126190860, 3.23, 3.85, 0.5 }, { 9126190860, 4.17, 4.98, 0.8 }, { 9126190860, 5.73, 6.45, 0.8 }, { 9126190860, 7.74, 8.34, 0.7 }, { 9126190860, 10.79, 11.36, 1.0 },
 }
-local DRY = { ambient = Color3.new(0.63, 0.6, 0.51), tint = Color3.new(1, 0.995, 0.975), sat = 0, contrast = 0.05, bloom = 0.25, over = 0.1, fog = Color3.new(0.37, 0.335, 0.235), gone = 330, shine = 0 }
+local NIGHT = 0.38 -- how much of the ambient is left where there is no light at all
+local DRY = { ambient = Color3.new(0.33, 0.312, 0.25), tint = Color3.new(1, 0.995, 0.975), sat = 0, contrast = 0.05, bloom = 0.25, over = 0.1, fog = Color3.new(0.15, 0.134, 0.088), gone = 330, shine = 0 }
 local WET = { ambient = Color3.new(Glow.ambient[1], Glow.ambient[2], Glow.ambient[3]), tint = Color3.new(0.985, 1, 1), sat = 0, contrast = 0.05, over = 0, fog = Color3.new(0.3, 0.37, 0.37), gone = 520, shine = 0.35 }
 -- the big room round the street: only the street lamps, so it is dimmer and yellower, and the walls go up into the dark
-local WIDE = { ambient = Color3.new(0.58, 0.53, 0.385), contrast = 0.09, bloom = 0.3, fog = Color3.new(0.17, 0.145, 0.07), gone = 460 }
+local WIDE = { ambient = Color3.new(0.3, 0.272, 0.19), contrast = 0.09, bloom = 0.3, fog = Color3.new(0.085, 0.072, 0.034), gone = 460 }
 -- fog: what the far end of a hallway fades into, and gone: how far off that is, in studs.  shine: how much of the sky the wet tiles mirror
 -- The bloom is off wherever you can see the pool rooms: white tiles right under a lamp are nearly as bright as the lamp, and it would smear them
 local CLEAR, FULL = 220, 300 -- studs from a doorway: nearer than this none at all, further than that as always
@@ -102,12 +104,13 @@ local function nearest(x: number, z: number): ({ number }?, number)
 	return pick, math.sqrt(best)
 end
 
-local between, other = -1, -1
+local between, other, lately = -1, -1, -1
 local own: any = nil -- the light of the place you found (Finds, mood)
 local function colour(c: { number }): Color3 return Color3.new(c[1], c[2], c[3]) end
 local function light(v: number, s: number, o: number)
-	if math.abs(v - shown) + math.abs(s - between) + math.abs(o - other) < 0.002 and not (v ~= shown and (v == 0 or v == 1)) and not (s ~= between and (s == 0 or s == 1)) and not (o ~= other and (o == 0 or o == 1)) then return end
-	shown, between, other = v, s, o
+	local lit = Mood.lit
+	if math.abs(v - shown) + math.abs(s - between) + math.abs(o - other) + math.abs(lit - lately) < 0.002 and not (v ~= shown and (v == 0 or v == 1)) and not (s ~= between and (s == 0 or s == 1)) and not (o ~= other and (o == 0 or o == 1)) then return end
+	shown, between, other, lately = v, s, o, lit
 	local a = DRY.ambient:Lerp(WIDE.ambient, s)
 	local fog = DRY.fog:Lerp(WIDE.fog, s)
 	local dry = DRY.contrast + (WIDE.contrast - DRY.contrast) * s
@@ -117,6 +120,8 @@ local function light(v: number, s: number, o: number)
 		dry += (own.contrast - dry) * o
 		gone += (own.gone - gone) * o
 	end
+	local k = NIGHT + (1 - NIGHT) * lit
+	a, fog = Color3.new(a.R * k, a.G * k, a.B * k), Color3.new(fog.R * k * k, fog.G * k * k, fog.B * k * k)
 	a = a:Lerp(WET.ambient, v)
 	Lighting.Ambient, Lighting.OutdoorAmbient = a, a
 	grade.TintColor = DRY.tint:Lerp(WET.tint, v)
@@ -128,6 +133,7 @@ local function light(v: number, s: number, o: number)
 	Lighting.EnvironmentSpecularScale = DRY.shine + (WET.shine - DRY.shine) * v
 end
 
+local felt, level, since, heard, settled = 0, 1, 0, 0, 0
 -- jump: you are suddenly somewhere else.  quiet: the tape has ended
 function Mood.step(now: number, dt: number, eye: Vector3, jump: boolean?, quiet: boolean?)
 	local inside = Pools.wet(eye.X, eye.Z)
@@ -138,6 +144,13 @@ function Mood.step(now: number, dt: number, eye: Vector3, jump: boolean?, quiet:
 	local mood = find and find.mood
 	if mood and mood ~= own then own, other = mood, -1 end
 	Mood.find = jump and (mood and 1 or 0) or mood and math.min(1, Mood.find + dt / 1.6) or math.max(0, Mood.find - dt / 1.6)
+	-- your eyes get used to the dark slowly, but when the lamps die or come back it is at once
+	if now > felt or jump then felt, level = now + 0.15, inside and 1 or Power.level(eye.X, eye.Z) end
+	local want = level * (inside and 1 or Power.glow(Power.at(eye.X, eye.Z), 0.45, now))
+	local k = jump and 1 or 1 - math.exp(-dt * (Power.version ~= since and 9 or want > Mood.lit and 2.2 or 1.1))
+	if Power.version ~= since and math.abs(want - Mood.lit) < 0.02 and now > settled then since = Power.version elseif Power.version ~= heard then heard, settled = Power.version, now + 2.5 end
+	Mood.lit += (want - Mood.lit) * k
+	Mood.hum += (math.min(1, want * 1.5) - Mood.hum) * (jump and 1 or 1 - math.exp(-dt * 5))
 	local v, s, o = Mood.wet, Mood.street, Mood.find
 	light(v * v * (3 - 2 * v), s * s * (3 - 2 * s), o * o * (3 - 2 * o))
 	Mood.hush = math.max(v, own and own.hush * o or 0)

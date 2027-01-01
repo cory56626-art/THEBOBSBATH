@@ -5,6 +5,8 @@ local server = e.game:GetService("ServerScriptService").Server
 local Spots, Brain = e:require(server.Spots, "server"), e:require(server.Brain, "server")
 local Pools, Place, Him, Halls = e:require(Shared.Pools, "client"), e:require(Shared.Place, "client"), e:require(e.client.Him, "client"), e:require(e.client.Halls, "client")
 local Go, Hello = e.game:GetService("ReplicatedStorage").Net.Go, e.game:GetService("ReplicatedStorage").Net.Hello
+local Switch = e:require(server.Switch, "server")
+Switch.VISITS, Switch.FIRST = 0, { 9000, 9001 } -- you stand still in here, and in the dark he would never find you
 local bad = 0
 local function check(ok, ...) if not ok then bad += 1 end print((ok and "ok     " or "WRONG  ") .. string.format(...)) end
 local function run(s) for _ = 1, s * 60 do e:frame(1 / 60) end end
@@ -19,7 +21,7 @@ local button, list = gui.Test, gui.Places
 local function tap(b) e.signal(e.unwrap(b), "Activated"):Fire() end
 check(not list.Visible, "it starts closed")
 for i, s in Spots.list do
-	if s.him then continue end -- (play/finds.luau)
+	if s.him or s.dark then continue end -- (play/finds.luau, play/dark.luau)
 	tap(button) e:frame(1 / 60)
 	check(list.Visible and button.Text == "Close" and button.Modal, "open")
 	local b for _, c in list:GetChildren() do if c.Text == s.name then b = c end end

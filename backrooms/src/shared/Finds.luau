@@ -202,7 +202,7 @@ do
 	dark(f, X - 1.9, 0.42, X + 1.9, 0.46, 4.9, 8.5)
 	for _, q in { { -2.15, 2.15, 8.5, 8.75 }, { -2.15, 2.15, 4.65, 4.9 }, { -2.15, -1.9, 4.9, 8.5 }, { 1.9, 2.15, 4.9, 8.5 } } do wood(f, X + q[1], 0.42, X + q[2], 0.62, q[3], q[4], { 132, 134, 92 }) end
 	f.under = { f.x + X, f.z + 6.5, math.pi } -- where you wake up, and which way you look
-	f.mood = { ambient = { 0.475, 0.48, 0.39 }, fog = { 0.21, 0.225, 0.14 }, gone = 250, contrast = 0.07, hush = 0 }
+	f.mood = { ambient = { 0.3, 0.303, 0.245 }, fog = { 0.1, 0.108, 0.067 }, gone = 250, contrast = 0.07, hush = 0 }
 	local on = { [2] = 1, [7] = 2, [16] = 1, [21] = 1, [31] = 1, [29] = 2 }
 	f.lit = function(i: number, j: number): number return on[i * 6 + j] or 0 end
 end
@@ -228,7 +228,7 @@ do
 			low(f, X - 0.45, z + 0.6, X + 0.45, z + BAY - 0.6, 3.6)
 		end
 	end
-	f.mood = { ambient = { 0.55, 0.525, 0.46 }, fog = { 0.31, 0.285, 0.225 }, gone = 330, contrast = 0.07, hush = 0 }
+	f.mood = { ambient = { 0.33, 0.315, 0.275 }, fog = { 0.14, 0.13, 0.1 }, gone = 330, contrast = 0.07, hush = 0 }
 	stand(f, "Can", 3.1, 0, 63, 0.4, { foot = { 1.9, 1.9 } })
 	stand(f, "Bucket", 5.7, 0, 62.4, 2.2, { foot = { 0.9, 0.9 } })
 	stand(f, "Label", 5.7, 0, 62.4, 0)
@@ -303,7 +303,7 @@ do
 	local DOWN = -42
 	f.top, f.hole = TOP, true
 	-- the lamps don't hum here.  It is quiet
-	f.mood = { ambient = { 0.325, 0.315, 0.19 }, fog = { 0.05, 0.048, 0.014 }, gone = 330, contrast = 0.09, hush = 1 }
+	f.mood = { ambient = { 0.27, 0.262, 0.158 }, fog = { 0.05, 0.048, 0.014 }, gone = 330, contrast = 0.09, hush = 1 }
 	f.floors = { { 0, 0, LEFT, f.d, "carpet", 4 }, { LEFT, NEAR, f.w, f.d, "carpet", 4 }, { RIGHT, 0, f.w, NEAR, "carpet", 4 } }
 	f.lit = function(_: number, _: number): number return -1 end
 	-- a row of windows: which way the wall looks, along it from the first middle, how many.  portal: which of them has a doorway at the foot
