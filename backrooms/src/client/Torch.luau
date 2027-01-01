@@ -2,6 +2,7 @@
 -- The flashlight: in your right hand while it is on, and in everybody else's while theirs is.  It throws real shadows, it has no battery, and he sees it.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
+local Keys = require(script.Parent:WaitForChild("Keys"))
 local SoundService = game:GetService("SoundService")
 local GRIP = CFrame.new(0, -1.1, -0.2) * CFrame.Angles(math.rad(-90), 0, 0) -- in the hand, at the end of the arm
 local WARM = Color3.fromRGB(255, 244, 214)
@@ -66,7 +67,7 @@ function Torch.load(button: GuiButton?, show: (boolean) -> (), pressed: (InputOb
 		button.InputBegan:Connect(function(i) if pressed(i) then Torch.set(not Torch.on) end end)
 	end
 	UserInputService.InputBegan:Connect(function(i, used)
-		if not used and (i.KeyCode == Enum.KeyCode.F or i.KeyCode == Enum.KeyCode.ButtonY) then Torch.set(not Torch.on) end
+		if not used and Keys.is(i, "light") then Torch.set(not Torch.on) end
 	end)
 	local need: { Instance } = {}
 	for name, t in CLICKS do

@@ -5,6 +5,7 @@ local UserInputService = game:GetService("UserInputService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Place = require(Shared:WaitForChild("Place"))
 local Ask = require(script.Parent:WaitForChild("Ask"))
+local Keys = require(script.Parent:WaitForChild("Keys"))
 local Lean = { now = 0 } -- now: -1 all the way to the left, 1 to the right
 local FAR, ROOM = 2.1, 0.55 -- studs your head goes out; studs it stays away from a wall
 local left, right = false, false -- a key is down
@@ -28,7 +29,9 @@ function Lean.load(buttons: { [number]: GuiButton }, show: (number) -> (), press
 	end
 	UserInputService.InputBegan:Connect(function(i, used)
 		if used then return end
-		if i.KeyCode == Enum.KeyCode.Q or i.KeyCode == Enum.KeyCode.ButtonL1 then left = true elseif i.KeyCode == Enum.KeyCode.E and Ask.shown == 0 or i.KeyCode == Enum.KeyCode.ButtonR1 then right = true end
+		-- a key that also opens things only leans while there is nothing to open
+		if Ask.shown > 0 and Keys.is(i, "use") then return end
+		if Keys.is(i, "left") then left = true elseif Keys.is(i, "right") then right = true end
 	end)
 	-- wherever the finger is by then
 	UserInputService.InputEnded:Connect(function(i)
@@ -36,10 +39,11 @@ function Lean.load(buttons: { [number]: GuiButton }, show: (number) -> (), press
 			held, finger = 0, nil
 			shown(0)
 		end
-		if i.KeyCode == Enum.KeyCode.Q or i.KeyCode == Enum.KeyCode.ButtonL1 then left = false elseif i.KeyCode == Enum.KeyCode.E or i.KeyCode == Enum.KeyCode.ButtonR1 then right = false end
+		if Keys.up(i, "left") then left = false elseif Keys.up(i, "right") then right = false end
 	end)
 	UserInputService.WindowFocusReleased:Connect(Lean.stop)
 	UserInputService.TextBoxFocused:Connect(Lean.stop)
+	table.insert(Keys.changed, Lean.stop)
 end
 -- once a frame.  can: you aren't running.  Says how far to the right your head goes, in studs
 function Lean.step(dt: number, x: number, z: number, yaw: number, can: boolean): number

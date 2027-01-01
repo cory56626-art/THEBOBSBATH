@@ -120,7 +120,7 @@ function Place.clear(x0: number, z0: number, x1: number, z1: number, r: number?,
 		if list ~= last then
 			last = list
 			for _, b in list do
-				if b.door and (r or b.state ~= 0 and not shut) then continue end
+				if b.door and not b.lock and (r or b.state ~= 0 and not shut) then continue end
 				if b.nook and not r and through(b, x0, z0, x1, z1) then continue end
 				if (r or not b.low) and hits(b, x0, z0, x1, z1, fat) and not (b.crawl and (within(b, x0, z0) or within(b, x1, z1))) then return false end
 			end
@@ -132,7 +132,7 @@ end
 function Place.gate(x0: number, z0: number, x1: number, z1: number): any
 	for _, list in { near(x0, z0), near(x1, z1) } do
 		for _, b in list do
-			if b.door and b.state == 0 and hits(b, x0, z0, x1, z1, 0.05) then return b end
+			if b.door and not b.lock and b.state == 0 and hits(b, x0, z0, x1, z1, 0.05) then return b end
 		end
 	end
 	return nil
@@ -251,7 +251,7 @@ function Place.push(x: number, z: number, r: number): (number, number)
 	for _ = 1, 3 do
 		local moved = false
 		for _, b in near(x, z) do
-			if b.door then continue end
+			if b.door and not b.lock then continue end
 			local cx, cz = math.clamp(x, b[1], b[3]), math.clamp(z, b[2], b[4])
 			local dx, dz = x - cx, z - cz
 			local d = math.sqrt(dx * dx + dz * dz)
@@ -284,7 +284,7 @@ local function look(c: number): number
 		if x <= ROOM or z <= ROOM or x >= W - ROOM or z >= D - ROOM then v = 2
 		else
 			for _, b in near(x, z) do
-				if b.door then continue end
+				if b.door and not b.lock then continue end
 				local dx, dz = x - math.clamp(x, b[1], b[3]), z - math.clamp(z, b[2], b[4])
 				if dx * dx + dz * dz < ROOM * ROOM then v = 2 break end
 			end

@@ -2,6 +2,7 @@
 -- The camcorder's zoom.  A tap on the Zoom button (or Z, or the right mouse button held down) and the lens goes in, slowly, like a real one.
 -- The further in it is the slower you look around, or you could never keep it on anything.  Running takes it out again.
 local UserInputService = game:GetService("UserInputService")
+local Keys = require(script.Parent:WaitForChild("Keys"))
 local Zoom = { on = false, now = 0 } -- now: 0 all the way out, 1 all the way in
 Zoom.most = 4.2 -- times bigger
 local IN, OUT = 1.15, 0.55 -- seconds from one end to the other
@@ -25,7 +26,7 @@ function Zoom.load(button: GuiButton?, show: (boolean) -> (), pressed: (InputObj
 	end
 	UserInputService.InputBegan:Connect(function(i, used)
 		if used then return end
-		if i.KeyCode == Enum.KeyCode.Z or i.KeyCode == Enum.KeyCode.DPadUp then Zoom.set(not Zoom.on) elseif i.UserInputType == Enum.UserInputType.MouseButton2 then Zoom.set(true) end
+		if Keys.is(i, "zoom") then Zoom.set(not Zoom.on) elseif i.UserInputType == Enum.UserInputType.MouseButton2 then Zoom.set(true) end
 	end)
 	UserInputService.InputEnded:Connect(function(i) if i.UserInputType == Enum.UserInputType.MouseButton2 then Zoom.set(false) end end)
 end

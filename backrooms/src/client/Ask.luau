@@ -1,7 +1,8 @@
 --!strict
 -- The small round button that hangs at whatever you can open, shut or throw: a word to tap, or the key to press.  Roblox decides which one you are close to (ProximityPrompt).
 local Players = game:GetService("Players")
-local Ask = { shown = 0 } -- how many there are on the screen: while there is one, E belongs to it (Lean)
+local Keys = require(script.Parent:WaitForChild("Keys"))
+local Ask = { shown = 0, changed = function() end } -- how many there are on the screen: while there is one, E belongs to it (Lean)
 local WHITE, BLACK = Color3.new(1, 1, 1), Color3.new(0, 0, 0)
 
 local function show(prompt: ProximityPrompt, how: Enum.ProximityPromptInputType): () -> ()
@@ -18,7 +19,7 @@ local function show(prompt: ProximityPrompt, how: Enum.ProximityPromptInputType)
 	b.BackgroundColor3, b.BackgroundTransparency = BLACK, 0.5
 	b.Font, b.TextColor3, b.TextTransparency = Enum.Font.GothamMedium, WHITE, 0.1
 	b.TextSize, b.TextWrapped = touch and 15 or 17, true
-	b.Text = touch and prompt.ActionText or how == Enum.ProximityPromptInputType.Gamepad and "X" or prompt.KeyboardKeyCode.Name
+	b.Text = touch and prompt.ActionText or how == Enum.ProximityPromptInputType.Gamepad and "X" or Keys.word("use")
 	b.AutoButtonColor = false
 	local c = Instance.new("UICorner")
 	c.CornerRadius = UDim.new(1, 0)
@@ -71,7 +72,11 @@ local function show(prompt: ProximityPrompt, how: Enum.ProximityPromptInputType)
 	end
 end
 
+local all: { [ProximityPrompt]: boolean } = {}
+table.insert(Keys.changed, function() for p in all do p.KeyboardKeyCode = Keys.of("use") end end)
 function Ask.add(prompt: ProximityPrompt)
+	all[prompt] = true
+	prompt.KeyboardKeyCode = Keys.of("use")
 	prompt.Style = Enum.ProximityPromptStyle.Custom
 	local hide: (() -> ())? = nil
 	local function away()
@@ -79,14 +84,19 @@ function Ask.add(prompt: ProximityPrompt)
 			hide()
 			hide = nil
 			Ask.shown -= 1
+			Ask.changed()
 		end
 	end
 	prompt.PromptShown:Connect(function(how: Enum.ProximityPromptInputType)
 		away()
 		Ask.shown += 1
+		Ask.changed()
 		hide = show(prompt, how)
 	end)
 	prompt.PromptHidden:Connect(away)
-	prompt.Destroying:Connect(away)
+	prompt.Destroying:Connect(function()
+		all[prompt] = nil
+		away()
+	end)
 end
 return Ask

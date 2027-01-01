@@ -13,11 +13,13 @@ local HUNG = CFrame.new(-Doors.WIDE / 2, 0, 0) -- where the hinges are
 local DOWN = 78 -- studs a second, every second: how things fall here
 
 type Bit = { part: BasePart, at: Vector3, v: Vector3, turn: Vector3, spin: number, rest: CFrame, lands: number }
-type Hung = { d: any, model: Model, leaf: BasePart?, brass: BasePart?, block: BasePart, prompt: ProximityPrompt, base: CFrame, way: number, angle: number, from: number, to: number, since: number, long: number, bits: { Bit }? }
+type Hung = { d: any, model: Model, leaf: BasePart?, brass: BasePart?, block: BasePart, prompt: ProximityPrompt, base: CFrame, way: number, angle: number, from: number, to: number, since: number, long: number, bits: { Bit }?, tug: number? }
 local up: { [number]: Hung } = {} -- the ones around you
 local moving: { [number]: Hung } = {}
 local send: (number) -> () = function() end
 local asked = 0
+local known: { [number]: boolean } = {} -- the locked ones you have tried
+local TUG = 0.7 -- seconds somebody pulls at one
 Hinges.heard = function(_kind: string, _at: BasePart) end -- a door has made a sound (client Creaks)
 
 local function shape(name: string): BasePart
@@ -47,7 +49,7 @@ local function aim(d: any, state: number): number return math.abs(state) == Door
 local function label(h: Hung)
 	local s = h.d.state
 	h.prompt.Enabled = math.abs(s) ~= Doors.GONE
-	h.prompt.ActionText = s == Doors.SHUT and "Open" or "Close"
+	h.prompt.ActionText = known[h.d.door] and "Locked" or s == Doors.SHUT and "Open" or "Close"
 end
 
 local function whole(h: Hung)
@@ -159,10 +161,28 @@ function Hinges.change(id: number, state: number, quiet: boolean?)
 	moving[id] = h
 	if not quiet then Hinges.heard(state == Doors.SHUT and "shut" or "open", h.block) end
 end
+-- somebody pulls at a locked one: it gives a little, and that is all
+function Hinges.rattle(id: number)
+	local d = Doors.get(id)
+	local h = up[id]
+	if not d or not h or not d.lock then return end
+	h.tug = os.clock()
+	moving[id] = h
+	Hinges.heard("locked", h.block)
+end
 -- you want this one open or shut.  Your own screen doesn't wait for the server
 function Hinges.ask(d: any)
 	local now = os.clock()
 	if now - asked < 0.3 or math.abs(d.state) == Doors.GONE then return end
+	if d.lock then
+		asked = now + 0.35
+		send(d.door)
+		known[d.door] = true
+		local h = up[d.door]
+		if h then label(h) end
+		Hinges.rattle(d.door)
+		return
+	end
 	asked = now
 	send(d.door)
 	local p = workspace.CurrentCamera.CFrame.Position
@@ -191,6 +211,15 @@ function Hinges.step(x: number, z: number, vx: number, vz: number, run: boolean)
 			if still then h.bits, moving[id] = nil, nil end
 			continue
 		end
+		if h.tug then
+			local t = now - h.tug
+			local on = t < TUG
+			-- against the frame and back, three times, and less each time
+			h.angle = on and math.max(0, math.sin(t * 2 * math.pi / 0.15)) * 0.011 * (1 - t / TUG) * (t > 0.14 and 1 or 0) or 0
+			pose(h)
+			if not on then h.tug, moving[id] = nil, nil end
+			continue
+		end
 		local u = math.clamp((now - h.since) / h.long, 0, 1)
 		-- open: a push, and it runs out.  Shut: faster and faster
 		local k = h.to == 0 and u * u * (1.6 - 0.6 * u) or 1 - (1 - u) ^ 2.4
@@ -211,7 +240,7 @@ function Hinges.step(x: number, z: number, vx: number, vz: number, run: boolean)
 	if v < 0.1 then return end
 	for _, h in up do
 		local d = h.d
-		if d.state ~= Doors.SHUT then continue end
+		if d.state ~= Doors.SHUT or known[d.door] then continue end
 		local cx, cz, nx, nz = Doors.at(d)
 		local dx, dz = cx - x, cz - z
 		local ahead, off = math.abs(dx * nx + dz * nz), math.abs(dx * nz + dz * nx)

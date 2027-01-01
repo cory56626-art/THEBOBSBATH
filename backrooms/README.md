@@ -170,3 +170,10 @@ The user asked for free ones to judge. Eight were filmed on his own body with `t
 - `cloud.py run tests/real.luau VERSION` every piece on Roblox's machines. `cloud.py run tests/yard.luau VERSION` the same for the street and the house, and whether his map and the real shapes agree. `cloud.py live tests/watch.luau VERSION` a real private server
 - `web/` the game as a page in a browser, for trying it without Roblox: `python3 web/build.py OUTDIR` translates our own Luau files to JavaScript (`tojs.py`), `rt.js` stands in for the bits of Roblox they use, and `draw.js`, `baker.js` and `snd.js` draw, light and play it. Pictures, sounds, `three.min.js` and `body.bin` (`web/body.py`) go next to it and are not in here. `web/tests/same.luau` and `same.cjs` ask both the same questions: same map, same kills, same poses, to four digits. The light, the water and the plain grey body are stand-ins; what it looks like on Roblox has to be looked at on Roblox
 - `tools/bake.py` needs `../remainder/source/web/lampsC.json` and `lampsD.json`, which `../remainder/source` makes
+
+## Settings, the VHS filter and the camcorder
+
+- `src/shared/Wishes.luau` says what there is to set (switches, sliders, keys) and turns anything a player sends into something that works. `src/client/Options.luau` is the panel (button next to the clock, or Tab), `src/client/Keys.luau` is the only place that knows which key does what, `src/server/Kept.luau` keeps it for next time.
+- `src/client/Vhs.luau` is the picture filter (pictures made by `tools/vhs_textures.py`), `src/client/Motor.luau` the camcorder's buzz. Both can be switched off; the blur goes by itself when the frame rate drops.
+- Some doors are locked (`LOCK` in `Rooms.luau`). Everywhere still has two ways out without them: `tests/locked.luau`.
+- Lamps with `far = 3` are lit however far away you are (`Lamps.luau`), so a hallway isn't dark at its far end: `tests/play/across.luau`.

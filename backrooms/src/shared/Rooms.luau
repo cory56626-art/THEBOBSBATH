@@ -18,8 +18,10 @@ local OPEN, WALL, GAP, GATE, DOOR = 0, 1, 2, 3, 4 -- what can be between two squ
 local CRAWL, HALFWALL = 5, 6
 -- and a door you can shut (Doors).  Its middle is where he can walk through it
 local LEAF, LEAFWIDE = 7, 3.84
+-- the same door, but locked: nobody has the key, and to everything that walks or looks it is a wall
+local LOCK = 8
 Rooms.doors = {} :: { [number]: any }
--- its number says where it is.  state, hinge: Doors.  wide: how far it opens, in degrees.  tint: what the wood is painted with.  bare: no wallpaper over it
+-- its number says where it is.  state, hinge: Doors.  wide: how far it opens, in degrees.  tint: what the wood is painted with.  bare: no wallpaper over it.  lock: nobody gets it open
 local function hang(b: any): any
 	b.flat = b[3] - b[1] > b[4] - b[2]
 	b.door = (math.floor((b[1] + b[3]) / 24 + 0.1) * 128 + math.floor((b[2] + b[4]) / 24 + 0.1)) * 2 + (b.flat and 1 or 0)
@@ -91,6 +93,40 @@ local function border(px: number, pz: number, kind: number): { number }
 	return out
 end
 
+-- is there, inside this piece, a second way round wherever you go?  (No way between two squares that is the only one.)  Holes you have to crawl through and low walls don't count
+local function twoWays(V: { number }, H: { number }): boolean
+	local seen, low, from = table.create(N * N, 0), table.create(N * N, 0), table.create(N * N, 0)
+	local step = table.create(N * N, 0) -- which of its four sides is next
+	local clock, many, k = 1, 1, 1
+	seen[1], low[1] = 1, 1
+	while k ~= 0 do
+		local q = step[k]
+		step[k] = q + 1
+		if q < 4 then
+			local i, j = (k - 1) // N, (k - 1) % N
+			local way, to = WALL, 0
+			if q == 0 and i < N - 1 then way, to = V[k], k + N elseif q == 1 and j < N - 1 then way, to = H[k], k + 1 elseif q == 2 and i > 0 then way, to = V[k - N], k - N elseif q == 3 and j > 0 then way, to = H[k - 1], k - 1 end
+			if way == WALL or way == LOCK or way == CRAWL or way == HALFWALL or to == from[k] then continue end
+			if seen[to] == 0 then
+				clock += 1
+				many += 1
+				seen[to], low[to], from[to] = clock, clock, k
+				k = to
+			else
+				low[k] = math.min(low[k], seen[to])
+			end
+		else
+			local back = from[k]
+			if back ~= 0 then
+				if low[k] > seen[back] then return false end
+				low[back] = math.min(low[back], low[k])
+			end
+			k = back
+		end
+	end
+	return many == N * N
+end
+
 -- walls as boxes, long ones joined up
 local function line(r: () -> number, state: (number) -> number, put: (number, number, string?) -> ())
 	local a: number? = nil
@@ -114,11 +150,11 @@ local function line(r: () -> number, state: (number) -> number, put: (number, nu
 			put(a <= 0 and 0 or a - CAP, k * C + HOLE[1])
 			put(k * C + 3 - CAP, k * C + 9 + CAP, "crawl")
 			a, b = k * C + 9, (k + 1) * C
-		elseif q == LEAF then
+		elseif q == LEAF or q == LOCK then
 			local o = (k % 2 == 0 and 5.25 or 6.75) - LEAFWIDE / 2
 			a = a or k * C
 			put(a <= 0 and 0 or a - CAP, k * C + o)
-			put(k * C + o, k * C + o + LEAFWIDE, "door")
+			put(k * C + o, k * C + o + LEAFWIDE, q == LOCK and "locked" or "door")
 			a, b = k * C + o + LEAFWIDE + CAP, (k + 1) * C
 		elseif q == HALFWALL then
 			done()
@@ -422,6 +458,15 @@ local function make(px: number, pz: number): Piece
 				if w[3] == 1 then V[w[4]] = LEAF else H[w[4]] = LEAF end
 			end
 		end
+		-- some of them are locked: about one in three, but only where there are still two ways out of everything without it
+		d = dice(px, pz, 37)
+		for _, w in have do
+			local B, k = w[3] == 1 and V or H, w[4]
+			if d() < 0.42 then
+				B[k] = WALL
+				B[k] = twoWays(V, H) and LOCK or LEAF
+			end
+		end
 	end
 
 	-- a corner with something in it (Scenes): two walls that meet, not in a hallway, and the other two sides wide open, so there is always a way past
@@ -488,6 +533,7 @@ local function make(px: number, pz: number): Piece
 	local x0, z0 = px * Rooms.piece, pz * Rooms.piece
 	local function box(what: string?, a: number, b: number, c: number, e: number): Box
 		if what == "house" then return hang({ a, b, c, e, state = -1, hinge = 1, wide = 88, tint = { 74, 104, 84 } })
+		elseif what == "locked" then return hang({ a, b, c, e, state = 0, hinge = dice(math.floor(a + c), math.floor(b + e), 38)() < 0.5 and 1 or -1, lock = true })
 		elseif what == "door" then
 			local door = hang({ a, b, c, e, state = 0, hinge = 1 })
 			local d = dice(door.door, 7, 34)

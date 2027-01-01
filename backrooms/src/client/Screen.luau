@@ -9,6 +9,7 @@ Screen.low = nil :: TextButton? -- on your knees
 Screen.zoom = nil :: TextButton? -- the lens
 Screen.leans = {} :: { [number]: TextButton } -- round the corner: -1 to the left, 1 to the right
 local banner: Frame? = nil -- somebody you know has come in (Screen.joined)
+local pad: Frame, big: UIScale -- all your buttons, and how big they are
 local wind: Frame, left: Frame -- your breath, a thin line at the bottom
 
 local function text(parent: Instance, size: number, at: UDim2, words: string): TextLabel
@@ -59,7 +60,7 @@ local function round_(name: string, words: string, size: number, at: UDim2, lett
 	s.Transparency = 0.55
 	s.Thickness = 2
 	s.Parent = b
-	b.Parent = gui
+	b.Parent = pad
 	return b
 end
 
@@ -83,6 +84,14 @@ function Screen.load(touch: boolean)
 	clock.TextTransparency = 0.15
 	tape = text(gui, 15, UDim2.new(1, -134, 0, 35), "Tape 1")
 	tape.TextTransparency = 0.45
+	-- they all hang on the lower right corner, so that is where they grow from
+	pad = Instance.new("Frame")
+	pad.Name = "Pad"
+	pad.BackgroundTransparency = 1
+	pad.AnchorPoint, pad.Position, pad.Size = Vector2.new(1, 1), UDim2.fromScale(1, 1), UDim2.fromOffset(300, 300)
+	big = Instance.new("UIScale")
+	big.Parent = pad
+	pad.Parent = gui
 	if touch then
 		Screen.button = round_("Run", "Run", 92, UDim2.new(1, -34, 1, -34), 19)
 		Screen.light = round_("Light", "Light", 72, UDim2.new(1, -44, 1, -146), 16)
@@ -125,6 +134,7 @@ function Screen.load(touch: boolean)
 	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 end
 
+function Screen.size(k: number) big.Scale = k end
 function Screen.black(on: boolean, words: string?)
 	black.BackgroundTransparency = 0
 	black.Visible = on

@@ -34,9 +34,10 @@ chase(id + 1) check(fastest(2) < Pace.run + 0.1, "he is after somebody else: not
 back() chase(id) local top = fastest(3) check(math.abs(top - Pace.run - Pace.RUSH) < 0.1, "he is after you: %.1f", top)
 back() run(3.7) check(math.abs(human.WalkSpeed - Pace.run) < 0.2, "used up: %.1f", human.WalkSpeed)
 back() chase() run(0.5) chase(id) check(fastest(1) < Pace.run + 0.2, "and not again right away")
--- and then you are out of breath: twelve seconds of it, the first three and a half of a chase for nothing
-local t = 0 back() while human.WalkSpeed > Pace.jog + 0.1 and t < 12 do run(0.25) t += 0.25 if t % 3 == 0 then back() end end
-check(t > 1 and t < 9, "out of breath after another %.1f s, and then you jog: %.1f", t, human.WalkSpeed)
+-- and then you are out of breath.  From a full breath, with nobody after you: as long as it is meant to last
+chase() e:key("LeftShift", false) run(Pace.SPRINT) back() e:key("LeftShift", true) run(0.2)
+local t = 0.2 while human.WalkSpeed > Pace.jog + 0.1 and t < 40 do run(0.1) t += 0.1 if math.round(t * 10) % 30 == 0 then back() end end
+check(math.abs(t - 20) < 0.8 and Pace.SPRINT == 20, "you can run for %.1f s, and then you jog: %.1f", t, human.WalkSpeed)
 back() run(1) check(math.abs(human.WalkSpeed - Pace.jog) < 0.1, "still holding Run: still jogging, %.1f", human.WalkSpeed)
 chase() e:key("LeftShift", false) run(4) back() e:key("LeftShift", true) run(1) check(math.abs(human.WalkSpeed - Pace.run) < 0.2, "a few seconds of walking and you can run again: %.1f", human.WalkSpeed)
 e:key("LeftShift", false) run(1) check(math.abs(human.WalkSpeed - Pace.walk) < 0.2, "walking stays walking: %.1f", human.WalkSpeed)
@@ -66,10 +67,11 @@ Brain.update = function(self, now, people)
 	return update(self, now, people)
 end
 local label = nil
-for _ = 1, 60 * 40 do
+for i = 1, 60 * 60 do
 	e:frame(1 / 60)
+	if i % 720 == 0 then close = true end -- it is dark there: he may have missed you
 	local blue = gui:FindFirstChild("Blue", true)
-	if blue.Visible then for _, t in blue:GetChildren() do if t.Text:find("Tape") then label = t.Text end end end
+	if blue.Visible then for _, t in blue:GetChildren() do if t:IsA("TextLabel") and t.Text:find("Tape") then label = t.Text end end end
 	if label then break end
 end
 check(label and label:find("^Tape 1: 0:0%d:%d%d\nYour longest yet$") ~= nil, "under NO SIGNAL: %s", tostring(label):gsub("\n", " / "))

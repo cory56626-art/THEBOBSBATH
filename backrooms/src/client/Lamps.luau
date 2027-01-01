@@ -8,7 +8,9 @@ local Doors = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Doo
 local Office = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Office"))
 
 local Lamps = { ease = 1, lit = 0, turned = 1 } -- turned: up or down, from the owner's test menu
-local REACH, SHADOWS = { 100, 78, 58, 44 }, { 9, 5, 2, 0 }
+-- what a device that can't keep up gives away first is shadows, and only then how far the lamps go
+local REACH, SHADOWS = { 100, 94, 84, 62 }, { 9, 5, 2, 0 }
+local ACROSS = 3 -- lamps with a Far like this are lit however far off they are, on every device: in the office you have to see what stands at the other end
 local MOST = 38 -- lit at once.  On a wide open floor the furthest ones give way
 local ALWAYS = 26 -- this close, its light can come round a corner
 type Lamp = { part: BasePart, costs: number, first: number, glow: SurfaceLight, bad: boolean, seed: number, x: number, z: number, d: number, want: number, now: number, fresh: boolean, bright: number, far: number, lens: ImageLabel?, halo: ImageLabel?, piece: number, own: number, power: number, color: Color3, shown: number, door: number?, ajar: number, window: number?, battery: boolean }
@@ -61,9 +63,10 @@ end
 local close = 1000 -- how far the lamps are allowed to go on
 local function look(l: Lamp, x: number, z: number)
 	l.d = math.sqrt((l.x - x) ^ 2 + (l.z - z) ^ 2)
-	local reach = REACH[Lamps.ease] * l.far
+	local reach, edge = REACH[Lamps.ease] * l.far, close
+	if l.far >= ACROSS then reach, edge = 1e4, 1e4 end
 	local v = math.clamp((reach - l.d) / 22, 0, 1)
-	v = math.min(v, math.clamp((close - l.d) / 14, 0, 1))
+	v = math.min(v, math.clamp((edge - l.d) / 14, 0, 1))
 	l.want = if v > 0 and (l.d < ALWAYS or seen(l, x, z)) then v else 0
 end
 
@@ -115,5 +118,30 @@ function Lamps.step(now: number, dt: number, eye: Vector3, jump: boolean?)
 	Lamps.lit = lit
 	-- too many at once: the edge comes in; plenty to spare: it goes out again
 	if lit > MOST then close = math.max(40, math.min(close, REACH[Lamps.ease]) - dt * 30) elseif lit < MOST - 6 then close = math.min(1000, close + dt * 8) end
+end
+
+-- too much for this device?  Then a step further down (ease), and up again once it has run well for a while: recording your screen makes it slow, and that ends.
+-- Every time it turns out to be too early the next try takes longer, so the lamps never go back and forth
+local SLOW, FINE = 48, 56 -- frames a second
+local busy, beats, tired, calm, trial, since = 0, 0, 0, 0, 30, math.huge
+function Lamps.beat(dt: number)
+	busy += dt
+	beats += 1
+	since += dt
+	if busy < 3 then return end
+	local rate = beats / busy
+	busy, beats = 0, 0
+	if rate < SLOW then
+		tired += 1
+		calm = 0
+		if tired >= 2 and Lamps.ease < #REACH then
+			if since < 40 then trial = math.min(trial * 2, 600) end
+			Lamps.ease, tired = Lamps.ease + 1, 0
+		end
+	else
+		tired = 0
+		calm = rate >= FINE and calm + 3 or 0
+		if calm >= trial and Lamps.ease > 1 then Lamps.ease, calm, since = Lamps.ease - 1, 0, 0 end
+	end
 end
 return Lamps

@@ -5,6 +5,7 @@ local Rooms = require(script.Parent.Rooms)
 local Doors = { version = 0 }
 local SHUT, OPEN, GONE = 0, 1, 9 -- OPEN and GONE: to this side (+x or +z), and with a minus to the other one
 Doors.SHUT, Doors.OPEN, Doors.GONE = SHUT, OPEN, GONE
+Doors.TRIED = 5 -- not a state: somebody has pulled at a locked one
 Doors.WIDE, Doors.HIGH = 3.72, 8.42
 -- door: its number.  state: as above.  hinge: -1 or 1, the end it hangs on.  flat: the wall runs along x
 export type Door = { [any]: any }
@@ -32,7 +33,7 @@ end
 -- by: who did it, 0 is him
 function Doors.set(id: number, state: number, by: number?): boolean
 	local d = Doors.get(id)
-	if not d or d.state == state then return false end
+	if not d or d.lock or d.state == state then return false end
 	if first[id] == nil then first[id] = d.state end
 	d.state = state
 	Doors.version += 1

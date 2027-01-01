@@ -17,6 +17,7 @@ Screen.play(false)
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Place = require(Shared:WaitForChild("Place"))
+local Assets = require(Shared:WaitForChild("Assets"))
 local Pace = require(Shared:WaitForChild("Pace"))
 local Kill = require(Shared:WaitForChild("Kill"))
 local Gait = require(Shared:WaitForChild("Gait"))
@@ -47,6 +48,10 @@ local Creaks = require(Client:WaitForChild("Creaks"))
 local Sips = require(Client:WaitForChild("Sips"))
 local Stretch = require(Client:WaitForChild("Stretch"))
 local Cost = require(Client:WaitForChild("Cost"))
+local Keys = require(Client:WaitForChild("Keys"))
+local Options = require(Client:WaitForChild("Options"))
+local Vhs = require(Client:WaitForChild("Vhs"))
+local Motor = require(Client:WaitForChild("Motor"))
 local Doors = require(Shared:WaitForChild("Doors"))
 local Power = require(Shared:WaitForChild("Power"))
 local net = ReplicatedStorage:WaitForChild("Net")
@@ -71,13 +76,34 @@ local TOUCH = 3.4
 Legs.load(Screen.button, Screen.running, Screen.low, Screen.kneeling)
 Lean.load(Screen.leans, Screen.leaning, Legs.pressed)
 Zoom.load(Screen.zoom, Screen.zooming, Legs.pressed)
+-- your settings: what each of them does
+local tape_ = Vhs.load()
+local kept = net:WaitForChild("Kept") :: any
+Options.load(function(w: any)
+	Vhs.set(w.vhs)
+	Motor.on = w.buzz
+	Eyes.sway, Eyes.turn = w.sway, w.turn
+	Screen.size(w.size)
+	Legs.hold, Legs.kneel = w.hold, w.kneel
+	Keys.set(w.keys)
+end, function(w: any) task.spawn(function() kept:InvokeServer(w) end) end)
+task.spawn(function() Options.take(kept:InvokeServer()) end)
+-- the pointer: a warm little light, so faint that you mostly don't see it.  A ring round it where there is something to open, and only in the settings it is solid
+local faint, reach, solid = "rbxassetid://" .. Assets.faint, "rbxassetid://" .. Assets.reach, "rbxassetid://" .. Assets.dot
+local function pointer()
+	UserInputService.MouseIcon = if Options.open or Menu.open then solid elseif Ask.shown > 0 then reach else faint
+end
+Ask.changed, Options.changed, Menu.changed = pointer, pointer, pointer
+pointer()
 local click = Torch.load(Screen.light, Screen.lighting, Legs.pressed, function(on: boolean, pitch: number, tired: number, low: boolean, lean: number) aim:FireServer(on, pitch, tired, low, lean) end)
 
 -- the doors, the switches on the walls, and the bottles
 local door = net:WaitForChild("Door") :: any
 Hinges.load(function(id: number) door:FireServer(id) end)
 Hinges.heard = Creaks.play
-door.OnClientEvent:Connect(function(id: number, state: number, by: number) Hinges.change(id, state, by < 0) end)
+door.OnClientEvent:Connect(function(id: number, state: number, by: number)
+	if state == Doors.TRIED then Hinges.rattle(id) else Hinges.change(id, state, by < 0) end
+end)
 local function switches(m: Instance)
 	if m.Name ~= "Breaker" and m.Name ~= "Bottle" then return end
 	local p = m:WaitForChild(m.Name == "Bottle" and "Glass" or "Case"):WaitForChild("ProximityPrompt")
@@ -94,7 +120,7 @@ Power.read(net:GetAttribute("Power") or "", -99)
 -- everything he needs is on your device before you wake up, so he never shows up half loaded
 do
 	local need: { Instance } = { body, rooms:WaitForChild("Carpet"), rooms:WaitForChild("Ceiling") }
-	for _, list in { heard, Halls.samples(), Mood.load(), Feet.load(), Creaks.load(), Sips.load(), Stretch.load(), Ends.load(), click } do
+	for _, list in { heard, Halls.samples(), Mood.load(), Feet.load(), Creaks.load(), Sips.load(), Stretch.load(), Ends.load(), click, tape_, Motor.load() } do
 		for _, s in list do table.insert(need, s) end
 	end
 	local ready = false
@@ -160,6 +186,8 @@ local function wakeUp(tape: number)
 	Screen.blue(false)
 	Screen.play(true)
 	Menu.play(true)
+	Options.play(true)
+	Vhs.jolt()
 	Screen.tape(tape)
 	Ears.quiet(false)
 	began = workspace:GetServerTimeNow()
@@ -178,6 +206,7 @@ local function reached(at: any, since: number, sure: boolean)
 	Ears.taken()
 	Screen.play(false)
 	Menu.play(false)
+	Options.play(false)
 	cam.CameraType = Enum.CameraType.Scriptable
 end
 
@@ -192,6 +221,7 @@ local function kept(at: any, since: number, sure: boolean)
 	Familiar.take(at, since)
 	Screen.play(false)
 	Menu.play(false)
+	Options.play(false)
 	cam.CameraType = Enum.CameraType.Scriptable
 end
 local friendHas = net:WaitForChild("FriendHas") :: any
@@ -235,6 +265,7 @@ local go = net:WaitForChild("Go") :: any
 -- the owner's test menu.  Everybody else gets no places, and so no menu
 if places then
 	Said.load(net:WaitForChild("Said"))
+	Options.testers()
 	Menu.load(places, function(i: number)
 		if held then return end
 		if not places[i]:find(", now$") and not places[i]:find("^Blackout") then fresh = os.clock() end -- black, and it comes back up when you are there
@@ -267,7 +298,7 @@ Others.start(function() return workspace.CurrentCamera.CFrame.Position end)
 RunService.PreSimulation:Connect(function(dt: number) Familiar.step(dt, workspace.CurrentCamera.CFrame.Position) end)
 
 local frames, slow, clockAt = 0, 0, os.clock()
-local busy, beats, tired, eyeWas = 0, 0, 0, Vector3.new(0, -999, 0)
+local eyeWas = Vector3.new(0, -999, 0)
 RunService:BindToRenderStep("Tape", Enum.RenderPriority.Camera.Value + 1, function(dt: number)
 	local cam = workspace.CurrentCamera
 	local serverNow = workspace:GetServerTimeNow()
@@ -344,6 +375,7 @@ RunService:BindToRenderStep("Tape", Enum.RenderPriority.Camera.Value + 1, functi
 			Ears.stop()
 			Ears.quiet(true)
 			Screen.blue(true)
+			Vhs.jolt()
 			local lasted = h.since - began
 			longest = math.max(longest, lasted)
 			Screen.last(tape, lasted, longest)
@@ -409,21 +441,14 @@ RunService:BindToRenderStep("Tape", Enum.RenderPriority.Camera.Value + 1, functi
 	Lamps.step(os.clock(), dt, eyeWas, jump)
 	Mood.step(os.clock(), dt, eyeWas, jump, h ~= nil and h.off)
 	Glass.step(eyeWas)
+	local over = h ~= nil and h.off
+	Vhs.step(os.clock(), dt, Mood.lit, over, Lamps.ease > 2)
+	Motor.step(dt, not over)
+	Options.step(os.clock())
 	Ears.away(Mood.hush, Mood.hum)
 	Prints.step(serverNow)
 
-	-- too much for this device? then fewer lamps
-	busy += dt
-	beats += 1
-	if busy > 3 then
-		if beats / busy < 48 and Lamps.ease < 4 then
-			tired += 1
-			if tired >= 2 then Lamps.ease, tired = Lamps.ease + 1, 0 end
-		else
-			tired = 0
-		end
-		busy, beats = 0, 0
-	end
+	Lamps.beat(dt)
 
 	-- how it runs on your device
 	frames += 1

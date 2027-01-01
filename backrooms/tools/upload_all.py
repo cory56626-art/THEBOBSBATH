@@ -27,7 +27,8 @@ WANT = dict(body=('remainder3.fbx', 'Model', 'Remainder body'), wall=('wall.png'
             cloth=('cloth.png', 'Image', 'Upholstery'), cloth_n=('cloth_n.png', 'Image', 'Upholstery, bumps'), cloth_r=('cloth_r.png', 'Image', 'Upholstery, matt'),
             felt=('felt.png', 'Image', 'Fabric of a thin wall'), felt_n=('felt_n.png', 'Image', 'Fabric of a thin wall, bumps'), felt_r=('felt_r.png', 'Image', 'Fabric of a thin wall, matt'),
             beige=('beige.png', 'Image', 'Beige carpet'), olive=('olive.png', 'Image', 'Olive wallpaper'), finds=('finds.glb', 'Model', 'Courtyard, arches and furniture'), things=('things.glb', 'Model', 'Flashlight'), doors=('doors.glb', 'Model', 'Door'),
-            office=('office.png', 'Image', 'Office materials'), bureau=('office.glb', 'Model', 'Office furniture'), sheets=('sheets.glb', 'Model', 'Ceiling sheet'))
+            office=('office.png', 'Image', 'Office materials'), bureau=('office.glb', 'Model', 'Office furniture'), sheets=('sheets.glb', 'Model', 'Ceiling sheet'),
+            grain=('grain.png', 'Image', 'Tape grain'), scan=('scan.png', 'Image', 'Tape lines'), roll=('roll.png', 'Image', 'Tape, lost track'), corner=('corner.png', 'Image', 'Dark corners'), dot=('dot.png', 'Image', 'Pointer'), faint=('faint.png', 'Image', 'Pointer, faint'), reach=('reach.png', 'Image', 'Pointer, something to use'))
 def one(k):
     f, kind, name = WANT[k]
     try: return k, cloud.upload(os.path.join(d, f), kind, name)

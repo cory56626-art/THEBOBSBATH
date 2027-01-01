@@ -10,11 +10,16 @@ local Creaks = {}
 local TAKES: { [string]: { { { any } } } } = {
 	open = { { { 9114829600, 0.02, 0.95, 1, 1.36, { 0, 0, 0 }, 0 } }, { { 9114829767, 0.1, 0.95, 1, 1.01, { 0, 0, 0 }, 0 } } },
 	shut = { { { 9114829489, 0.38, 1.5, 1, 0.97, { 0, 0, 0 }, 0 } }, { { 9114829386, 0.45, 1.5, 1, 0.77, { 0, 0, 0 }, 0 } } },
+	-- locked: the handle goes down, the door knocks against its frame two or three times, and the handle comes up again
+	locked = {
+		{ { 9114829600, 0.37, 0.5, 1, 1.5, { 0, 0, 0 }, 0 }, { 9114829386, 0.735, 0.83, 0.92, 0.42, { 2, 0, -3 }, 0.17 }, { 9114829489, 0.54, 0.64, 0.95, 0.6, { 2, 0, -3 }, 0.31 }, { 9114829386, 0.735, 0.83, 0.88, 0.34, { 2, 0, -3 }, 0.47 }, { 9114829386, 0.9, 1.02, 1, 1.2, { 0, 0, 0 }, 0.62 } },
+		{ { 9114829767, 0.6, 0.72, 1, 1.3, { 0, 0, 0 }, 0 }, { 9114829489, 0.54, 0.64, 0.9, 0.62, { 2, 0, -3 }, 0.14 }, { 9114829386, 0.735, 0.83, 0.97, 0.4, { 2, 0, -3 }, 0.3 }, { 9114829489, 0.89, 1, 1, 1.3, { 0, 0, 0 }, 0.5 } },
+	},
 	-- one blow, and all of it comes apart
 	smash = { { { 9113647302, 0.3, 1.6, 1, 1.47, { 0, 0, 0 }, 0 }, { 9120829193, 0.22, 2.9, 0.92, 0.61, { 2, 0, -5 }, 0.015 } } },
 }
-local LOUD: { [string]: number } = { open = 1.3, shut = 1.3, smash = 1.7 }
-local FAR: { [string]: number } = { open = 70, shut = 110, smash = 400 } -- studs you hear it from
+local LOUD: { [string]: number } = { open = 1.3, shut = 1.3, smash = 1.7, locked = 1.3 }
+local FAR: { [string]: number } = { open = 70, shut = 110, smash = 400, locked = 60 } -- studs you hear it from
 type Voice = { s: Sound, eq: EqualizerSoundEffect, r: { any } }
 type Set = { at: Attachment, voices: { Voice }, kind: string, busy: number }
 local sets: { Set } = {}
@@ -45,7 +50,7 @@ function Creaks.load(): { Instance }
 	group.Name = "Doors"
 	group.Parent = SoundService
 	local out = {}
-	for _, kind in { "open", "shut", "smash" } do
+	for _, kind in { "open", "shut", "smash", "locked" } do
 		for i = 1, 4 do
 			local q = make(kind, (i - 1) % #TAKES[kind] + 1)
 			q.at.Parent = workspace.Terrain

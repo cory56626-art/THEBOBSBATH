@@ -721,6 +721,7 @@ function Halls.lamp(l: any): Part
 	local p = part(lit and (l[3] == 2 and "Flicker" or "Lit") or "Dead", Vector3.new(3.42, 0.12, 1.62), Vector3.new(l[1], H - 0.02, l[2]), lit and (l.cold and Color3.fromRGB(232, 244, 255) or Color3.fromRGB(255, 247, 226)) or Color3.fromRGB(96, 92, 80))
 	p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = false, false, false, false
 	if lit then
+		if l.cold then p:SetAttribute("Far", 3) end -- the office (Lamps, ACROSS)
 		p.Material = Enum.Material.Neon
 		local s = Instance.new("SurfaceLight")
 		s.Name = "Glow"

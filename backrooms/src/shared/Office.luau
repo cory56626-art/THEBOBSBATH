@@ -9,7 +9,7 @@ local Office = { px = 8, pz = 0, side = 2 } -- its first piece, and how many of 
 local PIECE, C, H = 144, 12, 9.15
 local N = Office.side * PIECE // C -- squares from one side to the other
 local X0, Z0, SIZE = Office.px * PIECE, Office.pz * PIECE, Office.side * PIECE
-local OPEN, WALL, GAP, GATE, LEAF = 0, 1, 2, 3, 7 -- as in Rooms
+local OPEN, WALL, GAP, GATE, LEAF, LOCK = 0, 1, 2, 3, 7, 8 -- as in Rooms
 local GATE0, GATE1 = 6, 11.712 -- where in its square a way in is
 local HALF, CAP, LEAFWIDE = 0.3, 0.288, 3.84 -- as in Rooms
 local PI = math.pi
@@ -67,17 +67,17 @@ function Office.room(x: number, z: number): string?
 	return r and r.name
 end
 -- between two of them.  The wall on the west side of a square ("w") or on its north side ("n"), and what is in it instead.
--- door, shut or open: as everywhere else.  gap: 5.7 studs.  wide: the whole square.  glass: a wall up to your hips and a window over it.  mirror: the same, but black from the other side
+-- door, shut or open: as everywhere else.  locked: a door nobody gets open.  gap: 5.7 studs.  wide: the whole square.  glass: a wall up to your hips and a window over it.  mirror: the same, but black from the other side
 local WAYS: { [string]: { { any } } } = {
 	w = {
 		{ 19, 1, "door" }, { 19, 3, "glass" }, { 19, 4, "gap" }, { 19, 7, "open" }, { 19, 8, "glass" }, { 19, 9, "gap" }, { 19, 12, "door" },
-		{ 16, 2, "open" }, { 16, 5, "door" }, { 16, 6, "door" }, { 16, 10, "door" }, { 16, 12, "gap" }, { 16, 15, "door" }, { 16, 18, "wide" }, { 16, 21, "door" },
-		{ 15, 1, "gap" }, { 15, 5, "wide" }, { 15, 8, "door" }, { 15, 10, "wide" }, { 15, 12, "open" }, { 15, 15, "gap" }, { 15, 17, "wide" }, { 15, 19, "door" }, { 15, 22, "open" },
-		{ 5, 1, "gap" }, { 5, 5, "door" }, { 5, 8, "gap" }, { 10, 13, "door" }, { 5, 15, "door" }, { 7, 17, "wide" }, { 7, 20, "gap" },
+		{ 16, 2, "open" }, { 16, 5, "door" }, { 16, 6, "door" }, { 16, 10, "door" }, { 16, 12, "gap" }, { 16, 15, "locked" }, { 16, 18, "wide" }, { 16, 21, "door" },
+		{ 15, 1, "gap" }, { 15, 5, "wide" }, { 15, 8, "door" }, { 15, 10, "wide" }, { 15, 12, "open" }, { 15, 15, "gap" }, { 15, 17, "wide" }, { 15, 19, "locked" }, { 15, 22, "open" },
+		{ 5, 1, "gap" }, { 5, 5, "locked" }, { 5, 8, "gap" }, { 10, 13, "door" }, { 5, 15, "door" }, { 7, 17, "wide" }, { 7, 20, "gap" },
 	},
 	n = {
 		{ 20, 14, "wide" }, { 22, 14, "gap" }, { 18, 18, "door" }, { 22, 18, "gap" }, { 17, 19, "gap" }, { 21, 19, "wide" },
-		{ 2, 7, "gap" }, { 1, 10, "door" }, { 6, 10, "wide" }, { 11, 10, "gap" },
+		{ 2, 7, "gap" }, { 1, 10, "locked" }, { 6, 10, "wide" }, { 11, 10, "gap" },
 		{ 5, 11, "open" }, { 6, 11, "mirror" }, { 7, 11, "mirror" }, { 8, 11, "mirror" }, { 12, 11, "gap" }, { 1, 11, "door" },
 		{ 3, 17, "gap" }, { 9, 17, "door" }, { 11, 17, "gap" }, { 9, 18, "gap" }, { 12, 18, "door" },
 	},
@@ -92,7 +92,7 @@ function Office.grid(px: number, pz: number): ({ number }, { number })
 	local function between(a: number, b: number, side: string, at: number): number
 		if which[a] == which[b] then return OPEN end
 		local how = ways[side][at]
-		return how == nil and WALL or how == "wide" and OPEN or (how == "glass" or how == "mirror") and WALL or (how == "gap") and GAP or LEAF
+		return how == nil and WALL or how == "wide" and OPEN or (how == "glass" or how == "mirror") and WALL or (how == "gap") and GAP or how == "locked" and LOCK or LEAF
 	end
 	for i = 0, 11 do
 		for j = 0, 11 do
@@ -204,11 +204,11 @@ local function between(side: string, line: number, from: number, to: number)
 				b = z0 + o
 				done()
 				a, b = z0 + o + 5.7, z1 + CAP
-			elseif how == "door" or how == "open" then
+			elseif how == "door" or how == "open" or how == "locked" then
 				local o = (k % 2 == 0 and 5.25 or 6.75) - LEAFWIDE / 2
 				b = z0 + o
 				done()
-				local d = up(z0 + o, z0 + o + LEAFWIDE, { state = how == "open" and ((i + j) % 2 == 0 and 1 or -1) or 0, hinge = (i * 3 + j) % 2 == 0 and 1 or -1, wide = 94, over = true })
+				local d = up(z0 + o, z0 + o + LEAFWIDE, { state = how == "open" and ((i + j) % 2 == 0 and 1 or -1) or 0, hinge = (i * 3 + j) % 2 == 0 and 1 or -1, wide = 94, over = true, lock = how == "locked" or nil })
 				d.kind, d.tint = nil, { 150, 158, 164 }
 				a, b = z0 + o + LEAFWIDE, z1 + CAP
 			else
@@ -272,7 +272,7 @@ local function outside(side: string)
 			up(w0, w1, 0.16, 0.08, "dark", { y0 = SILL, y1 = HEAD })
 		else
 			local l: any = { X0 + (east and SIZE - DEEP - 0.6 or m), Z0 + (east and m or DEEP + 0.6), lit, y = (SILL + HEAD) / 2, window = true, east = east, k = k, w = w1 - w0, high = HEAD - SILL,
-				px = X0 + (east and SIZE - 0.1 or m), pz = Z0 + (east and m or 0.1), glow = { power = 0.6, range = 40, color = DAY, far = 2.2 } }
+				px = X0 + (east and SIZE - 0.1 or m), pz = Z0 + (east and m or 0.1), glow = { power = 0.6, range = 40, color = DAY, far = 3 } }
 			table.insert(at(east and SIZE or m, east and m or 1).lamps, l)
 			table.insert(Office.windows, l)
 		end
@@ -395,7 +395,7 @@ for a = 0, 2 do
 			if n % 3 == 0 then put("Bin", cx + sx * 1, cz + sz * 7.4, n, 0.9, 0.9, 0) end
 			if shut then
 				local lx, lz = cx + sx * 3, cz + sz * 8.6
-				table.insert(at(lx, lz).lamps, { X0 + lx, Z0 + lz, 1, y = 3.6, glow = { power = 0.7, range = 17, color = { 0.55, 0.75, 1 }, far = 1.4, round = true } })
+				table.insert(at(lx, lz).lamps, { X0 + lx, Z0 + lz, 1, y = 3.6, glow = { power = 0.7, range = 17, color = { 0.55, 0.75, 1 }, far = 3, round = true } })
 				solid("bright", cx + sx * 3.2 - 0.5 - 0.62, cz + sz * 9.05, cx + sx * 3.2 - 0.5 + 0.62 + 1, cz + sz * 9.05 + 0.02, { y0 = 3.05, y1 = 3.95, color = { 190, 220, 255 } })
 			end
 		end
@@ -483,10 +483,10 @@ end
 for k, q in { { 191.66, 136, PI / 2 }, { 84, 120.34, PI }, { 160, 131.66, 0 }, { 30, 203.66, 0 } } do stand("Clock", q[1], 6.4, q[2], q[3], { r = 1, turn = k }) end
 -- and the way out, over a wall
 stand("Exit", 186, 8.45, DEEP + 0.14, PI, { r = 2 })
-table.insert(at(186, 2).lamps, { X0 + 186, Z0 + 2, 1, y = 7.8, glow = { power = 0.5, range = 16, color = { 0.3, 1, 0.5 }, far = 1.6, round = true } })
+table.insert(at(186, 2).lamps, { X0 + 186, Z0 + 2, 1, y = 7.8, glow = { power = 0.5, range = 16, color = { 0.3, 1, 0.5 }, far = 3, round = true } })
 
 -- the light where no lamp reaches
-Office.mood = { ambient = { 0.135, 0.15, 0.17 }, fog = { 0.034, 0.041, 0.05 }, gone = 330, contrast = 0.1, hush = 0.55 }
+Office.mood = { ambient = { 0.135, 0.15, 0.17 }, fog = { 0.034, 0.041, 0.05 }, gone = 560, contrast = 0.1, hush = 0.55 }
 -- the carpet: olive, like in the picture, and dry
 local OLIVE = { 196, 218, 176 }
 function Office.floors(px: number, pz: number): { any }?

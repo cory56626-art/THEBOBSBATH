@@ -1,16 +1,18 @@
 --!strict
--- Walking or running?  Shift (held down), the Run button and a gamepad's left stick (a press, until you stand still) all end up here.
+-- Walking or running?  Shift (held down; which key that is you can change, Keys), the Run button and a gamepad's left stick (a press, until you stand still) all end up here.
 -- Roblox also tells a button about a finger that only slides over it while you look around, and that used to switch the running on or off by
 -- itself.  A finger counts here only if it came down on the button.
 -- C, the Crouch button and a gamepad's right stick put you on your knees and up again.  Running gets you up too, unless there is a wall over your head.
 local UserInputService = game:GetService("UserInputService")
+local Keys = require(script.Parent:WaitForChild("Keys"))
 local STILL = 0.35 -- seconds of standing still that end a run started with a press
-local Legs = { running = false, low = false }
+local Legs = { running = false, low = false, hold = true, kneel = false } -- hold: you run while the key is down; if not, a press starts it and a press ends it.  kneel: the same for crouching
 local shown: (boolean) -> () = function() end
 local knelt: (boolean) -> () = function() end
 local under = false -- there is a wall right over you
 local shift, press = false, false -- the two ways to run
 local still = 0
+local rise = false -- you have let go of the key, and a wall kept you down
 local down: { [InputObject]: number } = {} -- since when each finger is on the screen
 local count = { shift = 0, press = 0, slid = 0 }
 local ran, whole, most, clock = 0, 0, 0, 0
@@ -65,35 +67,44 @@ function Legs.load(button: GuiButton?, show: (boolean) -> (), low: GuiButton?, s
 	UserInputService.InputBegan:Connect(function(i, used)
 		if i.UserInputType == Enum.UserInputType.Touch then
 			down[i] = os.clock()
-		elseif not used and i.KeyCode == Enum.KeyCode.LeftShift then
+		elseif not used and not Keys.pad(i, "run") and Keys.is(i, "run") then
 			count.shift += 1
-			shift = true
-			Legs.crouch(false)
+			if Legs.hold then shift = true else press, still = not press, 0 end
+			if shift or press then Legs.crouch(false) end
 			settle()
-		elseif not used and i.KeyCode == Enum.KeyCode.ButtonL3 then
+		elseif not used and Keys.is(i, "run") then
 			count.press += 1
 			press, still = true, 0
 			Legs.crouch(false)
 			settle()
-		elseif not used and (i.KeyCode == Enum.KeyCode.C or i.KeyCode == Enum.KeyCode.ButtonR3) then
-			Legs.crouch(not Legs.low)
+		elseif not used and Keys.is(i, "crouch") then
+			rise = false
+			Legs.crouch(Legs.kneel or not Legs.low)
 		end
 	end)
 	UserInputService.InputEnded:Connect(function(i)
 		if i.UserInputType == Enum.UserInputType.Touch then
 			down[i] = nil
-		elseif i.KeyCode == Enum.KeyCode.LeftShift then
-			Legs.stop()
+		elseif not Keys.pad(i, "run") and Keys.up(i, "run") then
+			if Legs.hold then Legs.stop() end
+		elseif Legs.kneel and Keys.up(i, "crouch") then
+			-- up again, as soon as there is room over your head
+			rise = Legs.low
 		end
 	end)
 	-- a key let go of while you type or while the game isn't in front is never heard of
 	UserInputService.TextBoxFocused:Connect(Legs.stop)
 	UserInputService.WindowFocusReleased:Connect(Legs.stop)
+	table.insert(Keys.changed, Legs.stop)
 end
 
 -- once a frame.  going: you are pushing the stick or a key
 function Legs.step(dt: number, going: boolean, x: number, z: number, hole: boolean)
 	under = hole
+	if rise and not under then
+		rise = false
+		Legs.crouch(false)
+	end
 	still = going and 0 or still + dt
 	if press and still > STILL then
 		press = false

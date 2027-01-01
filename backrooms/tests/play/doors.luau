@@ -18,7 +18,7 @@ local function put(x, z) body().CFrame = CF.new(x, 3, z) end
 -- a shut door with room on both sides
 local d
 for px = 3, 6 do for pz = 0, 9 do for _, b in Rooms.at(px, pz).walls do
-	if b.door and not d and b.state == 0 then
+	if b.door and not b.lock and not d and b.state == 0 then
 		local x, z, nx, nz = Doors.at(b)
 		if Place.clear(x - nx * 1, z - nz * 1, x - nx * 12, z - nz * 12, 1) and Place.clear(x + nx, z + nz, x + nx * 12, z + nz * 12, 1) then d = b end
 	end
@@ -59,9 +59,33 @@ put(x + nx * 9, z + nz * 9) run(0.9)
 e.me.move = V.new(0, 0, 0) e:key("LeftShift", false) run(0.6)
 check(Doors.get(id).state == -1 and SDoors.get(id).state == -1, "run at it and you push it open, the other way round: %d", Doors.get(id).state)
 put(x - nx * 4, z - nz * 4) run(0.5) press() run(0.8) check(SDoors.get(id).state == 0, "shut again")
+-- a locked one: it rattles, for everybody, and stays shut
+do
+	local l
+	for px = 2, 7 do for pz = 0, 9 do for _, b in Rooms.at(px, pz).walls do if b.lock and not l then l = b end end end end
+	local lx, lz, mx, mz = Doors.at(l)
+	local cry, heard = {}, Hinges.heard
+	Hinges.heard = function(kind, at) table.insert(cry, kind) heard(kind, at) end
+	put(lx - mx * 4, lz - mz * 4) run(3)
+	local q = Hinges.up[l.door]
+	check(q and q.leaf and q.block.CanCollide and q.prompt.ActionText == "Open", "a locked door looks like any other")
+	local function corner() return (e.unwrap(q.leaf).CFrame * CF.new(Doors.WIDE / 2, 0, 0)).Position end
+	local rest, far = corner(), 0
+	do local cx = e.cx e.cx = "client" e.signal(e.unwrap(q.prompt), "Triggered"):Fire(e.player) e.cx = cx end
+	for _ = 1, 60 do run(1 / 60) far = math.max(far, (corner() - rest).Magnitude) end
+	check(far > 0.008 and far < 0.12 and (corner() - rest).Magnitude < 1e-3, "pull at it and it gives %.3f studs, no more, and it is back where it was", far)
+	check(#cry == 1 and cry[1] == "locked" and q.prompt.ActionText == "Locked", "it rattles once, and now the button says Locked")
+	check(Doors.get(l.door).state == 0 and SDoors.get(l.door).state == 0 and q.block.CanCollide, "shut, here and on the server")
+	Hinges.rattle(l.door) run(1)
+	check(#cry == 2, "somebody else pulls at it: you hear that too")
+	e:key("LeftShift", true) e.me.move = V.new(mx, 0, mz) run(0.8) e.me.move = V.new(0, 0, 0) e:key("LeftShift", false)
+	check(Doors.get(l.door).state == 0 and #cry == 2, "run at it: nothing, you know it is locked")
+	Hinges.heard = heard
+	put(x - nx * 4, z - nz * 4) run(1)
+end
 -- him
 local other
-for oid, o in Rooms.doors do local ox, oz = Doors.at(o) if oid ~= id and o.state == 0 and (ox - x) ^ 2 + (oz - z) ^ 2 < 55 * 55 then other = o end end
+for oid, o in Rooms.doors do local ox, oz = Doors.at(o) if oid ~= id and not o.lock and o.state == 0 and (ox - x) ^ 2 + (oz - z) ^ 2 < 55 * 55 then other = o end end
 local function him(mode, b) -- he goes at it in this gait
 	local bx, bz, mx, mz = SDoors.at(b)
 	local r = { NextNumber = function(_, a, c) return (a + c) / 2 end, NextInteger = function(_, a) return a end }

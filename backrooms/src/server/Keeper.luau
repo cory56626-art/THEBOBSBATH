@@ -12,13 +12,18 @@ type Spot = { x: number, z: number }
 function Keeper.new()
 	return setmetatable({ did = {} :: { [number]: number }, broken = {} :: { [number]: number }, look = 0 }, Keeper)
 end
+-- (the second thing it says: it is a locked one, and somebody has just pulled at it)
 -- somebody wants it open, or shut.  others: where everybody is, and he: nobody gets a door shut on them
-function Keeper:ask(who: number, x: number, z: number, id: unknown, now: number, others: { Spot }): boolean
+function Keeper:ask(who: number, x: number, z: number, id: unknown, now: number, others: { Spot }): (boolean, boolean?)
 	if type(id) ~= "number" or now - (self.did[who] or 0) < AGAIN then return false end
 	local d = Doors.get(id)
 	if not d or math.abs(d.state) == Doors.GONE then return false end
 	local cx, cz = Doors.at(d)
 	if (x - cx) ^ 2 + (z - cz) ^ 2 > REACH * REACH then return false end
+	if d.lock then
+		self.did[who] = now
+		return false, true
+	end
 	if d.state == Doors.SHUT then
 		self.did[who] = now
 		return Doors.set(id, Doors.OPEN * -Doors.side(d, x, z), who)

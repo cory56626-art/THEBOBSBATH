@@ -3,6 +3,7 @@
 -- the server hands over the list (Spots.names), and the server asks again who you are every time you pick something.
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
+local Keys = require(script.Parent:WaitForChild("Keys"))
 local Menu = {}
 local gui: ScreenGui?, button: TextButton, list: Frame
 local WIDE, HIGH, GAP = 188, 46, 6
@@ -10,6 +11,7 @@ local KEYS = { Enum.KeyCode.One, Enum.KeyCode.Two, Enum.KeyCode.Three, Enum.KeyC
 	Enum.KeyCode.Minus, Enum.KeyCode.Equals, Enum.KeyCode.LeftBracket, Enum.KeyCode.RightBracket, Enum.KeyCode.Semicolon, Enum.KeyCode.Quote }
 local SIGNS = { [10] = "0", [11] = "-", [12] = "=", [13] = "[", [14] = "]", [15] = ";", [16] = "'" }
 Menu.open = false
+Menu.changed = function() end
 
 local function press(name: string, words: string, size: UDim2, at: UDim2, parent: Instance): TextButton
 	local b = Instance.new("TextButton")
@@ -35,6 +37,7 @@ function Menu.show(on: boolean)
 	list.Visible = on
 	button.Text = on and "Close" or "Test"
 	button.Modal = on -- gives you the pointer back, if you have one
+	Menu.changed()
 end
 
 -- names: the places.  go: you picked this one.  light: the lamps, darker or brighter
@@ -80,8 +83,8 @@ function Menu.load(names: { string }, go: (number) -> (), light: (string) -> ())
 	-- with a keyboard: T, and then the number
 	UserInputService.InputBegan:Connect(function(input, used)
 		if used or not g.Enabled then return end
-		if input.KeyCode == Enum.KeyCode.T then Menu.show(not Menu.open) end
-		local i = Menu.open and table.find(KEYS, input.KeyCode)
+		if Keys.is(input, "test") then Menu.show(not Menu.open) end
+		local i = Menu.open and not Keys.busy and table.find(KEYS, input.KeyCode)
 		if i and names[i] then pick(i) end
 	end)
 	g.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")

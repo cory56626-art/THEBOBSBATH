@@ -26,6 +26,7 @@ local Switch = require(script.Parent:WaitForChild("Switch"))
 local Boxes = require(script.Parent:WaitForChild("Boxes"))
 local Doors = require(Shared:WaitForChild("Doors"))
 local Keeper = require(script.Parent:WaitForChild("Keeper"))
+local Kept = require(script.Parent:WaitForChild("Kept"))
 local Bottles = require(script.Parent:WaitForChild("Bottles"))
 local Scenes = require(Shared:WaitForChild("Scenes"))
 local Nooks = require(Shared:WaitForChild("Nooks"))
@@ -55,6 +56,7 @@ local where = remote("UnreliableRemoteEvent", "Where") -- where he is, 20 times 
 local mode = remote("RemoteEvent", "Mode") -- what he has just started doing
 local touch = remote("RemoteEvent", "Touch") -- your screen says he has reached you
 local woke = remote("RemoteEvent", "Woke") -- a new tape begins
+local kept = remote("RemoteFunction", "Kept") -- your settings: what they were last time, or what they are from now on
 local hello = remote("RemoteFunction", "Hello") -- you are ready; what is going on?
 local note = remote("RemoteEvent", "Note") -- how the game runs on your device
 local said = remote("RemoteEvent", "Said") -- what the owner or a tester has written in the chat (client Said).  And what they are told about it
@@ -236,6 +238,7 @@ local function joined(player: Player)
 	lives[player] = { tape = 0, awake = false, since = 0, far = 0, feet = Wet.new(), ended = Vector3.zero, moved = 0, door = 0, lit = 1, looked = 0, odd = 0, came = workspace:GetServerTimeNow(), holes = {} }
 	Tapes.open(player)
 	Best.open(player)
+	Kept.open(player)
 	wake(player)
 end
 Players.PlayerAdded:Connect(joined)
@@ -250,6 +253,7 @@ Players.PlayerRemoving:Connect(function(p)
 	aimed[p] = nil
 	spoke[p] = nil
 	Best.close(p)
+	Kept.close(p)
 	Tapes.close(p)
 end)
 
@@ -278,6 +282,11 @@ local function friendTold(): any
 	return { mode = familiar.mode, since = familiar.since, who = familiar.who, count = familiar.count, look = guest.look, x = familiar.x, z = familiar.z, yaw = familiar.yaw, at = familiar.at }
 end
 
+kept.OnServerInvoke = function(player: Player, wishes: unknown): any
+	if wishes == nil then return Kept.of(player) end
+	Kept.set(player, wishes, os.clock())
+	return nil
+end
 hello.OnServerInvoke = function(player: Player)
 	local life = lives[player]
 	local names = Spots.names(player)
@@ -518,7 +527,12 @@ door.OnServerEvent:Connect(function(player: Player, id: unknown)
 		local r = p ~= player and l.awake and rootOf(p)
 		if r then table.insert(all, { x = r.Position.X, z = r.Position.Z }) end
 	end
-	if not keeper:ask(player.UserId, root.Position.X, root.Position.Z, id, workspace:GetServerTimeNow(), all) then
+	local done, tried = keeper:ask(player.UserId, root.Position.X, root.Position.Z, id, workspace:GetServerTimeNow(), all)
+	if tried then
+		-- it is locked.  The others hear the handle
+		for p in lives do if p ~= player then door:FireClient(p, id, Doors.TRIED, player.UserId) end end
+		Tapes.write(player, "pulled at a locked door")
+	elseif not done then
 		-- your screen may already show it the other way
 		local d = type(id) == "number" and Doors.get(id) or nil
 		if d then door:FireClient(player, id, d.state, -1) end
@@ -717,6 +731,7 @@ RunService.Heartbeat:Connect(function()
 		if n.by == 0 and math.abs(n.state) == Doors.GONE then Tapes.all("he went through a door") end
 	end
 	keeper:mend(now, people)
+	Kept.step(os.clock())
 	Bottles.step(now, people)
 	if now - sent > 0.045 then
 		sent = now

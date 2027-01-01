@@ -14,7 +14,7 @@ return function(place, opt)
 	local function len(i) return LEN[byId[i.SoundId] or ""] or i.SoundId:find("%d") and 9 or 0 end
 	local function from(i) return i.PlaybackRegionsEnabled and i.PlaybackRegion.Min or 0 end
 	local function to(i) return i.PlaybackRegionsEnabled and math.min(i.PlaybackRegion.Max, len(i)) or len(i) end
-	local function pos(i) local s = x(i) if not s.on then return s.at end local p = s.at + (e.now - s.t0) * s.v if i.Looped then return p % len(i) end if p >= to(i) then s.on = false s.at = 0 return 0 end return p end
+	local function pos(i) local s = x(i) if not s.on then return s.at end local p = s.at + (e.now - s.t0) * s.v if i.Looped then if i.PlaybackRegionsEnabled then local r = i.LoopRegion return p < r.Max and p or r.Min + (p - r.Min) % (r.Max - r.Min) end return p % len(i) end if p >= to(i) then s.on = false s.at = 0 return 0 end return p end
 	e.METHODS.Sound = {
 		Play = function(p) local i = e.unwrap(p) local s = x(i) s.on, s.at, s.t0 = true, from(i), e.now if e.heard then e.heard(byId[i.SoundId] or i.Name, i) end end,
 		Stop = function(p) local s = x(e.unwrap(p)) s.on, s.at = false, 0 end,
