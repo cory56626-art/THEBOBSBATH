@@ -46,6 +46,10 @@ local function thump(mode: string, age: number, d: number, from: number?): numbe
 	return s * math.clamp(4 / math.max(1.4, d / M), 0, 1.6) * HARD[mode] * (d < 90 and 1 or 0)
 end
 
+-- and with somebody else's: how hard, and it dies away by itself
+local kick, kicked = 0, 0
+function Eyes.kick(hard: number) kick, kicked = math.max(kick * math.exp(-kicked / 0.075), hard), 0 end
+
 -- zoomed in you turn slower, and how fast you look around is up to you.  The game's own camera doesn't know that, so what it turned too far since the last frame is taken back, or what is missing added
 local function slower(now: CFrame, was: CFrame, big: number): CFrame
 	local p, y = now:ToOrientation()
@@ -62,7 +66,8 @@ function Eyes.after(cam: Camera, dt: number, now: number, speed: number, g: Gait
 	local p = cam.CFrame.Position
 	local d = math.sqrt((hx - p.X) ^ 2 + (hz - p.Z) ^ 2)
 	local k = Eyes.sway
-	local j = thump(mode, age, d, from) * k
+	kicked += dt
+	local j = (thump(mode, age, d, from) + (kicked < 0.6 and kick * math.exp(-kicked / 0.075) * math.sin(2 * math.pi * 9 * kicked) or 0)) * k
 	local much, turn = (g.run + 0.42 * g.walk) * k, 2 * math.pi * g.phase
 	local up, side = -math.cos(2 * turn - 1.26) * 0.1 * much, math.cos(turn - 0.94) * 0.07 * much
 	-- out of breath your shoulders go up and down

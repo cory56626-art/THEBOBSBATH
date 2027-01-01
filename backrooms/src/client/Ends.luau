@@ -1,5 +1,5 @@
 --!strict
--- What the two ends sound like.  Nearly all of it is recordings out of the sound library Roblox gives every game (Pro Sound Effects): celery being twisted, dry bone
+-- What the three ends sound like.  Nearly all of it is recordings out of the sound library Roblox gives every game (Pro Sound Effects): celery being twisted, dry bone
 -- cracks, cloth tearing, somebody dropping on a carpet.  The bass under it is our own.  Every piece of them starts at its moment in the kill, so they never drift apart.
 local SoundService = game:GetService("SoundService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
@@ -23,6 +23,13 @@ local SCORES: { [string]: { { number } } } = {
 	snap = {
 		{ OWN, 0, 1.1, 1, 0, 0.16, 0, 0, 0 }, { 9113542363, 0.07, 0.85, 2.2, 0.1, 0.16, 3, 0, -2 }, { 9113541344, 0.95, 0.85, 1.8, 0.11, 0.17, 3, 0, -2 }, { OWN, 1.95, 1, 0.8, 0.11, 0.17, 2, -3, -8 },
 		{ 9113479635, 0.33, 0.92, 1.3, 0.96, 0.75, 3, 0, -3 },
+	},
+	-- the Still Life puts you into the floor (Grip).  His scream is his own affair (Howl)
+	slam = {
+		{ OWN, 0, 1, 1, 0, 0.6, 2, 0, -2 }, { 9113546532, 0, 0.8, 1.2, 0.1, 0.26, 2, 0, -4 }, { 9113547039, 0.6, 0.78, 1, 0.36, 0.3, 2, 0, -4 },
+		{ 9113734643, 5.3, 0.55, 3.2, 1.25, 0.3, 1, 0, -6 }, { 9113546532, 0, 0.66, 1.3, 2.52, 0.36, 3, 0, -5 },
+		{ OWN, 0, 0.72, 1.8, 2.9, 1.1, 5, 0, -6 }, { 9113479635, 0.33, 0.7, 3, 2.91, 0.9, 6, 0, -3 }, { 9113542363, 0.05, 0.66, 2.4, 2.91, 0.3, 4, 0, -2 }, { 9113545555, 1.07, 0.75, 1.9, 2.93, 0.44, 3, 0, -4 }, { OWN, 1.95, 0.7, 1, 2.91, 0.8, 4, -4, -9 },
+		{ 9113479620, 0.53, 0.8, 0.9, 3.52, 0.34, 4, 0, -5 },
 	},
 }
 type Voice = { s: Sound, eq: EqualizerSoundEffect, r: { number }, on: boolean }

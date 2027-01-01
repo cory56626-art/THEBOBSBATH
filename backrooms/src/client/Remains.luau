@@ -4,6 +4,8 @@
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Kill = require(Shared:WaitForChild("Kill"))
 local Tall = require(Shared:WaitForChild("Tall"))
+local Grip = require(Shared:WaitForChild("Grip"))
+local Still = require(Shared:WaitForChild("Still"))
 local Client = script.Parent
 local Limp = require(Client:WaitForChild("Limp"))
 local Blood = require(Client:WaitForChild("Blood"))
@@ -12,7 +14,7 @@ local Ends = require(Client:WaitForChild("Ends"))
 local Remains = {}
 local STAYS, MOST = 90, 3 -- seconds, and how many at once
 local RESTS = 9 -- seconds after the touch: from then on nothing of it moves
--- how: "rip" (Remainder, at is a Kill.Plan) or "snap" (the Familiar, at is Tall.spot and where you stood)
+-- how: "rip" (Remainder, at is a Kill.Plan), "snap" (the Familiar, at is Tall.spot and where you stood) or "slam" (the Still Life, at is where he stands: Grip)
 export type One = { of: Model, how: string, at: any, mine: boolean, limp: any, blood: any, u: number, age: number, fed: boolean, hushed: boolean }
 Remains.all = {} :: { One }
 
@@ -53,13 +55,20 @@ function Remains.step(one: One, u: number, ear: Vector3)
 			one.blood = Blood.spill(Kill.lens(one.at, Kill.RIP).Position - Vector3.new(0, 1.15, 0), neck.X, neck.Z)
 		end
 		if one.blood then Blood.step(one.blood, u - Kill.RIP, u - Kill.LET - 0.95) end
+	elseif one.how == "slam" then
+		one.limp:slammed(one.at, u, one.mine)
+		if u > Grip.SLAM and not one.blood then
+			local p = Still.eyes(one.at, Grip.SLAM).Position
+			one.blood = Blood.spill(Vector3.new(p.X, 0.6, p.Z), p.X, p.Z)
+		end
+		if one.blood then Blood.step(one.blood, u - Grip.SLAM, u - Grip.SLAM - 0.1) end
 	else
 		one.limp:snapped(one.at, u, one.mine)
 	end
 	if one.hushed then return end
 	Ends.step(one.how, u, one.limp.root.Position, ear, one.mine)
 	-- your own head hears nothing once it is over.  Only the quick one is so quick that the rest of you still lands
-	if u > (one.how == "rip" and (one.mine and Kill.OFF or 4.9) or 1.9) then
+	if u > (one.how == "rip" and (one.mine and Kill.OFF or 4.9) or one.how == "slam" and (one.mine and Grip.OFF or 4.6) or 1.9) then
 		one.hushed = true
 		Ends.hush()
 	end

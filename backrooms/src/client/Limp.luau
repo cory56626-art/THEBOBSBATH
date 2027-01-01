@@ -4,6 +4,8 @@
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Kill = require(Shared:WaitForChild("Kill"))
 local Tall = require(Shared:WaitForChild("Tall"))
+local Grip = require(Shared:WaitForChild("Grip"))
+local Still = require(Shared:WaitForChild("Still"))
 
 local Limp = {}
 Limp.__index = Limp
@@ -206,6 +208,37 @@ function Limp:snapped(at: any, u: number, mine: boolean?)
 		pose[n .. "Shoulder"] = CFrame.Angles(rad(38 * jerk + 55 * math.sin(math.clamp(over * 1.1, 0, 1) * math.pi) + (s == 1 and 150 or 12) * lies), 0, rad(s * (30 * jerk + (s == 1 and 24 or 16) * lies)))
 	end
 	self:put(self.from:Lerp(cf, w), pose, w, ss(u / 0.08), nil, mine == true and u < Tall.OFF)
+end
+
+-- HE PUTS IT INTO THE FLOOR.  at: where he stands for it (Grip), so your head is wherever his hand is (Still.eyes)
+function Limp:slammed(at: any, u: number, mine: boolean?)
+	local pose: { [string]: CFrame } = {}
+	local wave = function(speed: number, seed: number): number return math.noise(u * speed, seed) * 2 end
+	local head = Still.eyes(at, math.min(u, Grip.OFF)).Position
+	local _, face = Still.root(at, u):ToOrientation()
+	local him = Vector3.new(math.sin(face), 0, math.cos(face)) -- from you to him
+	-- it hangs on his hand; then it is swung over, and comes down flat on its back, its feet to him
+	local over = ss((u - Grip.SWING - 0.08) / (Grip.SLAM - Grip.SWING - 0.06))
+	local after = u - Grip.SLAM
+	local up = (Vector3.yAxis * math.cos(over * math.pi / 2) - him * math.sin(over * math.pi / 2)).Unit
+	local front = (him * math.cos(over * math.pi / 2) + Vector3.yAxis * math.sin(over * math.pi / 2)).Unit
+	local at_ = head - up * 2.05
+	if over < 0.02 and at_.Y < 3 then at_ += Vector3.new(0, 3 - at_.Y, 0) end
+	if after > -0.05 then at_ = Vector3.new(at_.X, math.max(0.5, 0.5 + 0.7 * math.exp(-math.max(0, after) * 9) * math.abs(math.sin(math.max(0, after) * 14))), at_.Z) end
+	local cf = CFrame.fromMatrix(at_, front:Cross(up), up)
+	local alive = 1 - ss((after + 0.04) / 0.08)
+	local kick = ss((u - 0.25) / 0.25) * alive
+	local flung = math.sin(math.clamp(over, 0, 1) * math.pi)
+	local jolt = after > 0 and math.exp(-after * 7) or 0
+	for _, s in { 1, -1 } do
+		local n = s == 1 and "Right" or "Left"
+		-- it kicks at nothing and pulls at his arm.  Then there is nobody in it
+		pose[n .. "Hip"] = CFrame.Angles(rad((12 + 42 * math.sin(u * 17 + s * 1.5)) * kick - 50 * flung + 34 * jolt), 0, rad(6 * s * alive + (s == 1 and 14 or 7) * s * (1 - alive)))
+		pose[n .. "Shoulder"] = CFrame.Angles(rad((136 + 14 * wave(6, s + 4)) * alive * ss((u - 0.1) / 0.3) + 60 * flung + 30 * jolt), 0, rad(-14 * s * alive + (s == 1 and 74 or 38) * s * (1 - alive)))
+	end
+	pose.Neck = CFrame.Angles(rad(8 - 16 * (1 - alive)), rad(26 * (1 - alive)), 0)
+	local w = ss(u / 0.2)
+	self:put(self.from:Lerp(cf, w), pose, w, ss(u / 0.2), nil, mine == true and u < Grip.OFF)
 end
 
 function Limp:drop()

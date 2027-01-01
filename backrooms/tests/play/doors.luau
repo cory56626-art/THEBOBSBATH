@@ -76,12 +76,13 @@ do
 	check(far > 0.008 and far < 0.12 and (corner() - rest).Magnitude < 1e-3, "pull at it and it gives %.3f studs, no more, and it is back where it was", far)
 	check(#cry == 1 and cry[1] == "locked" and q.prompt.ActionText == "Locked", "it rattles once, and now the button says Locked")
 	check(Doors.get(l.door).state == 0 and SDoors.get(l.door).state == 0 and q.block.CanCollide, "shut, here and on the server")
-	Hinges.rattle(l.door) run(1)
+	do local cx = e.cx e.cx = "client" Hinges.rattle(l.door) e.cx = cx end run(1)
 	check(#cry == 2, "somebody else pulls at it: you hear that too")
 	e:key("LeftShift", true) e.me.move = V.new(mx, 0, mz) run(0.8) e.me.move = V.new(0, 0, 0) e:key("LeftShift", false)
 	check(Doors.get(l.door).state == 0 and #cry == 2, "run at it: nothing, you know it is locked")
 	Hinges.heard = heard
 	put(x - nx * 4, z - nz * 4) run(1)
+	h = Hinges.up[id] -- you were far away: it was taken down and hung up again
 end
 -- him
 local other

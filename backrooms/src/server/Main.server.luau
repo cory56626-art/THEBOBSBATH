@@ -32,6 +32,8 @@ local Scenes = require(Shared:WaitForChild("Scenes"))
 local Nooks = require(Shared:WaitForChild("Nooks"))
 local Tall = require(Shared:WaitForChild("Tall"))
 local Familiar = require(script.Parent:WaitForChild("Familiar"))
+local Grip = require(Shared:WaitForChild("Grip"))
+local Still = require(script.Parent:WaitForChild("Still"))
 
 -- what the copies of people's bodies (client Limp) are made of: it goes through everything
 PhysicsService:RegisterCollisionGroup("Ghost")
@@ -71,6 +73,10 @@ local news = remote("RemoteEvent", "News") -- somebody you know has come in, or 
 local friendAt = remote("UnreliableRemoteEvent", "FriendAt") -- the Familiar: where it is, 20 times a second
 local friendDid = remote("RemoteEvent", "FriendDid") -- what it has just started doing
 local friendHas = remote("RemoteEvent", "FriendHas") -- your screen says it has reached you
+local stillAt = remote("UnreliableRemoteEvent", "StillAt") -- the Still Life: where he is, 20 times a second while he moves
+local stillDid = remote("RemoteEvent", "StillDid") -- what he has just started doing
+local stillHas = remote("RemoteEvent", "StillHas") -- your screen says he has reached you
+local noticed = remote("RemoteEvent", "Noticed") -- and that you are looking at him, close up
 local wardrobe = Instance.new("Folder") -- who it looks like
 wardrobe.Name = "Looks"
 wardrobe.Parent = ReplicatedStorage
@@ -93,6 +99,7 @@ local roam = Roam.new(random)
 local switch = Switch.new(random, workspace:GetServerTimeNow())
 local keeper = Keeper.new()
 local familiar = Familiar.new(random)
+local still = Still.new(random, workspace:GetServerTimeNow())
 roam.before = function(p: any, now: number): number return switch:before(p, now) end
 repeat until Ways.warm(him.x, him.z, 0.1) -- he knows his way about where he stands before anybody is here
 
@@ -282,6 +289,10 @@ local function friendTold(): any
 	return { mode = familiar.mode, since = familiar.since, who = familiar.who, count = familiar.count, look = guest.look, x = familiar.x, z = familiar.z, yaw = familiar.yaw, at = familiar.at }
 end
 
+local function stillTold(): any
+	return { mode = still.mode, since = still.since, who = still.who, count = still.count, from = still.from, x = still.x, z = still.z, yaw = still.yaw, at = still.at }
+end
+
 kept.OnServerInvoke = function(player: Player, wishes: unknown): any
 	if wishes == nil then return Kept.of(player) end
 	Kept.set(player, wishes, os.clock())
@@ -295,7 +306,7 @@ hello.OnServerInvoke = function(player: Player)
 		Tapes.write(player, boss and "this is the owner" or "this is a tester")
 		if not boss and Spots.keeps(player) then said:FireClient(player, "You are a tester: what you write in this chat is saved with the game's notes, so the owner can read it later. Write /nolog to turn that off.") end
 	end
-	return told(), life and life.tape or 1, names, Best.of(player), Doors.text(), friendTold()
+	return told(), life and life.tape or 1, names, Best.of(player), Doors.text(), friendTold(), stillTold()
 end
 
 local function rootOf(player: Player): BasePart?
@@ -489,6 +500,71 @@ local function friends(now: number, dt: number, people: { any }, by: { [number]:
 	end
 end
 
+-- THE STILL LIFE has reached somebody.  x, z, yaw: where he stands for it
+local function grabbed(player: Player, life: Life, x: number, z: number, yaw: number)
+	local p, now = (rootOf(player) :: BasePart).Position, workspace:GetServerTimeNow()
+	still:catch({ id = player.UserId, x = p.X, z = p.Z }, x, z, yaw, now)
+	over(player, life)
+	roam:spare(player.UserId, now + Grip.DONE + random:NextNumber(Roam.AFTER[1], Roam.AFTER[2]))
+	task.delay(Grip.DONE, function()
+		if lives[player] then wake(player) end
+	end)
+end
+stillHas.OnServerEvent:Connect(function(player: Player, x: unknown, z: unknown, yaw: unknown)
+	local life, root = lives[player], rootOf(player)
+	if not life or not life.awake or not root or still.mode ~= "run" then return end
+	local p = root.Position
+	-- believe the screen, within reason
+	if Place.nook(p.X, p.Z) or (p.X - still.x) ^ 2 + (p.Z - still.z) ^ 2 > 12 * 12 then return end
+	local sx, sz, face = Grip.spot(p.X, p.Z, still.x, still.z)
+	if type(x) == "number" and type(z) == "number" and type(yaw) == "number" then
+		local d = math.sqrt((x - p.X) ^ 2 + (z - p.Z) ^ 2)
+		if d == d and d < Grip.STAND + 3 and yaw == yaw and math.abs(yaw) < 100 and Place.clear(p.X, p.Z, x, z) then sx, sz, face = x, z, yaw end
+	end
+	grabbed(player, life, sx, sz, face)
+end)
+local crowd: { any } = {} -- everybody who is awake, this frame
+noticed.OnServerEvent:Connect(function(player: Player)
+	local life = lives[player]
+	if life and life.awake and still:noticed(player.UserId, workspace:GetServerTimeNow(), crowd) then Tapes.write(player, "zoomed in on the Still Life") end
+end)
+local stillCount, stillSent, stillNear = still.count, 0, 0
+local stillPacket = buffer.create(20)
+-- once a frame
+local function figure(now: number, dt: number, people: { any }, by: { [number]: Player })
+	crowd = people
+	still:update(now, dt, people)
+	-- a screen that says nothing
+	local t = still.mode == "run" and by[still.who]
+	local root = t and rootOf(t)
+	local close = root and (root.Position.X - still.x) ^ 2 + (root.Position.Z - still.z) ^ 2 < 2.4 * 2.4 and not Place.nook(root.Position.X, root.Position.Z)
+	stillNear = close and stillNear + dt or 0
+	if t and stillNear > 0.45 and lives[t].awake then
+		stillNear = 0
+		local p = (root :: BasePart).Position
+		grabbed(t, lives[t], Grip.spot(p.X, p.Z, still.x, still.z))
+	end
+	if still.count ~= stillCount then
+		stillCount = still.count
+		stillDid:FireAllClients(stillTold())
+		if still.why ~= "stands somewhere else" then
+			local who = by[still.who]
+			if who and still.mode ~= "stand" then
+				local p = (rootOf(who) :: BasePart).Position
+				Tapes.write(who, string.format("the Still Life: %s (%s), %.0f studs away", still.mode, still.why, math.sqrt((p.X - still.x) ^ 2 + (p.Z - still.z) ^ 2)))
+			end
+		end
+	end
+	if still.mode ~= "stand" and still.mode ~= "catch" and now - stillSent > 0.045 then
+		stillSent = now
+		buffer.writef64(stillPacket, 0, now)
+		buffer.writef32(stillPacket, 8, still.x)
+		buffer.writef32(stillPacket, 12, still.z)
+		buffer.writef32(stillPacket, 16, still.yaw)
+		stillAt:FireAllClients(stillPacket)
+	end
+end
+
 touch.OnServerEvent:Connect(function(player: Player, x: unknown, z: unknown, yaw: unknown)
 	local life, root = lives[player], rootOf(player)
 	if not life or not life.awake or not root or him.mode ~= "run" then return end
@@ -616,6 +692,14 @@ go.OnServerEvent:Connect(function(player: Player, which: unknown)
 		invite(player)
 		return
 	end
+	if spot.still then
+		-- he stands at the far end of a long hallway, and you at the other end of it
+		local now = workspace:GetServerTimeNow()
+		local x, z, yaw = still:show(now)
+		send(player, life, Vector3.new(x, 3.2, z), yaw)
+		if spot.comes then task.delay(2.5, function() if lives[player] and life.awake and still.mode == "stand" then still:wake(player.UserId, workspace:GetServerTimeNow(), "test menu") end end) end
+		return
+	end
 	if spot.him then
 		-- no waiting for him this once
 		if familiar.mode ~= "here" then familiar:gone(workspace:GetServerTimeNow()) end
@@ -697,6 +781,11 @@ RunService.Heartbeat:Connect(function()
 		familiar:gone(now)
 		friendCount, guest.ready, guest.name, guest.due, roam.hold = familiar.count, nil, nil, now + Familiar.FIRST, false
 		him.last = now
+		if still.mode ~= "stand" then
+			local was = still.count
+			still = Still.new(random, now)
+			still.count, stillCount = was + 1, was + 1
+		end
 		return
 	end
 	if away then
@@ -716,6 +805,7 @@ RunService.Heartbeat:Connect(function()
 		him:gone(him.x, him.z, now)
 	end
 	friends(now, dt, people, by)
+	figure(now, dt, people, by)
 	if him.count ~= count then
 		count = him.count
 		if away and him.mode ~= "stand" then

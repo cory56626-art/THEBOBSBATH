@@ -4,6 +4,7 @@
 -- It is far too big to know all of it at once.  He knows what lies within 100 studs of a square, each square worked out the first time he needs it, and the ones around him ahead of time (warm).
 local Shared = script.Parent.Parent:FindFirstChild("ReplicatedStorage") or game:GetService("ReplicatedStorage")
 local Place = require(Shared:WaitForChild("Shared"):WaitForChild("Place"))
+local Office = require(Shared:WaitForChild("Shared"):WaitForChild("Office"))
 
 local SIZE = 6
 local MX, MZ = math.floor(Place.width / SIZE), math.floor(Place.depth / SIZE)
@@ -14,7 +15,7 @@ local PAD = SIDE + 4 -- a map is worked out with an edge two squares wide that n
 local KEEP = 3000 -- maps in his head at once, twice over
 local ROOM = Place.girth
 local grid = Place.grid
-local NX, NZ, STEP, free = grid.nx, grid.nz, grid.step, grid.free
+local NX, NZ, STEP, free, open_ = grid.nx, grid.nz, grid.step, grid.free, grid.open
 
 local X: { [number]: number }, Z: { [number]: number } = {}, {}
 local function spot(k: number)
@@ -25,8 +26,12 @@ end
 setmetatable(X :: any, { __index = function(_, k) spot(k) return rawget(X, k) end })
 setmetatable(Z :: any, { __index = function(_, k) spot(k) return rawget(Z, k) end })
 
--- a square of a pool room: he knows nothing about those
-local function wet(k: number): boolean return Place.wet(((k - 1) // MZ + 0.5) * SIZE, ((k - 1) % MZ + 0.5) * SIZE) end
+-- 1: a square of a pool room, nobody knows anything about those.  2: the office.  That hangs together in itself, and with nothing else: whoever lives in there stays in there, and the others stay out.  0: all the rest
+local OFFICE, WET = 2, 1
+local function kind(k: number): number
+	local x, z = ((k - 1) // MZ + 0.5) * SIZE, ((k - 1) % MZ + 0.5) * SIZE
+	return Office.inside(x, z) and OFFICE or Place.wet(x, z) and WET or 0
+end
 
 local function at(x: number, z: number): number
 	return math.clamp(math.floor(x / SIZE), 0, MX - 1) * MZ + math.clamp(math.floor(z / SIZE), 0, MZ - 1) + 1
@@ -43,7 +48,7 @@ local jumps: { [number]: { number } } = {} -- the same steps, counted in places 
 local near: { [number]: { number } } = {}
 local spent = table.create(WIDE * WIDE, 0)
 -- how far it is on foot from one square of the walking grid to the ones round it
-local function flood(from: number)
+local function flood(from: number, free: (number) -> boolean)
 	for i = 1, WIDE * WIDE do spent[i] = 99 end
 	local oi, oj = (from - 1) // NZ - F, (from - 1) % NZ - F
 	local mid = F * WIDE + F + 1
@@ -74,22 +79,23 @@ local function link(a: number)
 	local ai, aj = (a - 1) // MZ, (a - 1) % MZ
 	local x, z = X[a], Z[a]
 	local flooded, oi, oj = false, 0, 0
-	local none = wet(a)
+	local of = kind(a)
+	local inside = of == OFFICE
 	for i = math.max(0, ai - 2), math.min(MX - 1, ai + 2) do
 		for j = math.max(0, aj - 2), math.min(MZ - 1, aj + 2) do
 			local b = i * MZ + j + 1
-			if b ~= a and not none and not wet(b) then
+			if b ~= a and of ~= WET and kind(b) == of then
 				local d
-				if Place.walks(x, z, X[b], Z[b]) then
+				if inside and Place.clear(x, z, X[b], Z[b], ROOM - 0.1) or not inside and Place.walks(x, z, X[b], Z[b]) then
 					d = math.sqrt((X[b] - x) ^ 2 + (Z[b] - z) ^ 2)
 				else
 					if not flooded then
 						flooded = true
-						local c = grid.cell(x, z)
-						flood(c)
+						local c = grid.cell(x, z, inside)
+						flood(c, inside and open_ or free)
 						oi, oj = (c - 1) // NZ - F, (c - 1) % NZ - F
 					end
-					local c = grid.cell(X[b], Z[b])
+					local c = grid.cell(X[b], Z[b], inside)
 					local p, q = (c - 1) // NZ - oi, (c - 1) % NZ - oj
 					d = p >= 0 and q >= 0 and p < WIDE and q < WIDE and spent[p * WIDE + q + 1] or 99
 				end
@@ -223,17 +229,17 @@ end
 function Ways.some(random: any, a: number, reach: number): number
 	local i, j = (a - 1) // MZ, (a - 1) % MZ
 	local i0, i1, j0, j1 = math.max(0, i - reach), math.min(MX - 1, i + reach), math.max(0, j - reach), math.min(MZ - 1, j + reach)
-	local k = a
+	local k, of = a, kind(a) == OFFICE and OFFICE or 0
 	for _ = 1, 6 do
 		k = random:NextInteger(i0, i1) * MZ + random:NextInteger(j0, j1) + 1
-		if maps[k] then return k end
+		if maps[k] and kind(k) == of then return k end
 	end
 	-- in the middle of a pool there may be nothing else around
 	for _ = 1, 20 do
-		if not wet(k) then return k end
+		if kind(k) == of then return k end
 		k = random:NextInteger(i0, i1) * MZ + random:NextInteger(j0, j1) + 1
 	end
-	return wet(k) and a or k
+	return kind(k) == of and k or a
 end
 
 -- gets the maps around him ready before he needs them: first how the squares hang together, then the maps.  Stops after so many seconds and carries on next time.  True: all of them are there
@@ -245,10 +251,11 @@ local function rings(far: number): { { number } }
 end
 type Warm = { ring: { { number } }, wide: { { number } }, centre: number, upTo: number, linked: number }
 local function around(far: number): Warm return { ring = rings(far), wide = rings(far + R + 1), centre = 0, upTo = 1, linked = 1 } end
-local his, yours, its = around(9), around(3), around(8) -- squares: around him, around whoever he is after, and around whoever the Familiar is after
-function Ways.warm(x: number, z: number, time: number, you: boolean?, it: boolean?): boolean
-	local w = it and its or you and yours or his
+local his, yours, its, still = around(9), around(3), around(8), around(9) -- squares: around him, around whoever he is after, around whoever the Familiar is after, and around the Still Life
+function Ways.warm(x: number, z: number, time: number, you: boolean?, it: boolean?, office: boolean?): boolean
+	local w = office and still or it and its or you and yours or his
 	local a = at(x, z)
+	local of = kind(a) == OFFICE and OFFICE or 0
 	if a ~= w.centre then w.centre, w.upTo, w.linked = a, 1, 1 end
 	if w.upTo > #w.ring then return true end
 	local t0 = os.clock()
@@ -270,7 +277,7 @@ function Ways.warm(x: number, z: number, time: number, you: boolean?, it: boolea
 		local p, q = i + s[1], j + s[2]
 		if p >= 0 and q >= 0 and p < MX and q < MZ then
 			local k = p * MZ + q + 1
-			if not maps[k] and not wet(k) then
+			if not maps[k] and kind(k) == of then
 				if os.clock() - t0 > time then return false end
 				map(k)
 			end

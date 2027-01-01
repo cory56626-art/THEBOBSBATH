@@ -64,6 +64,7 @@ local function load(name: string): Loaded
 	return c
 end
 Clip.load = load
+Clip.unpack = unpackText
 Clip.bones = Clips.bones
 
 -- writes the pose of a clip t seconds in into out

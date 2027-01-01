@@ -297,8 +297,17 @@ end
 local function free(c: number): boolean return look(c) == 1 end
 local function open(c: number): boolean return look(c) ~= 2 end
 
-local function cell(x: number, z: number, anybody: boolean?): number
-	local free = anybody and open or free
+-- anybody: true for somebody who goes into the pool rooms and the office too.  Or a piece of the place { x0, z0, x1, z1 }: for somebody who doesn't leave that
+local function may(anybody: any): (number) -> boolean
+	if type(anybody) ~= "table" then return anybody and open or free end
+	local i0, j0, i1, j1 = anybody[1] / STEP, anybody[2] / STEP, anybody[3] / STEP, anybody[4] / STEP
+	return function(c: number): boolean
+		local i, j = (c - 1) // NZ + 0.5, (c - 1) % NZ + 0.5
+		return i > i0 and j > j0 and i < i1 and j < j1 and look(c) ~= 2
+	end
+end
+local function cell(x: number, z: number, anybody: any): number
+	local free = may(anybody)
 	local ci, cj = math.clamp(math.floor(x / STEP), 0, NX - 1), math.clamp(math.floor(z / STEP), 0, NZ - 1)
 	if free(ci * NZ + cj + 1) then return ci * NZ + cj + 1 end
 	local best, at = math.huge, ci * NZ + cj + 1
@@ -317,14 +326,14 @@ local function cell(x: number, z: number, anybody: boolean?): number
 	return at
 end
 
-Place.grid = { free = free, nx = NX, nz = NZ, step = STEP, cell = cell } -- for Ways, which measures the whole place
+Place.grid = { free = free, open = open, nx = NX, nz = NZ, step = STEP, cell = cell } -- for Ways, which measures the whole place
 
 local AROUND = { { 1, 0, 1 }, { -1, 0, 1 }, { 0, 1, 1 }, { 0, -1, 1 }, { 1, 1, 1.4142 }, { 1, -1, 1.4142 }, { -1, 1, 1.4142 }, { -1, -1, 1.4142 } }
 
 -- the way there: a list of corners { x, z }, straightened out, and its length.  nil if there is no way
 -- anybody: not for him but for somebody who does go into the pool rooms
-function Place.way(x0: number, z0: number, x1: number, z1: number, anybody: boolean?): ({ { number } }?, number)
-	local free = anybody and open or free
+function Place.way(x0: number, z0: number, x1: number, z1: number, anybody: any): ({ { number } }?, number)
+	local free = may(anybody)
 	local function walks_(a: number, b: number, c: number, d: number): boolean
 		if anybody then return Place.clear(a, b, c, d, ROOM - 0.1) end
 		return walks(a, b, c, d)

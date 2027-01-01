@@ -28,6 +28,9 @@ WANT = dict(body=('remainder3.fbx', 'Model', 'Remainder body'), wall=('wall.png'
             felt=('felt.png', 'Image', 'Fabric of a thin wall'), felt_n=('felt_n.png', 'Image', 'Fabric of a thin wall, bumps'), felt_r=('felt_r.png', 'Image', 'Fabric of a thin wall, matt'),
             beige=('beige.png', 'Image', 'Beige carpet'), olive=('olive.png', 'Image', 'Olive wallpaper'), finds=('finds.glb', 'Model', 'Courtyard, arches and furniture'), things=('things.glb', 'Model', 'Flashlight'), doors=('doors.glb', 'Model', 'Door'),
             office=('office.png', 'Image', 'Office materials'), bureau=('office.glb', 'Model', 'Office furniture'), sheets=('sheets.glb', 'Model', 'Ceiling sheet'),
+            still=('still.fbx', 'Model', 'Still Life body'), still_face=('still_face.png', 'Image', 'Still Life, head'), still_face_n=('still_face_n.png', 'Image', 'Still Life, head, bumps'), still_face_r=('still_face_r.png', 'Image', 'Still Life, head, matt'),
+            still_dress=('still_dress.png', 'Image', 'Still Life, clothes'), still_dress_n=('still_dress_n.png', 'Image', 'Still Life, clothes, bumps'), still_dress_r=('still_dress_r.png', 'Image', 'Still Life, clothes, matt'),
+            still_flesh=('still_flesh.png', 'Image', 'Still Life, skin'), still_flesh_n=('still_flesh_n.png', 'Image', 'Still Life, skin, bumps'), still_flesh_r=('still_flesh_r.png', 'Image', 'Still Life, skin, matt'),
             grain=('grain.png', 'Image', 'Tape grain'), scan=('scan.png', 'Image', 'Tape lines'), roll=('roll.png', 'Image', 'Tape, lost track'), corner=('corner.png', 'Image', 'Dark corners'), dot=('dot.png', 'Image', 'Pointer'), faint=('faint.png', 'Image', 'Pointer, faint'), reach=('reach.png', 'Image', 'Pointer, something to use'))
 def one(k):
     f, kind, name = WANT[k]

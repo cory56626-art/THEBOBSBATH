@@ -79,7 +79,7 @@ def state(v, ph, go=1., grab=0., jaw=0., look=None, t=0., tie=None):
     for back, A, th, on, free in F:
         n = 'Back' if back else 'Left'; H = hp + L['Hips'] @ hipj(n + 'Thigh'); K, A2, e = leg(H, A, None, L['Hips'] @ V((-.10 if back else .10), -1, 0)); miss = max(miss, abs(e) if on else 0)
         rk, ra = (Bn.LEGR if back else Bn.LEGL)[1:3]; pole = nz(np.cross(np.cross(K - H, A2 - K), K - H)) if np.linalg.norm(np.cross(K - H, A2 - K)) > 1e-4 else V(0, -1, 0); fr = V((-.10 if back else .10), -1, 0)
-        WT = aim(n + 'Thigh', K - H, fr); WS = aim(n + 'Shin', A2 - K, fr); WF = r(Z, 0) @ r(X, -th if back else th); L[n + 'Thigh'] = L['Hips'].T @ WT; L[n + 'Shin'] = WT.T @ WS; L[n + 'Foot'] = WS.T @ WF
+        sx = nz(np.cross(fr, V(0, 0, -1))); WT = aim(n + 'Thigh', K - H, np.cross(K - H, sx)); WS = aim(n + 'Shin', A2 - K, np.cross(A2 - K, sx)); WF = r(Z, 0) @ r(X, -th if back else th); L[n + 'Thigh'] = L['Hips'].T @ WT; L[n + 'Shin'] = WT.T @ WS; L[n + 'Foot'] = WS.T @ WF
     # the back: what the hips do, the other way round and later; the weight goes through it like a wave
     L['Waist'] = r(Z, -yaw * .75) @ turned(5 + lean * .28 + mix(2.2, 2.6, s) * late * go, drop * .55) ; L['Chest'] = r(Z, -yaw * mix(.55, .95, s)) @ turned(14 + lean * .22 + mix(3.4, 3.0, s) * thud(st, .11, .2) * go, 4 + drop * .5 - mix(2.5, 1.5, s) * c(.30) * go)
     L['Neck'] = turned(16 - lean * .30 + mix(1.6, 1.2, s) * thud(st, .15, .2) * go, 0)
@@ -108,7 +108,7 @@ def state(v, ph, go=1., grab=0., jaw=0., look=None, t=0., tie=None):
     L['RibUpper'] = turned(30 + 5 * late * go - mix(0, 24, s) * go, mix(2, 5, s) * sw(.4) * go); L['RibLower'] = turned(20 + mix(3, 9, s) * c(.2, 2) * go); L['RibPalm'] = turned(mix(2, 8, s) * c(.3, 2) * go); L['RibFingers'] = turned(-6 + mix(3, 9, s) * c(.4, 2) * go); L['CollarFingers'] = turned(mix(1, 4, s) * late * go)
     if tie is not None:
         W = world(L); on = W[ID['Chest']]
-        for n, d in zip(('TieOne', 'TieTwo', 'TieThree', 'TieFour'), tie): T = aim(n, d, V(0, -1, 0) if abs(nz(d)[1]) < .9 else V(0, 0, 1)); L[n] = on.T @ T; on = T
+        for n, d in zip(('TieOne', 'TieTwo', 'TieThree', 'TieFour'), tie): T = aim(n, d, np.cross(nz(d), X)); L[n] = on.T @ T; on = T
     else: L['TieOne'] = r(X, -14)
     return L, move, miss
 HAND = [ID[n] for n in ('LongPalm', 'LongFingers', 'LongTips', 'LongThumb')]; ENDS = [np.array([Bn.B[i]['b'] + q for q in (V(0, 0, 0), V(.05, 0, 0), V(-.05, 0, 0))]) for i in HAND]

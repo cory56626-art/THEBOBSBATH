@@ -21,7 +21,7 @@ local button, list = gui.Test, gui.Places
 local function tap(b) e.signal(e.unwrap(b), "Activated"):Fire() end
 check(not list.Visible, "it starts closed")
 for i, s in Spots.list do
-	if s.him or s.dark or s.friend then continue end -- (play/finds.luau, play/dark.luau, play/familiar.luau)
+	if s.him or s.dark or s.friend or s.still then continue end -- (play/finds.luau, play/dark.luau, play/familiar.luau, play/figure.luau)
 	tap(button) e:frame(1 / 60)
 	check(list.Visible and button.Text == "Close" and button.Modal, "open")
 	local b for _, c in list:GetChildren() do if c.Text == s.name then b = c end end

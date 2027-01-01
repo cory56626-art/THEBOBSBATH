@@ -5,7 +5,7 @@ math.randomseed(5)
 local R = { NextNumber = function(_, a, b) return a + (b - a) * math.random() end, NextInteger = function(_, a, b) return math.random(a, b) end }
 for k = 1, Power.count do Power.set(k, false, 0) end
 local came, tries = { [true] = 0, [false] = 0 }, 0
-while tries < 60 do
+while tries < 150 do
 	local me = load.dry(function() return math.random(20, Place.squares - 21) end, 20)
 	local list = Place.around(me[1], me[2], 24, 60)
 	local s = list[math.random(1, math.max(1, #list))]
@@ -21,4 +21,4 @@ while tries < 60 do
 	end
 end
 print(string.format("%d times round a corner, 24 to 60 studs off, 4 seconds: with the light on he comes %d times, with it off %d", tries, came[true], came[false]))
-assert(came[true] > 20 and came[false] == 0, "the flashlight makes no difference")
+assert(came[true] > 40 and came[false] == 0, "the flashlight makes no difference")

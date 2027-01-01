@@ -8,7 +8,7 @@ local Street = require(Shared:WaitForChild("Street"))
 local Finds = require(Shared:WaitForChild("Finds"))
 local Office = require(Shared:WaitForChild("Office"))
 
-export type Spot = { name: string, x: number?, z: number?, yaw: number?, him: boolean?, dark: string?, odd: boolean?, nook: boolean?, friend: boolean?, turns: boolean? }
+export type Spot = { name: string, x: number?, z: number?, yaw: number?, him: boolean?, dark: string?, odd: boolean?, nook: boolean?, friend: boolean?, turns: boolean?, still: boolean?, comes: boolean? }
 local Spots = { list = {} :: { Spot }, beyond = {} :: { Spot } }
 
 -- the plan (PoolMaps), the square in it, and which way you look: 0 up the plan, 90 left, -90 right
@@ -47,6 +47,8 @@ table.insert(Spots.list, { name = "Next crawl space", nook = true }) -- the near
 table.insert(Spots.list, { name = "Remainder, now", him = true }) -- you stay where you are, and he comes
 table.insert(Spots.list, { name = "Familiar, now", friend = true }) -- and somebody you know joins
 table.insert(Spots.list, { name = "Familiar, turn now", friend = true, turns = true }) -- and has had enough of it
+table.insert(Spots.list, { name = "Still Life, far away", still = true }) -- in the office, at the other end of a long hallway
+table.insert(Spots.list, { name = "Still Life, comes for you", still = true, comes = true }) -- and he doesn't wait to be looked at
 table.insert(Spots.list, { name = "Blackout here", dark = "here" })
 table.insert(Spots.list, { name = "Blackout everywhere", dark = "all" })
 -- where the green light can take you

@@ -3,7 +3,7 @@
 import cloud, json, os
 ids = json.load(open(os.path.join(cloud.HERE, 'assets/ids.json')))
 SAME = dict(mustard='carpet', beige='carpet', olive='wall')                                     # a picture that has another one's bumps
-names = [k for k in ids if k + '_n' in ids or k in SAME]
+names = [k for k in ids if (k + '_n' in ids or k in SAME) and not k.startswith('still_')]      # (the Still Life has his on his body: tidy.luau)
 st, res, logs, err, out = cloud.run('''
 local f = Instance.new("Folder")
 f.Name = "Papers"

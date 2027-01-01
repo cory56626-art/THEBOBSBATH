@@ -110,6 +110,18 @@ Somebody you know joins, and isn't who they look like.  The idea is as old as do
 - First one after 5 minutes. Never in the pool rooms, the pits or the courtyard.
 - `tests/familiar.luau` plays out a few dozen visits (about 3 in 10 get away; a third argument prints one visit, twice a second), `tests/play/familiar.luau` with PART=1 to 4 goes through all of it on a screen.
 
+## The Still Life
+
+There is one, and he lives in the Abandoned Office. He never leaves it, and the other two never go in there (`Place.wet` is true for the whole office).
+
+- **He stands.** At the far end of a long hallway, smiling, looking at you. Nothing happens as long as you leave him alone.
+- **You look closer.** Zoom in on him (`Still.stared`, `src/client/Still.luau`) and he starts to walk. One walk for every speed there is (`src/shared/Still`), from 4.35 to 24 studs a second in 3.0 seconds. You run 23.
+- **He screams** from 9.5 studs a second on, without a gap, with his mouth wide open. His steps and his scream are put together live from recordings in Roblox's own library (`src/client/Howl.luau`, `Howls.luau`): one sound per step, so they always land with his feet.
+- **How he thinks** (`src/server/Still.luau`): he runs to where you will be, not to where you are, and takes the other way round when that gets him in front of you. Doors break at once. When he loses sight of you he runs on to where you were last, looks round the corners you could have taken, and goes back to standing when he can't find you.
+- **The end** (`src/shared/Grip.luau`, made by `still/source/kill.py`): his hand closes over your head, he lifts you up to his face, swings you round and down. The lens follows a track of its own, so you never see your own body.
+
+`tools/still.py` turns the movements into numbers, `tools/body.py still` fetches his body from Roblox. Tests: `tests/still.luau` (his brain, many chases), `tests/play/figure.luau` (a whole round in the real game), `tests/figure.luau` (on Roblox's own servers).
+
 ## The owner's test menu
 A small "Test" button at the top (or the T key, then a number) that takes the owner straight to a place: `src/server/Spots.luau` has the list, `src/client/Menu.luau` draws it. **Only whoever owns the game and the people they have let in get it**: that list is kept by the game itself (`tools/testers.py add ID`), never in these files, and the server asks it again every time: nobody else is sent the list, so nobody else has a button, and the server asks who you are at every tap. `tests/play/menu.luau` (`PART=1` to `4`) presses everything, and has somebody else try
 

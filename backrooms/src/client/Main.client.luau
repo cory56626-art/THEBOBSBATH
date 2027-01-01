@@ -39,6 +39,8 @@ local Feet = require(Client:WaitForChild("Feet"))
 local Torch = require(Client:WaitForChild("Torch"))
 local Others = require(Client:WaitForChild("Others"))
 local Familiar = require(Client:WaitForChild("Familiar"))
+local Still = require(Client:WaitForChild("Still"))
+local Grip = require(Shared:WaitForChild("Grip"))
 local Lean = require(Client:WaitForChild("Lean"))
 local Zoom = require(script.Parent:WaitForChild("Zoom"))
 local Said = require(Client:WaitForChild("Said"))
@@ -62,6 +64,8 @@ end
 
 local body = (ReplicatedStorage:WaitForChild("Bodies"):WaitForChild("Remainder") :: Model):Clone()
 Him.load(body)
+local still = (ReplicatedStorage:WaitForChild("Bodies"):WaitForChild("Still") :: Model):Clone()
+local howls = Still.load(still)
 local heard = Ears.load(body:FindFirstChild("RootPart", true) :: BasePart)
 local rooms = workspace:WaitForChild("Rooms")
 local walls = Instance.new("Folder")
@@ -119,8 +123,8 @@ Power.read(net:GetAttribute("Power") or "", -99)
 
 -- everything he needs is on your device before you wake up, so he never shows up half loaded
 do
-	local need: { Instance } = { body, rooms:WaitForChild("Carpet"), rooms:WaitForChild("Ceiling") }
-	for _, list in { heard, Halls.samples(), Mood.load(), Feet.load(), Creaks.load(), Sips.load(), Stretch.load(), Ends.load(), click, tape_, Motor.load() } do
+	local need: { Instance } = { body, still, rooms:WaitForChild("Carpet"), rooms:WaitForChild("Ceiling") }
+	for _, list in { heard, Halls.samples(), Mood.load(), Feet.load(), Creaks.load(), Sips.load(), Stretch.load(), Ends.load(), howls, click, tape_, Motor.load() } do
 		for _, s in list do table.insert(need, s) end
 	end
 	local ready = false
@@ -135,7 +139,7 @@ end
 
 local began = workspace:GetServerTimeNow()
 local speed = 0
-local held: { at: any, from: CFrame, since: number, sure: boolean, off: boolean, tall: boolean?, body: any }? = nil
+local held: { at: any, from: CFrame, since: number, sure: boolean, off: boolean, how: string, body: any }? = nil
 local fresh = 0 -- when this tape began, for the fade in
 
 
@@ -175,6 +179,7 @@ local function wakeUp(tape: number)
 	for _, one in Remains.all do one.mine = false end
 	held = nil
 	Him.release()
+	Still.release()
 	Eyes.forget()
 	Legs.stop()
 	Legs.crouch(false)
@@ -198,7 +203,7 @@ end
 local function reached(at: any, since: number, sure: boolean)
 	if held then return end
 	local cam = workspace.CurrentCamera
-	held = { at = at, from = cam.CFrame, since = since, sure = sure, off = false, body = nil }
+	held = { at = at, from = cam.CFrame, since = since, sure = sure, off = false, how = "rip", body = nil }
 	Body.drop() -- from here on it is one of the Remains
 	Torch.set(false)
 	Feet.hush()
@@ -210,15 +215,15 @@ local function reached(at: any, since: number, sure: boolean)
 	cam.CameraType = Enum.CameraType.Scriptable
 end
 
--- or the Familiar has (client Familiar)
-local function kept(at: any, since: number, sure: boolean)
+-- or the Familiar has (client Familiar), or the Still Life (client Still)
+local function kept(at: any, since: number, sure: boolean, how: string)
 	if held then return end
 	local cam = workspace.CurrentCamera
-	held = { at = at, from = cam.CFrame, since = since, sure = sure, off = false, tall = true, body = nil }
+	held = { at = at, from = cam.CFrame, since = since, sure = sure, off = false, how = how, body = nil }
 	Body.drop()
 	Torch.set(false)
 	Feet.hush()
-	Familiar.take(at, since)
+	if how == "slam" then Still.take(at, since) else Familiar.take(at, since) end
 	Screen.play(false)
 	Menu.play(false)
 	Options.play(false)
@@ -228,11 +233,25 @@ local friendHas = net:WaitForChild("FriendHas") :: any
 ;(net:WaitForChild("FriendAt") :: any).OnClientEvent:Connect(Familiar.where)
 ;(net:WaitForChild("FriendDid") :: any).OnClientEvent:Connect(function(info: any)
 	if info.mode == "catch" and info.who == me.UserId then
-		if not held then kept(info.at, workspace:GetServerTimeNow(), true) end
+		if not held then kept(info.at, workspace:GetServerTimeNow(), true, "snap") end
 		if held then (held :: any).sure = true end
 		Familiar.sure(info)
 	else
 		Familiar.did(info)
+	end
+end)
+local stillHas, noticed = net:WaitForChild("StillHas") :: any, net:WaitForChild("Noticed") :: any
+;(net:WaitForChild("StillAt") :: any).OnClientEvent:Connect(Still.where)
+;(net:WaitForChild("StillDid") :: any).OnClientEvent:Connect(function(info: any)
+	if info.mode == "catch" and info.who == me.UserId then
+		if not held then kept(info.at, workspace:GetServerTimeNow(), true, "slam") end
+		if held then
+			(held :: any).sure = true;
+			(held :: any).at = info.at
+		end
+		Still.sure(info)
+	else
+		Still.did(info)
 	end
 end)
 ;(net:WaitForChild("News") :: any).OnClientEvent:Connect(Screen.joined)
@@ -256,7 +275,8 @@ mode.OnClientEvent:Connect(function(info: any)
 		end
 	end
 end)
-local info, tape, places, best, open, friend = hello:InvokeServer()
+local info, tape, places, best, open, friend, figure = hello:InvokeServer()
+if figure then Still.did(figure) end
 if friend and friend.mode ~= "none" then Familiar.did(friend) end
 Doors.read(open or "")
 local longest: number = best or 0
@@ -316,7 +336,7 @@ RunService:BindToRenderStep("Tape", Enum.RenderPriority.Camera.Value + 1, functi
 		local v = root.AssemblyLinearVelocity
 		speed = math.sqrt(v.X * v.X + v.Z * v.Z)
 		Legs.step(dt, human.MoveDirection.Magnitude > 0.1, root.Position.X, root.Position.Z, Place.under(root.Position.X, root.Position.Z))
-		local rush = Pace.fear(fear, serverNow, Him.now.mode == "run" and Him.now.who == me.UserId or Familiar.after(me.UserId))
+		local rush = Pace.fear(fear, serverNow, Him.now.mode == "run" and Him.now.who == me.UserId or Familiar.after(me.UserId) or Still.after(me.UserId))
 		local can = Pace.breathe(wind, dt, Legs.running and speed > 3 and not held, rush > 0)
 		local want = (Legs.running and (can and Pace.run + rush or Pace.jog) or Legs.low and Pace.crouch or Pace.walk) * (1 - 0.35 * math.abs(Lean.now)) * Ears.drag(root.Position.X, root.Position.Z)
 		human.WalkSpeed += (want - human.WalkSpeed) * (1 - math.exp(-dt * 7))
@@ -347,12 +367,19 @@ RunService:BindToRenderStep("Tape", Enum.RenderPriority.Camera.Value + 1, functi
 	Him.step(serverNow, dt, target)
 	n = Him.now
 	local at = Him.root.Position
+	do
+		-- and the Still Life
+		local who = Still.now().who
+		local p = who ~= 0 and who ~= me.UserId and Players:GetPlayerByUserId(who) or nil
+		local part = p and p.Character and p.Character:FindFirstChild("Head") :: BasePart?
+		Still.step(serverNow, dt, cam.CFrame.Position, who == me.UserId and cam.CFrame.Position or part and part.Position or nil)
+	end
 	local age = Him.time - n.since
 
 	local h = held
 	if h then
-		-- THE END.  Remainder's (Kill) or the Familiar's (Tall)
-		local u = (h.tall and serverNow or Him.time) - h.since
+		-- THE END.  Remainder's (Kill), the Familiar's (Tall) or the Still Life's (Grip)
+		local u = (h.how == "rip" and Him.time or serverNow) - h.since
 		if not h.sure and u > 1.2 then
 			-- the server says no (somebody else was faster): give you your eyes back
 			if h.body then Remains.undo(h.body) end
@@ -360,19 +387,22 @@ RunService:BindToRenderStep("Tape", Enum.RenderPriority.Camera.Value + 1, functi
 			wakeUp(tape)
 			return
 		end
-		local off = if h.tall then Tall.OFF else Kill.OFF
-		if not h.body and character then h.body = Remains.begin(character, h.tall and "snap" or "rip", h.tall and h.at or Him.plan, true) end
+		local off = if h.how == "snap" then Tall.OFF elseif h.how == "slam" then Grip.OFF else Kill.OFF
+		if not h.body and character then h.body = Remains.begin(character, h.how, if h.how == "rip" then Him.plan else h.at, true) end
 		if h.body then
-			if not h.tall then h.body.at = Him.plan end
+			h.body.at = if h.how == "rip" then Him.plan else h.at
 			Remains.step(h.body, u, cam.CFrame.Position)
 		end
 		Screen.dim(0)
 		if u < off then
-			if h.tall then Familiar.film(cam, h.at, h.from, u, serverNow % 1000) else Eyes.held(cam, Him.plan, h.from, u, serverNow % 1000, Him.head) end
-			if not h.tall then Ears.step(dt, cam.CFrame.Position, at.X, at.Z, Him.playing, Him.age, Him.from) end
+			if h.how == "snap" then Familiar.film(cam, h.at, h.from, u, serverNow % 1000)
+			elseif h.how == "slam" then Still.film(cam, h.at, h.from, u, serverNow % 1000)
+			else Eyes.held(cam, Him.plan, h.from, u, serverNow % 1000, Him.head) end
+			if h.how == "rip" then Ears.step(dt, cam.CFrame.Position, at.X, at.Z, Him.playing, Him.age, Him.from) end
 		elseif not h.off then
 			h.off = true
 			Ears.stop()
+			if h.how == "slam" then Still.hush() end
 			Ears.quiet(true)
 			Screen.blue(true)
 			Vhs.jolt()
@@ -386,6 +416,8 @@ RunService:BindToRenderStep("Tape", Enum.RenderPriority.Camera.Value + 1, functi
 		if n.mode == "catch" and Him.plan then other(n.who, "rip", Him.plan, age, eye) end
 		local f = Familiar.now()
 		if f.mode == "catch" and f.at then other(f.who, "snap", f.at, serverNow - Familiar.LATE - f.since, eye) end
+		f = Still.now()
+		if f.mode == "catch" and f.at then other(f.who, "slam", f.at, Still.time - f.since, eye) end
 		Ears.step(dt, eye, at.X, at.Z, Him.playing, Him.age, Him.from)
 		if n.mode == "run" and age > 0.2 and root then
 			local p = root.Position
@@ -402,10 +434,20 @@ RunService:BindToRenderStep("Tape", Enum.RenderPriority.Camera.Value + 1, functi
 			if (p.X - x) ^ 2 + (p.Z - z) ^ 2 < TOUCH * TOUCH and not Place.nook(p.X, p.Z) and Place.clear(p.X, p.Z, x, z) then
 				local sx, sz, yaw = Tall.spot(p.X, p.Z, x, z)
 				friendHas:FireServer(sx, sz, yaw)
-				kept({ px = p.X, pz = p.Z, x = sx, z = sz, yaw = yaw }, serverNow, false)
+				kept({ px = p.X, pz = p.Z, x = sx, z = sz, yaw = yaw }, serverNow, false, "snap")
 				return
 			end
 		end
+		if root and Still.mode == "run" and serverNow - Still.since > 0.3 then
+			local p, x, z = root.Position, Still.x, Still.z
+			if (p.X - x) ^ 2 + (p.Z - z) ^ 2 < Grip.TOUCH * Grip.TOUCH and not Place.nook(p.X, p.Z) and Place.clear(p.X, p.Z, x, z) then
+				local sx, sz, yaw = Grip.spot(p.X, p.Z, x, z)
+				stillHas:FireServer(sx, sz, yaw)
+				kept({ px = p.X, pz = p.Z, x = sx, z = sz, yaw = yaw, round = Grip.round(sx, sz, yaw) }, serverNow, false, "slam")
+				return
+			end
+		end
+		if Still.stared(dt, cam.CFrame, Zoom.now) then noticed:FireServer() end
 		if root and character then
 			if not shoes or shoes.sides[1].Parent ~= root then
 				shoes, self_ = Feet.new(root, 0), Others.read(character)
@@ -419,7 +461,7 @@ RunService:BindToRenderStep("Tape", Enum.RenderPriority.Camera.Value + 1, functi
 			if foot ~= 0 then Feet.down(my, foot, speed > Pace.loud * Ears.drag(eye.X, eye.Z), eye.X, eye.Z, 1 - 0.6 * gait.low) end
 			Feet.step(my)
 			-- your heart: he is after you, or you have nothing left.  It calms down slowly
-			local hard = math.max((n.mode == "run" and n.who == me.UserId or Familiar.after(me.UserId)) and 1 or 0, wind.tired * 0.85)
+			local hard = math.max((n.mode == "run" and n.who == me.UserId or Familiar.after(me.UserId) or Still.after(me.UserId)) and 1 or 0, wind.tired * 0.85)
 			pulse += (hard - pulse) * (1 - math.exp(-dt * (hard > pulse and 1.4 or 0.16)))
 			Feet.heart(pulse)
 			if self_ then Others.put(self_, Gait.pose(gait), false) end

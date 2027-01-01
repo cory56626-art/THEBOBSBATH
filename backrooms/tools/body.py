@@ -1,5 +1,7 @@
-# fetches Remainder's body as Roblox holds it, tidies it, and writes assets/Remainder.rbxm and assets/bones.json (where every bone rests)
-import cloud, json, os, subprocess
+# fetches a body as Roblox holds it, and writes down where every bone of it rests.  Then lune run tools/tidy.luau makes it ready for the game
+# python tools/body.py: Remainder's (assets/bones.json), python tools/body.py still: the Still Life's (assets/still_bones.json)
+import cloud, json, os, sys
+WHAT = sys.argv[1] if len(sys.argv) > 1 else 'body'; P = '' if WHAT == 'body' else WHAT + '_'
 ids = json.load(open(os.path.join(cloud.HERE, 'assets/ids.json')))
 SRC = '''
 local m = game:GetService("InsertService"):LoadAsset(%d):GetChildren()[1]
@@ -13,7 +15,7 @@ print(game:GetService("HttpService"):JSONEncode({ bones = at, motors = motors, r
 local ok, b = pcall(function() return game:GetService("SerializationService"):SerializeInstancesAsync({ m }) end)
 if not ok then error(b) end
 return { BinaryOutput = b }
-''' % ids['body']
+''' % ids[WHAT]
 st, res, logs, err, out = cloud.run(SRC, binary=True)
-print(st, err, len(out or b''), 'bytes'); d = json.loads(logs[0]); json.dump(d, open(os.path.join(cloud.HERE, 'assets/bones.json'), 'w'))
-open(os.path.join(cloud.HERE, 'assets/raw.rbxm'), 'wb').write(out); print(len(d['bones']), 'bones, root', d['root'], d['rootcf'][:3], 'head at', [round(x, 3) for x in d['bones']['Head']['world'][:3]])
+print(st, err, len(out or b''), 'bytes'); d = json.loads(logs[0]); json.dump(d, open(os.path.join(cloud.HERE, 'assets/%sbones.json' % P), 'w'))
+open(os.path.join(cloud.HERE, 'assets/%sraw.rbxm' % P), 'wb').write(out); print(len(d['bones']), 'bones, root', d['root'], d['rootcf'][:3], 'head at', [round(x, 3) for x in d['bones']['Head']['world'][:3]])
