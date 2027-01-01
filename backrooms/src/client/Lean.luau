@@ -1,41 +1,27 @@
 --!strict
--- Looking round a corner without stepping out.  Hold the Lean button (or Q and E, which say themselves which way) and your head goes out sideways, as far as
--- there is room.  The button finds out by itself on which side there is something to see.  Your body stays where it is, and that is all he looks for.
+-- Looking round a corner without stepping out.  Hold one of the two Lean buttons (or Q and E) and your head goes out to that side, as far as there is room.
+-- Nothing is guessed: left is left and right is right.  Your body stays where it is, and that is all he looks for.
 local UserInputService = game:GetService("UserInputService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Place = require(Shared:WaitForChild("Place"))
-local Lean = { now = 0, side = 0 } -- now: -1 all the way to the left, 1 to the right
+local Lean = { now = 0 } -- now: -1 all the way to the left, 1 to the right
 local FAR, ROOM = 2.1, 0.55 -- studs your head goes out; studs it stays away from a wall
-local held, left, right = false, false, false
-local shown: (boolean) -> () = function() end
+local left, right = false, false -- a key is down
+local held = 0 -- a button is: -1 the left one, 1 the right one
+local shown: (number) -> () = function() end
 
--- how much more you would see with your head out on that side
-local function worth(x: number, z: number, yaw: number, side: number): number
-	local rx, rz = math.cos(yaw) * side, -math.sin(yaw) * side
-	local out = math.min(FAR, Place.reach(x, z, rx, rz, FAR + ROOM) - ROOM)
-	if out < 0.5 then return -1 end
-	local sum = 0
-	for _, a in { 0, 0.35, 0.8 } do
-		local dx, dz = -math.sin(yaw - a * side), -math.cos(yaw - a * side)
-		sum += math.min(60, Place.reach(x + rx * out, z + rz * out, dx, dz, 60)) - math.min(60, Place.reach(x, z, dx, dz, 60))
-	end
-	return sum
-end
-function Lean.choose(x: number, z: number, yaw: number): number
-	return worth(x, z, yaw, -1) > worth(x, z, yaw, 1) and -1 or 1
-end
 function Lean.stop()
-	held, left, right = false, false, false
-	shown(false)
+	held, left, right = 0, false, false
+	shown(0)
 end
-function Lean.load(button: GuiButton?, show: (boolean) -> (), pressed: (InputObject) -> boolean)
+function Lean.load(buttons: { [number]: GuiButton }, show: (number) -> (), pressed: (InputObject) -> boolean)
 	shown = show
 	local finger: InputObject? = nil
-	if button then
+	for side, button in buttons do
 		button.InputBegan:Connect(function(i)
 			if pressed(i) then
-				held, finger, Lean.side = true, i, 0
-				shown(true)
+				held, finger = side, i
+				shown(side)
 			end
 		end)
 	end
@@ -45,9 +31,9 @@ function Lean.load(button: GuiButton?, show: (boolean) -> (), pressed: (InputObj
 	end)
 	-- wherever the finger is by then
 	UserInputService.InputEnded:Connect(function(i)
-		if i == finger or held and i.UserInputType == Enum.UserInputType.MouseButton1 then
-			held, finger = false, nil
-			shown(false)
+		if i == finger or held ~= 0 and i.UserInputType == Enum.UserInputType.MouseButton1 then
+			held, finger = 0, nil
+			shown(0)
 		end
 		if i.KeyCode == Enum.KeyCode.Q or i.KeyCode == Enum.KeyCode.ButtonL1 then left = false elseif i.KeyCode == Enum.KeyCode.E or i.KeyCode == Enum.KeyCode.ButtonR1 then right = false end
 	end)
@@ -56,14 +42,7 @@ function Lean.load(button: GuiButton?, show: (boolean) -> (), pressed: (InputObj
 end
 -- once a frame.  can: you aren't running.  Says how far to the right your head goes, in studs
 function Lean.step(dt: number, x: number, z: number, yaw: number, can: boolean): number
-	local want = 0
-	if can then
-		if left ~= right then want = left and -1 or 1
-		elseif held then
-			if Lean.side == 0 then Lean.side = Lean.choose(x, z, yaw) end
-			want = Lean.side
-		end
-	end
+	local want = if not can then 0 elseif left ~= right then (left and -1 or 1) else held
 	Lean.now += (want - Lean.now) * (1 - math.exp(-dt * 8))
 	if math.abs(Lean.now) < 0.002 then Lean.now = 0 return 0 end
 	local s = Lean.now > 0 and 1 or -1

@@ -65,36 +65,33 @@ local function finger() return { UserInputType = E.UserInputType.Touch, UserInpu
 local function onto(b, f) local cx = e.cx e.cx = "client" e.signal(b, "InputBegan"):Fire(f) e.cx = cx end
 local f = finger() e:fire("UserInputService", "InputBegan", f, true) onto(button("Crouch"), f) run(0.3) e:fire("UserInputService", "InputEnded", f, true)
 check(Legs.low, "the Crouch button") f = finger() e:fire("UserInputService", "InputBegan", f, true) onto(button("Crouch"), f) run(0.6) check(not Legs.low, "and up")
--- a corner: stand close behind the end of a wall, looking at it
-local done = { [-1] = 0, [1] = 0 }
-local wrong = 0
-for px = 2, 8 do for pz = 0, 9 do for _, b in Rooms.at(px, pz).walls do
-	if b.low or b.crawl or b.place then continue end
-	local flat = b[3] - b[1] > b[4] - b[2]
-	if not flat or b[3] - b[1] < 8 then continue end
-	for _, s in { -1, 1 } do
-		local x, z = (s > 0 and b[3] or b[1]) - s * 1, b[4] + 1.8
-		-- you look north at the wall; its end is on your right if s is 1
-		if Place.clear(x, z, x + s * 5, z, 1) and Place.clear(x + s * 2.2, z, x + s * 2.2, z - 20, 0.5) and Place.clear(x - s * 5, z, x, z, 1) then
-			done[s] += 1
-			if Lean.choose(x, z, 0) ~= s then wrong += 1 end
-			if done[1] == 1 and s == 1 and done[-1] >= 0 then hole.corner = { x, z } end
-		end
-	end
-end end end
-check(done[1] > 10 and done[-1] > 10 and wrong < 10, "at %d ends of walls it knows which way to lean, wrong at %d", done[1] + done[-1], wrong)
-local c = hole.corner
-put(c[1], c[2]) run(0.5) Eyes.face(e.client and ws.CurrentCamera, 0) run(0.5)
-local at = cam()
-f = finger() e:fire("UserInputService", "InputBegan", f, true) onto(button("Lean"), f) run(1)
-local right = ws.CurrentCamera.CFrame.RightVector
-local out = cam() - at
-check(out.Magnitude > 1.4 and math.abs(body().CFrame.Position.X - c[1]) < 0.3, "the Lean button: your eyes %.2f studs out, your body where it was", out.Magnitude)
-check(Place.clear(cam().X, cam().Z, cam().X, cam().Z, 0.4), "not in a wall")
-run(0.4) check(math.abs(char():GetAttribute("Lean")) == 1, "the others see you lean")
-e:fire("UserInputService", "InputEnded", f, false) run(1.2)
-check((cam() - at).Magnitude < 0.2 and Lean.now == 0, "and back")
-e:key("Q", true) run(1) check(Lean.now < -0.9, "Q is left") e:key("Q", false) e:key("E", true) run(1) check(Lean.now > 0.9, "E is right") e:key("E", false) run(1)
+-- leaning: always to the side you press, whichever way you look and wherever the walls are
+local done, wrong, least = 0, 0, 9
+math.randomseed(4)
+local R = { NextInteger = function(_, a, b) return math.random(a, b) end, NextNumber = function(_, a, b) return a + (b - a) * math.random() end }
+local touch = { [-1] = "LeanLeft", [1] = "LeanRight" }
+local key = { [-1] = "Q", [1] = "E" }
+while done < 60 do
+	local i, j = R:NextInteger(20, 90), R:NextInteger(5, 90)
+	local s = Place.spot(i, j)
+	if Place.wet(s[1], s[2]) then continue end
+	local yaw, side, with = R:NextNumber(-3.1, 3.1), done % 2 * 2 - 1, done % 4 < 2
+	put(s[1], s[2]) run(0.1) e.me.yaw = yaw run(0.3)
+	local at, rest = cam(), body().CFrame.Position
+	local f = finger()
+	if with then e:fire("UserInputService", "InputBegan", f, true) onto(button(touch[side]), f) else e:key(key[side], true) end
+	run(1)
+	local out = (cam() - at):Dot(V.new(math.cos(yaw), 0, -math.sin(yaw))) * side
+	local room = math.max(0, math.min(2.1, Place.reach(at.X, at.Z, math.cos(yaw) * side, -math.sin(yaw) * side, 3) - 0.55))
+	if out < room - 0.25 or Lean.now * side < 0.9 or not Place.clear(cam().X, cam().Z, cam().X, cam().Z, 0.3) or (body().CFrame.Position - rest).Magnitude > 0.05 then wrong += 1 print("    ", yaw, side, with, out, room) end
+	if room > 2 then least = math.min(least, out) end
+	if done == 4 then run(0.4) check(char():GetAttribute("Lean") == side, "the others see you lean to that side") end
+	if with then e:fire("UserInputService", "InputEnded", f, false) else e:key(key[side], false) end
+	run(0.8)
+	if (cam() - at).Magnitude > 0.25 then wrong += 1 print("    not back", (cam() - at).Magnitude) end
+	done += 1
+end
+check(wrong == 0, "%d times, half with a button, half with a key, looking everywhere: wrong %d; with room your eyes go at least %.1f studs out", done, wrong, least)
 -- what he sees of somebody behind a low wall
 local seen, hid, near_ = 0, 0, 0
 for px = 0, 9 do for pz = 0, 9 do for _, b in Rooms.at(px, pz).walls do

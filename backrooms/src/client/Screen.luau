@@ -6,7 +6,7 @@ local gui: ScreenGui, black: Frame, blue: Frame, clock: TextLabel, tape: TextLab
 Screen.button = nil :: TextButton?
 Screen.light = nil :: TextButton? -- your flashlight
 Screen.low = nil :: TextButton? -- on your knees
-Screen.lean = nil :: TextButton? -- round the corner
+Screen.leans = {} :: { [number]: TextButton } -- round the corner: -1 to the left, 1 to the right
 local wind: Frame, left: Frame -- your breath, a thin line at the bottom
 
 local function text(parent: Instance, size: number, at: UDim2, words: string): TextLabel
@@ -85,7 +85,8 @@ function Screen.load(touch: boolean)
 		Screen.button = round_("Run", "Run", 92, UDim2.new(1, -34, 1, -34), 19)
 		Screen.light = round_("Light", "Light", 72, UDim2.new(1, -44, 1, -146), 16)
 		Screen.low = round_("Crouch", "Crouch", 72, UDim2.new(1, -142, 1, -38), 15)
-		Screen.lean = round_("Lean", "Lean", 72, UDim2.new(1, -132, 1, -126), 16)
+		Screen.leans[1] = round_("LeanRight", "Lean\nright", 62, UDim2.new(1, -130, 1, -126), 14)
+		Screen.leans[-1] = round_("LeanLeft", "Lean\nleft", 62, UDim2.new(1, -202, 1, -126), 14)
 	end
 	wind = Instance.new("Frame")
 	wind.Name = "Breath"
@@ -138,7 +139,7 @@ end
 function Screen.play(on: boolean)
 	dot.Visible, clock.Visible, tape.Visible = on, on, on
 	if Screen.button then Screen.button.Visible = on end
-	for _, b in { Screen.light, Screen.low, Screen.lean } do (b :: TextButton).Visible = on end
+	for _, b in { Screen.light, Screen.low, Screen.leans[-1], Screen.leans[1] } do (b :: TextButton).Visible = on end
 	wind.Visible = on
 end
 function Screen.tape(n: number) tape.Text = "Tape " .. n end
@@ -152,7 +153,7 @@ end
 function Screen.running(on: boolean) lit(Screen.button, on) end
 function Screen.lighting(on: boolean) lit(Screen.light, on) end
 function Screen.kneeling(on: boolean) lit(Screen.low, on) end
-function Screen.leaning(on: boolean) lit(Screen.lean, on) end
+function Screen.leaning(side: number) for s, b in Screen.leans do lit(b, s == side) end end
 -- how much breath you have left, 0 to 1.  The line is only there while some of it is gone
 local shows = 0
 function Screen.breath(dt: number, much: number, dry: boolean)

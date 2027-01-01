@@ -57,7 +57,7 @@ local aim = net:WaitForChild("Aim") :: any
 local TOUCH = 3.4
 
 Legs.load(Screen.button, Screen.running, Screen.low, Screen.kneeling)
-Lean.load(Screen.lean, Screen.leaning, Legs.pressed)
+Lean.load(Screen.leans, Screen.leaning, Legs.pressed)
 local click = Torch.load(Screen.light, Screen.lighting, Legs.pressed, function(on: boolean, pitch: number, tired: number, low: boolean, lean: number) aim:FireServer(on, pitch, tired, low, lean) end)
 
 -- which pieces have electricity
