@@ -60,7 +60,20 @@ check(list ~= nil and #list == #Spots.list and Spots.may(e.mate) and not Spots.o
 was = at(e.mate) e:say2(Go, 2) run(2)
 check((at(e.mate) - was).Magnitude > 20, "and it takes them there")
 e.data.BackroomsTesters.list = "[]"
+-- the chat: a tester's own words are kept, and /nolog stops it
+local Tapes = e:require(server.Tapes, "server")
+local kept, write = {}, Tapes.write
+Tapes.write = function(p, text) if text:find("^said") then table.insert(kept, text) end return write(p, text) end
+local Said = e.game:GetService("ReplicatedStorage").Net.Said
+local function types(word) local cx = e.cx e.cx = "server" for _, c in e.unwrap(e.game:GetService("TextChatService")):GetChildren() do if c.ClassName == "TextChatCommand" and c.PrimaryAlias == word then e.signal(c, "Triggered"):Fire({ UserId = e.mate.UserId }, word) end end e.cx = cx run(0.5) end
+e.data.BackroomsTesters.list = "[" .. e.mate.UserId .. "]" run(11) ask()
+e:say2(Said, "hello") run(1) e:say2(Said, 5) e:say2(Said, string.rep("a", 900)) run(1)
+check(#kept == 2 and kept[1] == "said: hello" and #kept[2] == 206, "a tester writes something: it is in the notes (%d)", #kept)
+types("/nolog") e:say2(Said, "secret") run(1) check(#kept == 2 and e.data.BackroomsTesters.quiet == "[" .. e.mate.UserId .. "]", "/nolog: nothing is kept any more, next time neither")
+types("/log") e:say2(Said, "again") run(1) check(#kept == 3, "/log: it is again")
+e.data.BackroomsTesters.list = "[]"
 run(11) check(ask() == nil and not Spots.may(e.mate), "taken off the list: gone again")
+e:say2(Said, "not a tester") run(1) check(#kept == 3, "somebody who is no tester: never kept")
 was = at(e.mate) e:say2(Go, 4) run(1) check((at(e.mate) - was).Magnitude < 3, "and nothing happens any more")
 e:leave2()
 -- in the middle of being hunted: gone from under his nose, twice

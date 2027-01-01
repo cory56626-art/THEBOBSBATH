@@ -49,6 +49,7 @@ local touch = remote("RemoteEvent", "Touch") -- your screen says he has reached 
 local woke = remote("RemoteEvent", "Woke") -- a new tape begins
 local hello = remote("RemoteFunction", "Hello") -- you are ready; what is going on?
 local note = remote("RemoteEvent", "Note") -- how the game runs on your device
+local said = remote("RemoteEvent", "Said") -- what the owner or a tester has written in the chat (client Said).  And what they are told about it
 local print_ = remote("RemoteEvent", "Print") -- somebody left a wet footprint
 local go = remote("RemoteEvent", "Go") -- you are somewhere else all of a sudden.  And from the test menu: to this place.  Only the owner and who they let in are listened to (Spots)
 
@@ -138,6 +139,7 @@ end
 -- everybody is R6 in here, whatever their avatar is: Roblox would make them R15.  What they look like is asked for once
 local looks: { [Player]: HumanoidDescription } = {}
 local aimed: { [Player]: number } = {} -- when they last said where they look
+local spoke: { [Player]: number } = {} -- when they last wrote something that was kept
 local function R6(player: Player): Model?
 	local look = looks[player]
 	for _ = 1, 3 do
@@ -214,13 +216,39 @@ Players.PlayerRemoving:Connect(function(p)
 	switch:forget(p.UserId)
 	looks[p] = nil
 	aimed[p] = nil
+	spoke[p] = nil
 	Best.close(p)
 	Tapes.close(p)
 end)
 
+-- the chat of the owner and the testers, for the notes
+said.OnServerEvent:Connect(function(player: Player, text: unknown)
+	local now = os.clock()
+	if type(text) ~= "string" or not Spots.keeps(player) or now - (spoke[player] or 0) < 0.3 then return end
+	spoke[player] = now
+	Tapes.write(player, "said: " .. string.sub(text, 1, 200))
+end)
+for word, on in { ["/nolog"] = true, ["/log"] = false } do
+	local c = Instance.new("TextChatCommand")
+	c.Name, c.PrimaryAlias = on and "NoLog" or "Log", word
+	c.Triggered:Connect(function(from: TextSource)
+		local player = Players:GetPlayerByUserId(from.UserId)
+		if not player or not Spots.may(player) then return end
+		said:FireClient(player, on and "Your chat isn't saved any more. /log turns it back on." or "Your chat is saved again.")
+		Spots.hush(player, on)
+	end)
+	c.Parent = game:GetService("TextChatService")
+end
+
 hello.OnServerInvoke = function(player: Player)
 	local life = lives[player]
-	return told(), life and life.tape or 1, Spots.names(player), Best.of(player)
+	local names = Spots.names(player)
+	if names then
+		local boss = Spots.owner(player)
+		Tapes.write(player, boss and "this is the owner" or "this is a tester")
+		if not boss and Spots.keeps(player) then said:FireClient(player, "You are a tester: what you write in this chat is saved with the game's notes, so the owner can read it later. Write /nolog to turn that off.") end
+	end
+	return told(), life and life.tape or 1, names, Best.of(player)
 end
 
 local function rootOf(player: Player): BasePart?

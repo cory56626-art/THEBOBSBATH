@@ -36,6 +36,7 @@ local Feet = require(Client:WaitForChild("Feet"))
 local Torch = require(Client:WaitForChild("Torch"))
 local Others = require(Client:WaitForChild("Others"))
 local Lean = require(Client:WaitForChild("Lean"))
+local Said = require(Client:WaitForChild("Said"))
 local Power = require(Shared:WaitForChild("Power"))
 local net = ReplicatedStorage:WaitForChild("Net")
 
@@ -163,6 +164,7 @@ Him.now = info
 local go = net:WaitForChild("Go") :: any
 -- the owner's test menu.  Everybody else gets no places, and so no menu
 if places then
+	Said.load(net:WaitForChild("Said"))
 	Menu.load(places, function(i: number)
 		if held then return end
 		if places[i] ~= "Remainder, now" and not places[i]:find("^Blackout") then fresh = os.clock() end -- black, and it comes back up when you are there

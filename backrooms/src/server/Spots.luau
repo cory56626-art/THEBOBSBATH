@@ -53,18 +53,34 @@ end
 local store: any = nil
 pcall(function() store = game:GetService("DataStoreService"):GetDataStore("BackroomsTesters") end)
 local allowed: { [number]: boolean } = {}
+local quiet: { [number]: boolean } = {} -- the ones who don't want their chat kept
 local asked = -math.huge
 -- looks who is on the list.  This can take a moment, and nobody is let in if Roblox doesn't answer
 function Spots.look()
 	if not store or os.clock() - asked < 10 then return end
 	asked = os.clock()
-	local ok, kept = pcall(function() return store:GetAsync("list") end)
+	local ok, kept, still = pcall(function() return store:GetAsync("list"), store:GetAsync("quiet") end)
 	if not ok then
 		asked = -math.huge
 		return
 	end
 	table.clear(allowed)
 	if type(kept) == "table" then for _, id in kept do if type(id) == "number" then allowed[id] = true end end end
+	if type(still) == "table" then for _, id in still do if type(id) == "number" then quiet[id] = true end end end
+end
+-- may what this one writes in the chat go into the notes?  Only the owner and the testers, and only as long as they don't mind
+function Spots.keeps(player: Player): boolean return Spots.may(player) and not quiet[player.UserId] end
+function Spots.hush(player: Player, on: boolean)
+	quiet[player.UserId] = on or nil
+	if not store then return end
+	pcall(function()
+		store:UpdateAsync("quiet", function(was)
+			local out = {}
+			for _, id in type(was) == "table" and was or {} do if id ~= player.UserId then table.insert(out, id) end end
+			if on then table.insert(out, player.UserId) end
+			return out
+		end)
+	end)
 end
 function Spots.may(player: Player): boolean return Spots.owner(player) or allowed[player.UserId] == true end
 function Spots.names(player: Player): { string }?

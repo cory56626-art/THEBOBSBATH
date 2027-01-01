@@ -1,5 +1,6 @@
 --!strict
 -- A short record of every session (what he did, how fast the game ran), so it can be read afterwards.  No names, no ids.
+-- The only chat in it is the owner's and the testers' own (client Said).
 local Tapes = {}
 local open: { [Player]: { lines: { string }, began: number } } = {}
 local store: any = nil
