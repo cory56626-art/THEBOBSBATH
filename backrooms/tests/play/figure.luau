@@ -66,7 +66,7 @@ local y_ = root().CFrame.Position check(caught and e.camera.CameraType == roblox
 local began = e.now
 local gui = e.player:FindFirstChild("PlayerGui")
 local mine = Remains.all[#Remains.all]
-local own, turned, lastLook, low, blue, off, near, count = 0, 0, nil, 99, nil, 0, 99, 0
+local own, turned, lastLook, low, blue, off, near, count, nose = 0, 0, nil, 99, nil, 0, 99, 0, 99
 last = pose() worst = 0
 run(Grip.OFF + 0.3, function()
 	local u = e.now - began
@@ -83,6 +83,7 @@ run(Grip.OFF + 0.3, function()
 		off = math.max(off, math.deg(math.acos(math.clamp(c.LookVector:Dot(to.Unit), -1, 1)))) near = math.min(near, to.Magnitude)
 	end
 	if c.Position.X ~= c.Position.X then count += 1 end
+	if mine and mine.blood then for _, b in mine.blood.bits do if u - Grip.SLAM > 0 and u - Grip.SLAM < b.lands then nose = math.min(nose, (e.unwrap(b.p).CFrame.Position - c.Position).Magnitude) end end end
 	local now_ = pose() if u > 0.25 then local d, i = jump(last, now_) if d > worst then worst, where = d, Body.bones[i] .. string.format(" at %.2f s", u) end end last = now_
 end)
 check(own == 0, "you never see your own body (%d frames)", own)
@@ -95,7 +96,7 @@ check(blue and math.abs(blue - Grip.OFF) < 0.1, "no signal after %.2f s", blue o
 run(0.1) local h = Howl.state() local on = 0 for _, s in root().Parent.Parent:GetDescendants() do end
 check(h.shout <= 0.3, "and it is quiet")
 local squares = 0 for _, m in e.unwrap(e.game:GetService("Workspace")):GetChildren() do if m.Name == "Blood" then squares += #m:GetChildren() end end
-check(squares > 0 and squares < 30, "%d little squares", squares)
+check(squares > 0 and squares < 30 and nose > 1.4, "%d little squares, in the air never closer to your eyes than %.1f studs", squares, nose)
 local body = e.player.Character
 check(run(4, function() return e.player.Character ~= body and not gui:FindFirstChild("Blue", true).Visible end), "the next tape")
 run(1)

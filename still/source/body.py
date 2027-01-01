@@ -8,7 +8,7 @@ def hand(F, W, d, n, a, L, size=1., num=4, spread=.30, curl=(.25, .45, .35), see
     g = np.random.default_rng(seed); s = size; pl = palm or .095 * s; w = (wide or .036 * s * (num / 4) ** .8); base = []
     for i in range(num):
         u = (i - (num - 1) / 2) / max(1, (num - 1) / 2); k = W + d * pl * (1 - .09 * u * u) - a * u * w; base.append((k, u)); F.cone(W + d * .012 * s - a * u * w * .55, k, .0135 * s * fat, .0115 * s * fat, .016 * s, flat=(n, 1.15)); F.cone(W + d * .01 * s - a * u * w * .45 - n * .0105 * s, k - n * .008 * s, .0024 * s, .0034 * s, .006 * s)
-    F.ball(W + d * pl * .55 + n * .002 * s, (.026 * s * fat, w * 1.02, pl * .56), .016 * s, R=np.stack([n, a, d], 1)); F.ball(W + d * pl * .45 + n * .006 * s, (.014 * s, w * .5, pl * .35), .014 * s, True, R=np.stack([n, a, d], 1))
+    F.ball(W + d * pl * .55 + n * .002 * s, (.026 * s * fat, w * 1.02, pl * .56), .016 * s, R=np.stack([n, a, d], 1)); F.ball(W + d * pl * .45 + n * (.030 + .026 * fat) * s, (.034 * s, w * .7, pl * .42), .012 * s, True, R=np.stack([n, a, d], 1))      # hollow, from outside: it must not break through the skin
     for i, (k, u) in enumerate(base):
         ln = 1 - .17 * u * u + g.uniform(-.06, .06); da = nz(d - a * u * spread); q = [k]; c = 0.
         for j in range(3): c += curl[j] * g.uniform(.75, 1.25); q.append(q[-1] + nz(da * np.cos(c) + n * np.sin(c)) * L[j] * ln)

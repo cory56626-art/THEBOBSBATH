@@ -29,8 +29,8 @@ local function dice(x: number, z: number): (number) -> number
 	end
 end
 
--- at: where it comes off.  px, pz: where the neck ends up, and a few of them run together under it
-function Blood.spill(at: Vector3, px: number, pz: number): Lot
+-- at: where it comes off.  px, pz: where the neck ends up, and a few of them run together under it.  off: so far from there they begin, when your eyes are right in the middle of it (a little square in front of your nose is a big black box)
+function Blood.spill(at: Vector3, px: number, pz: number, off: number?): Lot
 	local model = Instance.new("Model")
 	model.Name = "Blood"
 	local d = dice(at.X, at.Z)
@@ -39,14 +39,18 @@ function Blood.spill(at: Vector3, px: number, pz: number): Lot
 		local a, out, up = d(2 * math.pi), 2 + d(6), 1 + d(6.5)
 		local v = Vector3.new(math.cos(a) * out, up, math.sin(a) * out)
 		local wide = 0.09 + d(0.15)
+		local from = at + Vector3.new(math.cos(a), 0, math.sin(a)) * (off or 0)
 		local lands = (v.Y + math.sqrt(v.Y * v.Y + 2 * DROP * at.Y)) / DROP
 		-- not through a wall
-		local x, z = at.X + v.X * lands, at.Z + v.Z * lands
-		if not Place.clear(at.X, at.Z, x, z, 0.2) then v = Vector3.new(0, v.Y, 0) end
+		local x, z = from.X + v.X * lands, from.Z + v.Z * lands
+		if not Place.clear(at.X, at.Z, x, z, 0.2) then
+			if off then continue end
+			v = Vector3.new(0, v.Y, 0)
+		end
 		local p = square(model)
 		p.Size = Vector3.one * wide
 		p.Transparency = 1
-		table.insert(lot.bits, { p = p, from = at, v = v, lands = lands, wide = wide, turn = d(4) })
+		table.insert(lot.bits, { p = p, from = from, v = v, lands = lands, wide = wide, turn = d(4) })
 	end
 	for i = 1, 7 do
 		local a, out = d(2 * math.pi), i == 1 and 0 or 0.35 + d(0.75)

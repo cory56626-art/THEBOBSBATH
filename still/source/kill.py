@@ -26,6 +26,10 @@ HAND = keys((0, (.18, .24, .62)), (.07, (.05, .05, .30)), (.15, (.03, .0, .235))
 AIMS = keys((0, (-.15, .55, -.60)), (.10, (-.22, .78, -.18)), (.18, (-.30, .60, -.12)), (.32, (-.62, .05, -.10)), (.5, (-.62, -.76, .0)), (SLAM, (-.62, -.76, .0)))
 CURL = keys((0, (-10., -6.)), (.09, (2., 6.)), (.2, (6., 12.)), (.5, (10., 17.)), (1.2, (14., 20.)), (1.3, (5., 12.)), (1.5, (15., 21.)), (2.4, (12., 19.)), (SLAM, (14., 22.)))
 DOWN = keys((SLAM - .02, (.0, -1.56, .44)), (SLAM + .16, (.05, -1.52, .46)), (3.3, (.30, -1.44, .48)), (3.55, (.44, -1.38, .16)), (3.62, (.44, -1.38, .145)), (END, (.44, -1.38, .145)))           # afterwards: off you, and down beside your head
+# nothing of his hands comes closer to your eyes than the camera can see (half a stud): how far each one is pushed away from you, every twentieth of a second (push.py works it out)
+import json, os
+PUSH = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'push.json'))) if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'push.json')) else {'long': [0.] * 101, 'right': [0.] * 101}
+push = lambda k, u: float(Pc(np.arange(101) / 20, PUSH[k])(min(max(u, 0), 5)))
 def cam(u, face):                                             # your eyes look at him, whatever happens
     e = EYE(u) + V(0, 0, 0); k = held(u)
     e = e + k * V(.012 * noise(u, 11, 1) + .016 * noise(u, 3, 2), .012 * noise(u, 9, 3), .014 * noise(u, 12, 4) + .018 * noise(u, 2.3, 5)) * mix(1., 1.7, ss((u - 1.) / 1.3)); q = u - SLAM
@@ -59,13 +63,13 @@ def long(L, move, u, lens):
         def three(d, n): d = nz(d); n = nz(n - d * (n @ d)); return np.stack([d, n, np.cross(d, n)], 1)
         P2 = DOWN(u); lay = ss((u - 3.26) / .32); F2 = gait.slerp(three(V(-.15, -.35, -.9), V(0, -.9, .3)), three(V(.35, -.93, -.06), V(0, 0, -1)), lay); P = mix(P, P2, w); R = gait.slerp(three(D, N), F2, w); D, N = R[:, 0], R[:, 1]
         c = mix(c, np.array([mix(10., 3., lay), mix(14., -4., lay)]), w)
-    wr = P - D * LN('LongPalm') * .55; pole = nz(mix(V(1, -.1, .95), V(1, .25, .55), ss((u - SLAM + .1) / .2))); J = chain(S, wr, pole); F = lambda d: np.cross(N, d); on = ch; flat = nz(np.cross(wr - S, pole))
+    P = P + f * push('long', u); wr = P - D * LN('LongPalm') * .55; pole = nz(mix(V(1, -.1, .95), V(1, .25, .55), ss((u - SLAM + .1) / .2))); J = chain(S, wr, pole); F = lambda d: np.cross(N, d); on = ch; flat = nz(np.cross(wr - S, pole))
     for n, d in (('LongUpper', J[1] - J[0]), ('LongMiddle', J[2] - J[1]), ('LongLower', J[3] - J[2])): d = nz(d); T = aim(n, d, flat); L[n] = on.T @ T; on = T
     ax = nz(np.cross(D, N)); T = aim('LongPalm', D, F(D)); L['LongPalm'] = on.T @ T; A = np.radians(c[0]); B_ = A + np.radians(c[1]); d1 = rot(ax, A) @ D; d2 = rot(ax, B_) @ D; n1 = rot(ax, A) @ N; n2 = rot(ax, B_) @ N; T1 = aim('LongFingers', d1, np.cross(n1, d1)); T2 = aim('LongTips', d2, np.cross(n2, d2)); L['LongFingers'] = T.T @ T1; L['LongTips'] = T1.T @ T2; L['LongThumb'] = turned(0, 0, -14 * held(u))
     return J
 RIGHT = keys((0, (-.55, -.55, 1.5)), (FACE, (-.62, -.45, 1.75)), (1.25, (-.52, -.60, 2.02)), (1.9, (-.26, -.66, 2.30)), (2.3, (-.245, -.63, 2.33)), (SWING, (-.5, -.5, 2.1)), (SLAM, (-.62, -.95, .75)), (3.3, (-.60, -1.15, .45)), (3.7, (-.52, -1.25, .20)), (END, (-.52, -1.25, .20)))
 def others(L, move, u, lens):                                 # the other arm comes up as well, slowly, to your face.  And the small ones want to
-    G = place(L, move); W = world(L); ch = W[ID['Chest']]; S = (G[ID['Chest']] @ np.r_[Bn.B[ID['RightUpper']]['a'], 1])[:3]; e, f, s, t = lens; T_ = RIGHT(u) + .012 * V(noise(u, 9, 51), noise(u, 8, 52), noise(u, 10, 53)); E, T_ = two(S, T_, LN('RightUpper'), LN('RightLower'), V(-1, .2, mix(-.5, .5, ss((u - SLAM + .2) / .2)))); g = ss((u - 1.0) / .8) * (1 - ss((u - 2.35) / .2)); lay = ss((u - 3.45) / .25)
+    G = place(L, move); W = world(L); ch = W[ID['Chest']]; S = (G[ID['Chest']] @ np.r_[Bn.B[ID['RightUpper']]['a'], 1])[:3]; e, f, s, t = lens; T_ = RIGHT(u) + .012 * V(noise(u, 9, 51), noise(u, 8, 52), noise(u, 10, 53)) + f * push('right', u); E, T_ = two(S, T_, LN('RightUpper'), LN('RightLower'), V(-1, .2, mix(-.5, .5, ss((u - SLAM + .2) / .2)))); g = ss((u - 1.0) / .8) * (1 - ss((u - 2.35) / .2)); lay = ss((u - 3.45) / .25)
     TU = aim('RightUpper', E - S, V(0, -1, .01)); TL = aim('RightLower', T_ - E, V(0, -1, .3)); L['RightUpper'] = ch.T @ TU; L['RightLower'] = TU.T @ TL; d = nz(mix(nz(T_ - E), V(.20, -.60, .55), g)); d = nz(mix(d, V(-.25, -.95, -.1), lay)); n = nz(mix(V(1, -.3, 0), V(0, 0, -1), lay)); n = nz(n - d * (n @ d)); fr = np.cross(d, n); TP = aim('RightPalm', d, fr); L['RightPalm'] = TL.T @ TP
     k = mix(-4, 16, g) + 9 * noise(u, 7, 55) * (1 - lay); ax = nz(np.cross(d, n)); T1 = aim('RightFingers', rot(ax, np.radians(k)) @ d, fr); T2 = aim('RightTips', rot(ax, np.radians(k * 2.1)) @ d, fr); L['RightFingers'] = TP.T @ T1; L['RightTips'] = T1.T @ T2
     L['ExtraLower'] = turned(24 + 8 * noise(u, 4, 61), 6 * noise(u, 3, 62)); L['ExtraPalm'] = turned(10 * noise(u, 5, 63)); L['ExtraFingers'] = turned(-14 + 16 * noise(u, 8, 64))

@@ -59,7 +59,7 @@ function Remains.step(one: One, u: number, ear: Vector3)
 		one.limp:slammed(one.at, u, one.mine)
 		if u > Grip.SLAM and not one.blood then
 			local p = Still.eyes(one.at, Grip.SLAM).Position
-			one.blood = Blood.spill(Vector3.new(p.X, 0.6, p.Z), p.X, p.Z)
+			one.blood = Blood.spill(Vector3.new(p.X, 0.5, p.Z), p.X, p.Z, 1.9)
 		end
 		if one.blood then Blood.step(one.blood, u - Grip.SLAM, u - Grip.SLAM - 0.1) end
 	else

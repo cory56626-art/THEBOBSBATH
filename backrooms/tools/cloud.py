@@ -79,10 +79,23 @@ def upload(path, kind, name, about=""):
     return int(r["assetId"]), (r.get("moderationResult") or {}).get("moderationState")
 
 
+def playing():
+    """how many people are in the game right now, or None if Roblox doesn't say"""
+    for _ in range(4):
+        try:
+            with urllib.request.urlopen("https://games.roblox.com/v1/games?universeIds=%s" % UNI, timeout=20) as r:
+                return int(json.load(r)["data"][0]["playing"])
+        except Exception:
+            time.sleep(6)
+    return None
+
+
 def publish(path, live=True):
     import safe
     if not safe.check(path):
         raise SystemExit("not published")
+    if live and playing() != 0:
+        raise SystemExit("not published: somebody is playing, or Roblox doesn't say whether anybody is")
     sent = open(path, "rb").read()
     r = done(call("PATCH", f"/assets/v1/assets/{PLACE}", {"assetId": PLACE, "assetType": "Place", "published": live}, form=(os.path.basename(path), sent, "application/octet-stream"), timeout=900))
     if live:
