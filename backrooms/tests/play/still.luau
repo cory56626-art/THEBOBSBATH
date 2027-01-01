@@ -37,6 +37,8 @@ local function rooms(x, z)
 		for _, t in p:GetChildren() do
 			if t.ClassName == "Texture" then table.insert(r.tex, { face = t.Face.Name, name = names[pic(t)] or "", u = t.StudsPerTileU, v = t.StudsPerTileV, color = col(t.Color3), clear = t.Transparency, z = t.ZIndex }) end
 		end
+		local skin = p.Name == "Ceiling" and p:FindFirstChildOfClass("SurfaceAppearance") -- one shape with its picture in it (tools/sheets_shapes.py)
+		if skin then table.insert(r.tex, { face = "Bottom", name = "ceiling", u = 14.4, v = 14.4, color = col(skin.Color), clear = 0, z = 0 }) end
 		if light and lit then r.light = { kind = light.ClassName, color = col(light.Color), bright = light.Brightness, range = light.Range, face = light.ClassName ~= "PointLight" and light.Face.Name or "", shadows = light.Shadows } end
 		table.insert(out, r)
 	end

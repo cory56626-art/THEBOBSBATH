@@ -40,3 +40,9 @@ bumps('cloth', .007 * thread - .014 * fold + .016 * field(40), 2.4); matt('cloth
 src = dec(np.asarray(Image.open(sys.argv[2]).convert('RGB')) / 255.); q = src.mean(2) / src.mean(); q = .5 + .5 * q; save('beige', np.stack([.330 * q, .226 * q ** 1.04, .122 * q ** 1.15], -1))
 src = dec(np.asarray(Image.open(sys.argv[3]).convert('RGB')) / 255.); q = src.mean(2) / src.mean(); q = .3 + .7 * q; save('olive', np.stack([.330 * q, .305 * q ** 1.03, .062 * q ** 1.3], -1))
 print(sorted(os.listdir(out)))
+
+# FELT, 3 studs: what the thin walls between desks are covered in.  Pulled tight over a board, so it is flat: a fine weave and nothing else.  (They wore CLOTH, and looked like dented leather)
+k = 128; u, w = x * k, y * k; over = (np.floor(u) + np.floor(w)) % 2; du, dw = np.abs(u % 1 - .5) * 2, np.abs(w % 1 - .5) * 2
+thread = np.where(over > 0, 1 - .55 * du ** 2 - .2 * dw ** 2, 1 - .55 * dw ** 2 - .2 * du ** 2); fleck = np.clip(field(1.6) - 1.7, 0, 2); fuzz = field(1.0)
+c = .72 * (.84 + .14 * thread + .045 * fuzz - .10 * fleck + .018 * field(60)); save('felt', np.stack([c, c, c], -1))
+bumps('felt', .0022 * thread + .0009 * fuzz, 3); matt('felt', .90 - .02 * field(20))

@@ -57,6 +57,7 @@ def place(L, move):
     return np.array(G)
 REACH = [('Upper', (.20, -.86, -.20), (-1, 0, .1)), ('Middle', (-.16, -.98, .06), (-1, .1, 0)), ('Lower', (-.22, -.93, .22), (-1, .2, 0)), ('Palm', (-.06, -.62, .78), (-1, 0, .05)), ('Fingers', (-.05, -.86, .46), (-1, 0, .1)), ('Tips', (-.02, -.96, -.18), (-1, 0, .1))]
 def state(v, ph, go=1., grab=0., jaw=0., look=None, t=0., tie=None):
+    # jaw: 0 shut, 1 as far as it drops when it screams
     # v: how fast, ph: part of the cycle since its left foot came down, go: 0 standing .. 1 on its way, grab: the long arm comes up, look: where your eyes are (from under it, metres)
     s = how(v) ; c = lambda a=0., k=1: np.cos(TAU * k * (ph - a)); st = (2 * ph) % 1.; S = step(v)
     wt = thud(st, .0, mix(.17, .22, s)); late = thud(st, .07, mix(.19, .22, s))
@@ -68,14 +69,14 @@ def state(v, ph, go=1., grab=0., jaw=0., look=None, t=0., tie=None):
     F, legs = [], []
     for back, p in ((False, ph % 1.), (True, (ph + .5) % 1.)):
         f, z, th, on = foot(v, p, back); x = (-1 if back else 1) * mix(.205, .105, ss(s * 1.3) * go + .35 * go * (1 - s)); a0 = Bn.LEGR[2] if back else Bn.LEGL[2]
-        sd = V(a0[0], a0[1] + (-.10 if back else .07), a0[2]); A = mix(sd, V(x, -f, z), go) if go < 1 else V(x, -f, z); F.append((back, A, th * go, on))
+        sd = V(a0[0], a0[1] + (-.10 if back else .07), a0[2]); A = mix(sd, V(x, -f, z), go) if go < 1 else V(x, -f, z); q = (p - duty(v) * (.90 if back else 1)) / (1 - duty(v) * (.90 if back else 1)); F.append((back, A, th * go, on, 0. if on else ss(q / .30) * ss((1 - q) / .42)))      # the last: how free the leg is
     hipj = lambda i: P0[ID[i]] - P0[ID['Hips']]
     lim = []                                                  # the hips come down when a leg that stands would be too short
-    for back, A, th, on in F:
-        j = L['Hips'] @ hipj('BackThigh' if back else 'LeftThigh') + V(sway, 0, 0); d = A - (P0[ID['Hips']] + j); m = (TH + SH) * (.985 if on else 1.06); hz2 = d[0] ** 2 + d[1] ** 2; lim.append(d[2] + np.sqrt(max(.05, m * m - hz2)))
+    for back, A, th, on, free in F:
+        j = L['Hips'] @ hipj('BackThigh' if back else 'LeftThigh') + V(sway, 0, 0); d = A - (P0[ID['Hips']] + j); m = (TH + SH) * mix(.985, 1.10, free); hz2 = d[0] ** 2 + d[1] ** 2; lim.append(d[2] + np.sqrt(max(.05, m * m - hz2)))
     k = 60.; h = -np.log(np.exp(-k * h) + sum(np.exp(-k * q) for q in lim)) / k
     move = dict(Hips=V(sway, mix(0, .0, s), h)); hp = P0[ID['Hips']] + move['Hips']; miss = 0.
-    for back, A, th, on in F:
+    for back, A, th, on, free in F:
         n = 'Back' if back else 'Left'; H = hp + L['Hips'] @ hipj(n + 'Thigh'); K, A2, e = leg(H, A, None, L['Hips'] @ V((-.10 if back else .10), -1, 0)); miss = max(miss, abs(e) if on else 0)
         rk, ra = (Bn.LEGR if back else Bn.LEGL)[1:3]; pole = nz(np.cross(np.cross(K - H, A2 - K), K - H)) if np.linalg.norm(np.cross(K - H, A2 - K)) > 1e-4 else V(0, -1, 0); fr = V((-.10 if back else .10), -1, 0)
         WT = aim(n + 'Thigh', K - H, fr); WS = aim(n + 'Shin', A2 - K, fr); WF = r(Z, 0) @ r(X, -th if back else th); L[n + 'Thigh'] = L['Hips'].T @ WT; L[n + 'Shin'] = WT.T @ WS; L[n + 'Foot'] = WS.T @ WF
@@ -86,12 +87,18 @@ def state(v, ph, go=1., grab=0., jaw=0., look=None, t=0., tie=None):
     W = world(L); neck = W[ID['Neck']]; to = HEADUP @ r(X, mix(2.2, 1.6, s) * thud(st, .19, .17) * go)
     if look is not None:
         e = np.array(look, float) - V(0, -.1, 2.5); a = np.degrees(np.arctan2(e[0], -e[1])); b = np.degrees(np.arctan2(-e[2], np.hypot(e[0], e[1]))); to = r(Z, np.clip(a, -75, 75)) @ r(X, np.clip(b, -12, 34) * .8) @ to
-    L['Head'] = neck.T @ slerp(neck @ turned(-24, -13), to, .93); L['Jaw'] = r(X, jaw); move['Jaw'] = V(0, 0, -.02 * jaw / 40)
+    L['Head'] = neck.T @ slerp(neck @ turned(-24, -13), to, .93); L['Jaw'] = r(X, 18 * jaw); move['Jaw'] = V(0, -.018 * jaw, -.150 * jaw)      # it doesn't swing open on a hinge (then it goes into the neck and nobody sees it): it comes off and drops
     # the long arm: every joint later than the one before, so it swings like something heavy on a rope
     A1, A2, A3 = mix(7, 20, s), mix(6, 15, s), mix(6, 13, s); q = lambda a: c(.0 + a); sw = lambda d: np.cos(TAU * (ph - d))
     L['LongUpper'] = turned(6 + lean * .10 + A1 * sw(.03) * go - 2 * late * go, 30 - 3 * c(.3) * go); L['LongMiddle'] = turned(-12 - mix(0, 22, s) * go + A2 * sw(.14) * go, 4); L['LongLower'] = turned(-16 - mix(0, 18, s) * go + A3 * sw(.24) * go, 0, 0); L['LongPalm'] = turned(-10 + mix(7, 12, s) * sw(.34) * go); L['LongFingers'] = turned(mix(5, 9, s) * sw(.42) * go); L['LongTips'] = turned(mix(5, 9, s) * sw(.50) * go)
     B1, B2 = mix(9, 40, s), mix(5, 16, s)
     L['RightUpper'] = turned(4 + lean * .25 - B1 * sw(.02) * go, -27 + 2.5 * c(.25) * go); L['RightLower'] = turned(-16 - mix(0, 52, ss(s * 1.2)) * go - B2 * sw(.10) * go); L['RightPalm'] = turned(mix(4, 10, s) * sw(.2) * go); L['RightFingers'] = turned(-mix(0, 20, s) * go + 4 * sw(.28) * go)
+    if go < 1:                                                # standing there: it breathes, its weight goes from one leg to the other, the fingers don't keep still, and now and then the head gives a tick
+        k = 1 - go; w = lambda f, o=0.: np.sin(TAU * (f * t + o)); tick = lambda e, o: max(0., 1 - abs((t + o) % e - .05) / .05); hang = {'LongUpper': (1.0, .0), 'LongMiddle': (1.3, .10), 'LongLower': (1.5, .20), 'LongPalm': (2.2, .30), 'RightUpper': (.8, .1), 'RightLower': (1.2, .2), 'ExtraLower': (1.8, .15), 'RibUpper': (1.4, .2), 'RibLower': (2.0, .3)}
+        L['Chest'] = L['Chest'] @ turned(1.3 * w(.23) * k, .7 * w(.09, .3) * k); L['Waist'] = L['Waist'] @ turned(0, .9 * w(.09) * k)
+        L['Head'] = L['Head'] @ turned(-.9 * w(.23, -.06) * k, (.8 * w(.11, .2) + 7.5 * tick(5.3, 2.6) - 4 * tick(3.9, .7)) * k, 3 * tick(5.3, 2.52) * k)
+        for n, (q, o) in hang.items(): L[n] = L[n] @ turned(q * w(.17, -o) * k, .5 * q * w(.12, -o) * k)
+        for i, n in enumerate(('LongFingers', 'LongTips', 'RightFingers', 'ExtraFingers', 'RibFingers', 'CollarFingers')): L[n] = L.get(n, np.eye(3)) @ turned((4.0 * w(.31 + .05 * i, .17 * i) - 11 * tick(3.1 + .7 * i, .9 * i)) * k)
     if grab > 0:
         W = world(L); up = W[ID['Chest']]; on = up
         for n, d, f in REACH:
@@ -104,13 +111,25 @@ def state(v, ph, go=1., grab=0., jaw=0., look=None, t=0., tie=None):
         for n, d in zip(('TieOne', 'TieTwo', 'TieThree', 'TieFour'), tie): T = aim(n, d, V(0, -1, 0) if abs(nz(d)[1]) < .9 else V(0, 0, 1)); L[n] = on.T @ T; on = T
     else: L['TieOne'] = r(X, -14)
     return L, move, miss
-def pose(*a, **k): L, m, e = state(*a, **k); return place(L, m)
+HAND = [ID[n] for n in ('LongPalm', 'LongFingers', 'LongTips', 'LongThumb')]; ENDS = [np.array([Bn.B[i]['b'] + q for q in (V(0, 0, 0), V(.05, 0, 0), V(-.05, 0, 0))]) for i in HAND]
+def turn(a, b):                                               # the shortest turn from one direction to another
+    a, b = nz(a), nz(b); k = np.cross(a, b); n = np.linalg.norm(k); return np.eye(3) if n < 1e-9 else rot(k / n, np.arctan2(n, a @ b))
+def drag(L, move, clear=.05):                                 # the long hand doesn't go through the floor: the fingers trail behind it, and the elbow gives just enough
+    low = lambda G: min((G[i][:3, :3] @ e.T).T[:, 2].min() + G[i][2, 3] for i, e in zip(HAND, ENDS)); G = place(L, move); soft = lambda q: 0. if q < -.05 else (q + .05) ** 2 / .2 if q < .05 else q      # a little before it touches, so nothing jerks
+    need = soft(clear - low(G))
+    if need <= 0: return G
+    for n, k in (('LongPalm', .5), ('LongFingers', .35), ('LongTips', .15)): L[n] = r(X, k * 62 * (1 - np.exp(-need / .16))) @ L[n]
+    G = place(L, move); need = max(soft(clear - low(G)), 0.); U, M_, O, P = (ID[n] for n in ('LongUpper', 'LongMiddle', 'LongLower', 'LongPalm')); at = lambda i: G[i][:3, :3] @ Bn.B[i]['a'] + G[i][:3, 3]; S, E, K = at(U), at(M_), at(P); T = K + V(0, 0, need); u, f = np.linalg.norm(E - S), np.linalg.norm(K - E)
+    l = np.clip(np.linalg.norm(T - S), abs(u - f) + .02, (u + f) * .999); d = nz(T - S); c = (u * u + l * l - f * f) / (2 * u * l); pole = (E - S) - d * ((E - S) @ d); pole = nz(pole + V(.004, .004, 0)); E2 = S + d * u * c + pole * u * np.sqrt(max(0., 1 - c * c)); a, b = turn(E - S, E2 - S), turn(K - E, T - E2)
+    W = world(L); up = W[PAR[U]]; L['LongUpper'] = up.T @ a @ W[U]; L['LongMiddle'] = (a @ W[U]).T @ b @ W[M_]; L['LongPalm'] = (b @ W[O]).T @ W[P]
+    return place(L, move)
+def pose(*a, **k): L, m, e = state(*a, **k); return drag(L, m)
 class Tie:                                                    # the tie: four pieces of string, with its own weight, the wind of the run, and the chest behind it
     def __init__(s): s.q = None
     def step(s, G, v, dt, n=6):
         i = ID['TieOne']; c = G[ID['Chest']]; rest = [b for b in Bn.TIE]; top = (c @ np.r_[rest[0], 1])[:3]; ln = [np.linalg.norm(rest[k + 1] - rest[k]) for k in range(4)]; N = c[:3, :3] @ V(0, -1, 0)
         if s.q is None: s.q = [(c @ np.r_[p, 1])[:3] for p in rest]; s.p = [q.copy() for q in s.q]
-        h = dt / n; t0 = s.q[0].copy()
+        h = dt / n; t0 = s.q[0].copy(); k = h / getattr(s, 'h', h); s.p = [q - (q - p) * k for q, p in zip(s.q, s.p)]; s.h = h      # when time runs slower, so does the tie
         for a in range(n):
             s.q[0] = mix(t0, top, (a + 1) / n)
             for k in range(1, 5): vel = (s.q[k] - s.p[k]) * (1 - 1.7 * h); w = V(0, v, 0) - vel / h; s.p[k] = s.q[k]; s.q[k] = s.q[k] + vel + h * h * (V(0, 0, -9.8) + w * np.linalg.norm(w) * .30 * (.55 + .2 * k))
@@ -125,4 +144,4 @@ if __name__ == '__main__':                                    # does it hold up:
         N = 120; G = np.array([pose(v, i / N) for i in range(N)]); T = 2 * step(v) / v; e = max(state(v, i / N)[2] for i in range(N)); low = []
         for n, b in (('LeftFoot', Bn.LEGL), ('BackFoot', Bn.LEGR)):
             for q in (b[2] + V(0, .06, -.09), b[3] + V(0, 0, -.03)): low.append((G[:, ID[n]] @ np.r_[q, 1])[:, 2])
-        low = np.array(low); d = np.diff(np.concatenate([G, G[:1]]), axis=0)[:, :, :3, 3]; print('v %.2f (%4.1f studs/s): a step %.2f m every %.2f s; leg too short by %.3f m; lowest point of a shoe %.3f; hips %.3f to %.3f; biggest jump of a bone in a frame of 1/60 s %.3f m' % (v, v * 3, step(v), T / 2, e, low.min(), G[:, 0, 2, 3].min(), G[:, 0, 2, 3].max(), np.abs(d).max() / (T / N) / 60))
+        low = np.array(low); ends = np.array([np.r_[b['b'], 1] for b in Bn.B]); J = np.einsum('fbij,bj->fbi', G, ends)[:, :, :3]; d = np.diff(np.concatenate([J, J[:1]]), axis=0); far = np.abs(d).max((0, 2)); print('v %.2f (%4.1f studs/s): a step %.2f m every %.2f s; leg too short by %.3f m; lowest point of a shoe %.3f; hips %.3f to %.3f; fastest end of a bone %.1f m/s (%s)' % (v, v * 3, step(v), T / 2, e, low.min(), G[:, 0, 2, 3].min(), G[:, 0, 2, 3].max(), far.max() / (T / N), Bn.B[int(far.argmax())]['n']))

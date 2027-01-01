@@ -186,7 +186,7 @@ do
 	-- white wood: the corner, round the door, round the window and between its panes
 	local function wood(x0: number, z0: number, x1: number, z1: number, y0: number, y1: number, color: { number }?) board("wood", x0, z0, x1, z1, y0, y1, 15, { color = color or WHITE }) end
 	wood(CORNER + 0.45, F0 - 0.1, CORNER + 0.9, F0 + 0.5, 0, H)
-	for _, x in { DOOR0 - 0.36, DOOR1 } do wood(x, F0 - 0.12, x + 0.36, F0 + 0.1, 0, HEAD + 0.36) end
+	for _, x in { DOOR0 - 0.34, DOOR1 - 0.02 } do wood(x, F0 - 0.12, x + 0.36, F0 + 0.1, 0, HEAD + 0.36) end -- a hair in front of the boards
 	wood(DOOR0, F0 - 0.12, DOOR1, F0 + 0.1, HEAD, HEAD + 0.36)
 	-- the sides of the hole in the boards; the door has its own frame behind them
 	board("wood", DOOR0 - 0.02, F0 + 0.1, DOOR0 + 0.04, F1, 0, HEAD, 15, { color = WHITE })

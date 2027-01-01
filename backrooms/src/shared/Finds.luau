@@ -322,8 +322,8 @@ do
 	panel(f, "olive", FACE, 0.4, ME - 6, FACE, 0, TOP, SOUTH)
 	panel(f, "olive", ME + 54, 0.4, PROUD, FACE, 0, TOP, SOUTH)
 	panel(f, "olive", LEFT, 0.4, ME + 6, FACE, DOWN, 0, SOUTH)
-	dark(f, 0, 0.3, ME + 6, 0.34, STOREY, TOP)
-	dark(f, ME + 6, 0.3, f.w, 0.34, DOWN, TOP)
+	dark(f, 0, 0.3, ME + 6, 0.37, STOREY, TOP)
+	dark(f, ME + 6, 0.3, f.w, 0.37, DOWN, TOP)
 	block(f, 0.3, 0.3, ME - 2.8, FACE, STOREY)
 	block(f, ME + 2.8, 0.3, f.w - 0.3, FACE, STOREY)
 	-- the east wall: four windows long where it stands out, then back
@@ -337,8 +337,8 @@ do
 	windows(math.pi / 2, E, 8 * C + ME - 36, 0, 1, 6, { [4] = true, [5] = true }, 9)
 	panel(f, "olive", E, STEP, E + 1, 8 * C + ME - 42, 0, TOP, WEST)
 	panel(f, "olive", E, 10 * C + ME + 6, E + 1, f.d - FACE, 0, TOP, WEST)
-	dark(f, f.w - 0.34, STEP, f.w - 0.3, f.d, STOREY, TOP)
-	dark(f, f.w - 0.34, STEP, f.w - 0.3, 9 * C + ME - 6, 0, STOREY)
+	dark(f, f.w - 0.37, STEP, f.w - 0.3, f.d, STOREY, TOP)
+	dark(f, f.w - 0.37, STEP, f.w - 0.3, 9 * C + ME - 6, 0, STOREY)
 	block(f, E, STEP, f.w - 0.3, 9 * C + ME - 2.8, STOREY)
 	block(f, E, 9 * C + ME + 2.8, f.w - 0.3, 10 * C + ME - 2.8, STOREY)
 	block(f, E, 10 * C + ME + 2.8, f.w - 0.3, f.d - 0.3, STOREY)
@@ -346,7 +346,7 @@ do
 	windows(0, ME, f.d - FACE, 1, 0, 5, {}, 9)
 	panel(f, "olive", FACE, f.d - FACE, ME - 6, f.d - 0.4, 0, TOP, NORTH)
 	panel(f, "olive", ME + 54, f.d - FACE, E, f.d - 0.4, 0, TOP, NORTH)
-	dark(f, 0, f.d - 0.34, f.w, f.d - 0.3, 0, TOP)
+	dark(f, 0, f.d - 0.37, f.w, f.d - 0.3, 0, TOP)
 	block(f, 0.3, f.d - FACE, f.w - 0.3, f.d - 0.3, STOREY)
 	-- the west wall has nothing on it but one tall opening, with more windows on the side of it
 	local O0, O1, OY, OT, IN = 40, 60, 14.25, 45.75, -11
@@ -357,9 +357,10 @@ do
 	stand(f, "Windows3", FACE - 6, OY, O0, math.pi, { r = 6, far = true })
 	panel(f, "olive", IN - 1, O0 - 0.5, FACE - 12, O0, OY, OT, SOUTH)
 	dark(f, IN, O0 - 1.04, FACE - 0.1, O0 - 1, OY, OT)
-	panel(f, "olive", IN - 1, O1, FACE, O1 + 0.5, OY, OT, NORTH)
-	wood(f, IN - 1, O0, FACE, O1, OY - 0.1, OY, { 92, 88, 34 })
-	wood(f, IN - 1, O0, FACE, O1, OT, OT + 0.1, { 40, 38, 16 })
+	-- a hair in front of the walls they meet, or they show through each other (tests/fight.py)
+	panel(f, "olive", IN - 1, O1 - 0.02, FACE - 0.02, O1 + 0.5, OY, OT, NORTH)
+	wood(f, IN - 0.98, O0, FACE - 0.02, O1, OY - 0.1, OY + 0.02, { 92, 88, 34 })
+	wood(f, IN - 0.98, O0, FACE - 0.02, O1, OT - 0.02, OT + 0.1, { 40, 38, 16 })
 	panel(f, "olive", IN - 1, O0, IN, O1, OY, OT, EAST)
 	block(f, 0.3, FACE, FACE, f.d - FACE, STOREY)
 	-- the ledge above the first row, on the walls with windows
@@ -367,9 +368,9 @@ do
 	wood(f, FACE, FACE, PROUD, FACE + 1, STOREY - 0.1, STOREY + 0.75, LEDGE)
 	wood(f, PROUD - 1, FACE + 1, PROUD, STEP + 1, STOREY - 0.1, STOREY + 0.75, LEDGE)
 	-- down the hole
-	panel(f, "olive", LEFT - 0.5, FACE, LEFT, NEAR, DOWN, -0.06, EAST)
-	panel(f, "olive", RIGHT, FACE, RIGHT + 0.5, NEAR, DOWN, -0.06, WEST)
-	panel(f, "olive", LEFT - 0.5, NEAR, RIGHT + 0.5, NEAR + 0.5, DOWN, -0.06, NORTH)
+	panel(f, "olive", LEFT - 0.5, FACE, LEFT + 0.02, NEAR, DOWN, -0.06, EAST)
+	panel(f, "olive", RIGHT - 0.02, FACE, RIGHT + 0.5, NEAR, DOWN, -0.06, WEST)
+	panel(f, "olive", LEFT - 0.5, NEAR - 0.02, RIGHT + 0.5, NEAR + 0.5, DOWN, -0.06, NORTH)
 	for y = 7, 37, 6 do box(f, f.solids, "murk", LEFT, FACE, RIGHT, NEAR, { y0 = -y - 0.05, y1 = -y }) end
 	dark(f, LEFT, FACE, RIGHT, NEAR, DOWN - 1, DOWN)
 	-- the fence, and the board it stands on
@@ -396,9 +397,9 @@ do
 	roof(X1, Z0, f.w, Z1, TOP)
 	for k = 0, 2 do stand(f, "Windows2", X0 + 6 + 12 * k, TOP, Z0, math.pi, { r = 6, far = true }) end
 	dark(f, X0, Z0 - 1.04, X1, Z0 - 1, TOP, UP)
-	panel(f, "olive", X0 - 0.5, Z0, X0, Z1, TOP, UP, EAST)
-	panel(f, "olive", X1, Z0, X1 + 0.5, Z1, TOP, UP, WEST)
-	panel(f, "olive", X0, Z1, X1, Z1 + 0.5, TOP, UP, NORTH)
+	panel(f, "olive", X0 - 0.5, Z0, X0 + 0.02, Z1, TOP, UP, EAST)
+	panel(f, "olive", X1 - 0.02, Z0, X1 + 0.5, Z1, TOP, UP, WEST)
+	panel(f, "olive", X0, Z1 - 0.02, X1, Z1 + 0.5, TOP, UP, NORTH)
 	roof(X0, Z0, X1, Z1, UP)
 	local TRIM = { 112, 106, 44 }
 	wood(f, X0 - 1.6, Z0 - 1.6, X1 + 1.6, Z0, TOP - 0.35, TOP, TRIM)

@@ -50,7 +50,7 @@ def draw(n, shot):
         o = bpy.data.objects.new(r['name'], meshes[r['name']]); sc.collection.objects.link(o); z = r['size']; return o, Matrix.Diagonal((z[0] / s['size'][0], z[1] / s['size'][1], z[2] / s['size'][2], 1))
     for r in shot['rooms']:
         M = C @ cf(r['cf'])
-        if r['class'] == 'MeshPart':
+        if r['class'] == 'MeshPart' and not r['tex']:
             q = mesh(r)
             if q: q[0].matrix_world = M @ q[1]
         elif r['clear'] < 1 or r['tex']:

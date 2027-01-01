@@ -7,6 +7,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Rooms = require(Shared:WaitForChild("Rooms"))
 local Assets = require(Shared:WaitForChild("Assets"))
 local paper = require(Shared:WaitForChild("Paper"))
+local Tone = require(Shared:WaitForChild("Tone"))
 local Place = require(Shared:WaitForChild("Place"))
 local Pools = require(Shared:WaitForChild("Pools"))
 local Street = require(Shared:WaitForChild("Street"))
@@ -89,6 +90,7 @@ local function side(p: BasePart, face: Enum.NormalId, grime: number?): (Texture,
 	if Office.inside(q.X, q.Z) then
 		local t = paper(p, face, "plaster", 12, 12, 1)
 		t.Color3 = PAINT
+		p.Color = Tone("plaster", PAINT)
 		return t, true
 	end
 	local t = paper(p, face, "wall", 3, 3, 1)
@@ -268,7 +270,7 @@ MAKE.soft = function(b)
 	return p
 end
 MAKE.slab = function(b)
-	local p = block(b, Color3.fromRGB(188, 176, 162))
+	local p = block(b, Tone("concrete"))
 	paper(p, Enum.NormalId.Top, "concrete", 12, 12, 1)
 	return p
 end
@@ -318,6 +320,7 @@ MAKE.panel = function(b)
 		if bit32.band(b.mask, s[1] :: number) ~= 0 then
 			local t = paper(p, s[2] :: Enum.NormalId, b.pic, u, u, 1)
 			if b.tint then t.Color3 = rgb(b.tint) end
+			p.Color = Tone(b.pic, t.Color3)
 		end
 	end
 	if b.ghost then
@@ -341,9 +344,10 @@ MAKE.murk = function(b)
 	return p
 end
 MAKE.roof = function(b)
-	local p = block(b, Color3.fromRGB(46, 42, 20))
+	local tint = b.pale and Color3.new(0.42, 0.37, 0.28) or Color3.new(0.26, 0.24, 0.12)
+	local p = block(b, Tone("ceiling", tint))
 	p.Name = "Roof"
-	paper(p, Enum.NormalId.Bottom, "ceiling", 14.4, 14.4, 1).Color3 = b.pale and Color3.new(0.42, 0.37, 0.28) or Color3.new(0.26, 0.24, 0.12)
+	paper(p, Enum.NormalId.Bottom, "ceiling", 14.4, 14.4, 1).Color3 = tint
 	ghost(p)
 	return p
 end
@@ -380,6 +384,7 @@ local function skirting(b: any): Part
 	return s
 end
 local function painted(p: BasePart, mask: number, tint: { number }?)
+	p.Color = Tone("plaster", rgb(tint or Office.paint))
 	for _, s in SIDES do
 		if bit32.band(mask, s[1] :: number) ~= 0 then paper(p, s[2] :: Enum.NormalId, "plaster", 12, 12, 1).Color3 = rgb(tint or Office.paint) end
 	end
@@ -403,12 +408,12 @@ MAKE.drypiece = function(b)
 	if b.foot then skirting(b).Parent = p end
 	return p
 end
--- the thin walls round the desks: cloth, and a rail on top
+-- the thin walls round the desks: fabric, and a rail on top
 MAKE.felt = function(b)
-	local p = block({ b[1], b[2], b[3], b[4], y0 = 0.3, y1 = b.y1 }, Color3.fromRGB(112, 116, 118))
+	local p = block({ b[1], b[2], b[3], b[4], y0 = 0.3, y1 = b.y1 }, Tone("felt", Color3.fromRGB(146, 155, 159)))
 	p.Name = "Felt"
 	local flat = b[3] - b[1] > b[4] - b[2]
-	for _, n in flat and { Enum.NormalId.Front, Enum.NormalId.Back } or { Enum.NormalId.Left, Enum.NormalId.Right } do paper(p, n, "cloth", 3, 3, 1).Color3 = Color3.fromRGB(140, 148, 152) end
+	for _, n in flat and { Enum.NormalId.Front, Enum.NormalId.Back } or { Enum.NormalId.Left, Enum.NormalId.Right } do paper(p, n, "felt", 3, 3, 1).Color3 = Color3.fromRGB(146, 155, 159) end
 	local rail = part("Cap", Vector3.new(b[3] - b[1] + 0.06, 0.12, b[4] - b[2] + 0.06), Vector3.new((b[1] + b[3]) / 2, b.y1 + 0.04, (b[2] + b[4]) / 2), SKIRT)
 	rail.CanCollide, rail.CanQuery, rail.CanTouch = false, false, false
 	rail.Parent = p
@@ -469,7 +474,7 @@ MAKE.lid = function(b)
 	local p = block(b, YELLOW)
 	p.Name, p.CollisionGroup = "Hatch", "Hatch"
 	side(p, b.oz == 1 and Enum.NormalId.Back or b.oz == -1 and Enum.NormalId.Front or b.ox == 1 and Enum.NormalId.Right or Enum.NormalId.Left, H)
-	local under = part("Bit", Vector3.new(b[3] - b[1], 0.1, b[4] - b[2]), Vector3.new((b[1] + b[3]) / 2, b.y0 - 0.02, (b[2] + b[4]) / 2), Color3.fromRGB(84, 68, 44))
+	local under = part("Bit", Vector3.new(b[3] - b[1] + 0.03, 0.1, b[4] - b[2] + 0.03), Vector3.new((b[1] + b[3]) / 2, b.y0 - 0.02, (b[2] + b[4]) / 2), Color3.fromRGB(84, 68, 44))
 	paper(under, Enum.NormalId.Bottom, "boards", 4.4, 4.4, 1).Color3 = Color3.fromRGB(150, 118, 78)
 	for _, n in { Enum.NormalId.Front, Enum.NormalId.Back, Enum.NormalId.Left, Enum.NormalId.Right } do paper(under, n, "boards", 4.4, 4.4, 1).Color3 = Color3.fromRGB(170, 138, 94) end
 	ghost(under)
