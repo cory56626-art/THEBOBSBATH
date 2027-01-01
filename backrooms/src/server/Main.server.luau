@@ -188,6 +188,8 @@ local function wake(player: Player)
 	local life = lives[player]
 	if not life then return end
 	life.awake = false
+	-- whoever you were with doesn't come along to the next tape
+	if life.tape > 0 and familiar.who == player.UserId then familiar:gone(workspace:GetServerTimeNow()) end
 	local body = R6(player)
 	if not lives[player] then
 		if body then body:Destroy() end
@@ -334,6 +336,19 @@ local function friendOf(player: Player): (HumanoidDescription?, string?, number)
 	for p in lives do if p ~= player and looks[p] then table.insert(others, p) end end
 	return looks[#others > 0 and others[random:NextInteger(1, #others)] or player], nil, 0
 end
+-- what it finds near it to do something with: a bottle that is still there, and the breaker where there is no electricity
+familiar.things = function(x: number, z: number): { Familiar.Thing }
+	local out: { Familiar.Thing } = {}
+	local k = Power.at(x, z)
+	local box = Power.out(k) and Power.box(k) or nil
+	if box then table.insert(out, { what = "breaker", x = box.x + box.nx * 2.6, z = box.z + box.nz * 2.6, yaw = math.atan2(box.nx, box.nz), pitch = 0.05, of = k }) end
+	for _, b in Bottles.all do
+		if b.gone or (b.x - x) ^ 2 + (b.z - z) ^ 2 > 50 * 50 then continue end
+		local sx, sz, yaw, pitch = Bottles.stand(b)
+		if sx then table.insert(out, { what = "drink", x = sx, z = sz, yaw = yaw, pitch = pitch, of = b }) end
+	end
+	return out
+end
 local function invite(player: Player)
 	if guest.busy or guest.ready then return end
 	guest.busy = true
@@ -409,6 +424,15 @@ local function friends(now: number, dt: number, people: { any }, by: { [number]:
 		end
 	else
 		familiar:update(now, dt, people, not away and { x = him.x, z = him.z, after = him.mode == "run" and him.who or 0 } or nil)
+		for _, h in familiar.used do
+			if h.what == "drink" and Bottles.take(h.of, now) then
+				familiar.wind = Pace.fresh()
+				Tapes.all("the Familiar drank Almond Water")
+			elseif h.what == "breaker" and switch:fix(h.of, now) then
+				Tapes.all("the Familiar threw a breaker")
+			end
+		end
+		table.clear(familiar.used)
 		-- a screen that says nothing
 		local t = familiar.mode == "chase" and by[familiar.who]
 		local root = t and rootOf(t)

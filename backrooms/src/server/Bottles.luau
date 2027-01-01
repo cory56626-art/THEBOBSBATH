@@ -4,6 +4,7 @@
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Scenes = require(Shared:WaitForChild("Scenes"))
 local Rooms = require(Shared:WaitForChild("Rooms"))
+local Place = require(Shared:WaitForChild("Place"))
 local Bottles = { all = {} :: { any } }
 local REACH = 11 -- studs from it
 local AGAIN, FAR = 240, 120 -- seconds until there is one again, once nobody is this near
@@ -56,7 +57,7 @@ function Bottles.build(parent: Instance, may: (Player, any) -> boolean, drunk: (
 		prompt.HoldDuration, prompt.MaxActivationDistance, prompt.RequiresLineOfSight = 0, 8, false
 		prompt.Parent = body
 		m.Parent = parent
-		local b = { x = s.bottle[1], z = s.bottle[3], model = m, prompt = prompt, gone = nil :: number? }
+		local b = { x = s.bottle[1], y = s.bottle[2], z = s.bottle[3], stand = nil :: any, model = m, prompt = prompt, gone = nil :: number? }
 		table.insert(Bottles.all, b)
 		prompt.Triggered:Connect(function(player: Player)
 			if b.gone or not may(player, b) then return end
@@ -65,6 +66,29 @@ function Bottles.build(parent: Instance, may: (Player, any) -> boolean, drunk: (
 			drunk(player)
 		end)
 	end
+end
+-- where somebody stands who drinks it, and which way they look.  nil: nobody gets near enough
+function Bottles.stand(b: any): (number?, number, number, number)
+	if b.stand == nil then
+		b.stand = false
+		for _, far in { 3, 4, 5, 6.5 } do
+			for i = 0, 11 do
+				local a = i * math.pi / 6
+				local x, z = b.x + math.sin(a) * far, b.z + math.cos(a) * far
+				if not b.stand and Place.clear(x, z, x, z, Place.girth) and Place.clear(x, z, b.x, b.z) then b.stand = { x, z, math.atan2(x - b.x, z - b.z), math.atan2(b.y - 4, far) } end
+			end
+		end
+	end
+	local s = b.stand
+	if not s then return nil, 0, 0, 0 end
+	return s[1], s[2], s[3], s[4]
+end
+-- the Familiar drinks it
+function Bottles.take(b: any, now: number): boolean
+	if b.gone then return false end
+	b.gone = now
+	show(b, false)
+	return true
 end
 function Bottles.near(b: any, x: number, z: number): boolean return (b.x - x) ^ 2 + (b.z - z) ^ 2 < REACH * REACH end
 local look = 0

@@ -11,6 +11,7 @@ local Tall = require(Shared:WaitForChild("Tall"))
 local Others = require(script.Parent:WaitForChild("Others"))
 local Feet = require(script.Parent:WaitForChild("Feet"))
 local Torch = require(script.Parent:WaitForChild("Torch"))
+local Stretch = require(script.Parent:WaitForChild("Stretch"))
 
 local Familiar = { mode = "none", since = 0, who = 0, x = 0, z = 0, yaw = 0, far = math.huge, head = Vector3.zero, grown = 0 }
 local LATE = 0.1 -- shown this long after it happens, like Remainder
@@ -160,6 +161,7 @@ local function draw(dt: number, serverNow: number, ear: Vector3)
 	local t = serverNow - LATE
 	while waiting[1] and waiting[1].since <= t do
 		now_ = table.remove(waiting, 1)
+		if now_.mode == "turn" then Stretch.play(os.clock(), 1) elseif now_.mode == "leave" and Familiar.grown > 0.5 then Stretch.play(os.clock() + 0.35, 0.4) end
 		if now_.mode == "none" then
 			drop()
 			table.clear(trail)
@@ -214,6 +216,7 @@ local function draw(dt: number, serverNow: number, ear: Vector3)
 	local at = Vector3.new(x, 3, z)
 	local d = (at - ear).Magnitude
 	Familiar.far = d
+	Stretch.step(os.clock(), at, ear)
 	b.p.root.CFrame = CFrame.new(at) * CFrame.Angles(0, yaw, 0)
 
 	-- how much of it is showing

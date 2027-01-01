@@ -80,7 +80,7 @@ end
 
 -- 3. our own scripts: do they only do what they need to?
 local SERVICES = {}
-for k in ("ContentProvider DataStoreService Lighting PhysicsService Players ReplicatedStorage RunService SoundService StarterGui TextChatService UserGameSettings UserInputService"):gmatch("%S+") do SERVICES[k] = true end
+for k in ("ContentProvider DataStoreService Lighting PhysicsService Players ReplicatedStorage RunService SoundService StarterGui Stats TextChatService UserGameSettings UserInputService"):gmatch("%S+") do SERVICES[k] = true end
 local GAME = { GetService = true, BindToClose = true, PlaceVersion = true, CreatorType = true, CreatorId = true } -- the last two: who owns the game
 local NEVER = {} -- fetches or runs something from outside, takes Robux, moves people to other games, or hides what is being called
 for k in ([[loadstring getfenv setfenv newproxy _G shared debug plugin LoadStringEnabled HttpEnabled HttpService RequestAsync RequestInternal PostAsync GetObjects InsertService LoadAsset

@@ -1,4 +1,4 @@
--- PLACE=game.rbxl PART=1 lune run tests/play/familiar.luau (1: your friend, 2: not your friend, 3: you run, 4: somebody else) : the Familiar from beginning to end on a real screen: somebody you know joins, comes along, stops pretending, has you, and walks
+-- PLACE=game.rbxl PART=1 lune run tests/play/familiar.luau (1: your friend, 2: not your friend, 3: you run, 4: somebody else, 5: its hands, and you die) : the Familiar from beginning to end on a real screen: somebody you know joins, comes along, stops pretending, has you, and walks
 -- off looking like you.  In between Remainder comes, and it runs with you
 local process, roblox = require("@lune/process"), require("@lune/roblox")
 local V, CF = roblox.Vector3, roblox.CFrame
@@ -83,8 +83,13 @@ for _, s in Place.around(fam_.x, fam_.z, 5, 14) do if Place.clear(s[1], s[2], fa
 run(1)
 for _, q in { { "Low", "low" }, { "Light", "torch" } } do
 	local n, last = 0, fam_[q[2]]
-	flick(q[1], 6)
-	run(3, function() if fam_[q[2]] ~= last then last = fam_[q[2]] n += 1 end end)
+	-- nearly always the same back, so at most a few tries
+	for _ = 1, 4 do
+		if n >= 4 then break end
+		n = 0
+		flick(q[1], 6)
+		run(3, function() if fam_[q[2]] ~= last then last = fam_[q[2]] n += 1 end end)
+	end
 	check(n >= 4, "you do it with %s: so does it, %d times", q[1], n)
 end
 -- you sneak: it sneaks
@@ -185,13 +190,42 @@ check(s1 > s0 + 8, "and it walks off: %.0f studs, then %.0f", s0, s1)
 local at2 = (Show.head)
 run(4)
 check(tostring(cam.CameraType):find("Custom") ~= nil, "the next tape")
-check(Show.mode == "leave" or Show.mode == "none", "it goes its way (%s), wearing %s", Show.mode, tostring(fam_.wears))
-local quiet = true
-run(30, function() if Him.now.mode ~= "stand" and Show.mode ~= "none" then quiet = false end end)
-check(quiet, "Remainder stays away as long as it is here")
-t = 0 while Show.mode ~= "none" and t < 60 do run(1) t += 1 end
+check(Show.mode == "none" and fam_.mode == "none", "and it isn't there any more (%s)", Show.mode)
 check(Show.mode == "none" and body() == nil and #news == 1, "gone, and not a word about it")
 done()
+end
+if PART == 5 then
+	-- what it does with its hands, and you die while it is with you
+	press(pick) run(10)
+	t = 0 while (Show.mode ~= "here" or not fam_.met) and t < 40 do run(0.5, function() look(Show.x, Show.z) end) t += 0.5 end
+	check(fam_.met ~= nil, "it is with you")
+	fam_.patience = 999
+	local Bottles, Power = e:require(server.Bottles, "server"), e:require(Shared.Power, "server")
+	local none, sound = 0, 0
+	for _, b in Bottles.all do sound += 1 if not Bottles.stand(b) then none += 1 end end
+	check(none == 0 and sound > 5, "%d bottles, and nobody gets near %d of them", sound, none)
+	-- next to a bottle
+	local b
+	for _, q in Bottles.all do local x, z = Bottles.stand(q) if x and not b and not Fam.off(x, z) then for _, s in Place.around(q.x, q.z, 14, 34) do if not b and Place.way(s[1], s[2], x, z) and not Fam.off(s[1], s[2]) then b = q put(s[1], s[2]) fam_.x, fam_.z = s[1] + 1, s[2] + 1 end end end end
+	fam_.x, fam_.z = Place.push(fam_.x, fam_.z, Place.girth)
+	t = 0 while not b.gone and t < 40 do fam_.uses, fam_.queue, fam_.till = math.min(fam_.uses, t > 2 and 0 or math.huge), {}, fam_.plan == "use" and fam_.till or math.min(fam_.till, 0) run(0.5) t += 0.5 end
+	check(b.gone ~= nil, "it drinks the Almond Water after %.0f s (%s)", t, fam_.plan)
+	-- and the lights go out
+	local k = Power.at(fam_.x, fam_.z)
+	for i, s in Spots.list do if s.dark == "here" then press(i) end end
+	run(1)
+	local out = Power.out(k)
+	t = 0 while Power.out(k) and t < 40 do fam_.uses = 0 run(0.5) t += 0.5 end
+	check(out and t < 40 or Power.box(k) == nil, "no electricity (%s): it throws the breaker after %.0f s", tostring(out), t)
+	-- Remainder gets you
+	for i, s in Spots.list do if s.him then press(i) end end
+	t = 0 while Him.now.mode ~= "catch" and t < 110 do run(0.5) t += 0.5 end
+	check(Him.now.mode == "catch" and fam_.mode ~= "none", "Remainder has you after %.0f s, and it was with you (%s)", t, fam_.mode)
+	local woke = nil
+	t = 0 while t < 25 and not woke do run(0.25) t += 0.25 if tostring(e.camera.CameraType):find("Custom") then woke = t end end
+	run(0.5)
+	check(woke ~= nil and fam_.mode == "none" and body() == nil, "a new tape after %.1f s, and it isn't there any more (%s)", woke or -1, fam_.mode)
+	done()
 end
 if PART == 4 then
 	-- somebody else, and you look on

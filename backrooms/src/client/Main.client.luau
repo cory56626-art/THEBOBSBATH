@@ -43,6 +43,8 @@ local Ask = require(Client:WaitForChild("Ask"))
 local Hinges = require(Client:WaitForChild("Hinges"))
 local Creaks = require(Client:WaitForChild("Creaks"))
 local Sips = require(Client:WaitForChild("Sips"))
+local Stretch = require(Client:WaitForChild("Stretch"))
+local Cost = require(Client:WaitForChild("Cost"))
 local Doors = require(Shared:WaitForChild("Doors"))
 local Power = require(Shared:WaitForChild("Power"))
 local net = ReplicatedStorage:WaitForChild("Net")
@@ -89,7 +91,7 @@ Power.read(net:GetAttribute("Power") or "", -99)
 -- everything he needs is on your device before you wake up, so he never shows up half loaded
 do
 	local need: { Instance } = { body, rooms:WaitForChild("Carpet"), rooms:WaitForChild("Ceiling") }
-	for _, list in { heard, Halls.samples(), Mood.load(), Feet.load(), Creaks.load(), Sips.load(), click } do
+	for _, list in { heard, Halls.samples(), Mood.load(), Feet.load(), Creaks.load(), Sips.load(), Stretch.load(), click } do
 		for _, s in list do table.insert(need, s) end
 	end
 	local ready = false
@@ -461,9 +463,11 @@ RunService:BindToRenderStep("Tape", Enum.RenderPriority.Camera.Value + 1, functi
 
 	-- how it runs on your device
 	frames += 1
+	Cost.step()
 	if dt > 1 / 40 then slow += 1 end
 	if os.clock() - clockAt > 15 then
 		note:FireServer(string.format("%d frames a second, %d slow, lamps %d (step %d), blocks %d, walls %d, %s, %s, quality %s, screen %dx%d", math.round(frames / (os.clock() - clockAt)), slow, Lamps.lit, Lamps.ease, Halls.up, Halls.parts, Mood.wet > 0.5 and "in the pools" or string.format("%.0f from the pools", Mood.near), touch and "touch" or "keys", tostring(UserSettings():GetService("UserGameSettings").SavedQualityLevel), cam.ViewportSize.X, cam.ViewportSize.Y))
+		note:FireServer(Cost.note())
 		note:FireServer(Legs.note() .. string.format(", breath %.0f%%, light %s, others %d", wind.left * 100, Torch.on and "on" or "off", Others.seen))
 		note:FireServer(string.format("body %s%s, light %s, seen by %s", human and human.RigType.Name or "none", self_ and #self_.joints < 5 and " (joints missing)" or "", Lighting.LightingStyle.Name, cam.CameraSubject == human and "it" or "something else"))
 		frames, slow, clockAt = 0, 0, os.clock()
