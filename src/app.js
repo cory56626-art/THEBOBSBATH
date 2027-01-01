@@ -15,6 +15,16 @@ let startingGame = false, gameEpoch = 0, gameNotice = null, autoMoveTimer = null
 let latestReport = null, lastComparison = [], gate = defaultGate;
 let battle = null; // { running, seats, total, budgetMs, games, current }
 const pending = new Map(), logs = [], reports = [];
+// Announces the board to other windows on this site, so an analysis window can follow along.
+const boardChannel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('gato-board') : null;
+let boardMessage = null;
+if (boardChannel) boardChannel.onmessage = event => { if (event.data?.type === 'hello' && boardMessage) boardChannel.postMessage(boardMessage); };
+function shareBoard() {
+  const side = $('side').value;
+  const moves = game.history({ verbose: true }).slice(-2).map(({ color, before, after, lan, san }) => ({ color, before, after, lan, san }));
+  boardMessage = { type: 'board', fen: game.fen(), orientation, side: battle?.current || side === 'watch' ? null : side, moves };
+  boardChannel?.postMessage(boardMessage);
+}
 let sequence = 0;
 try {
   const saved = JSON.parse(localStorage.getItem('intuition-controller-v1') || 'null');
@@ -139,6 +149,7 @@ function render() {
   const history = game.history();
   $('move-list').innerHTML = history.length ? Array.from({ length: Math.ceil(history.length / 2) }, (_, i) => `<div class="move-row"><span>${i + 1}.</span><span>${escape(history[i * 2])}</span><span>${escape(history[i * 2 + 1] || '')}</span></div>`).join('') : '<p class="empty-state">Your first move starts the experiment.</p>';
   $('move-list').scrollTop = $('move-list').scrollHeight;
+  shareBoard();
   updateControls(false);
 }
 function renderBotProfile() {
