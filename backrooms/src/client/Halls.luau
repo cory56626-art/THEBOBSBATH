@@ -241,6 +241,14 @@ MAKE.wood = function(b)
 	return p
 end
 MAKE.rail = MAKE.wood
+-- a mattress
+MAKE.soft = function(b)
+	local p = block(b, rgb(b.tint))
+	p.CanCollide = false
+	tiles(p, 15, "cloth")
+	paper(p, Enum.NormalId.Top, "cloth", 3, 3, 1)
+	return p
+end
 MAKE.slab = function(b)
 	local p = block(b, Color3.fromRGB(188, 176, 162))
 	paper(p, Enum.NormalId.Top, "concrete", 12, 12, 1)
@@ -270,6 +278,7 @@ MAKE.thing = function(b)
 	local at = CFrame.new(b.x, b.y, b.z) * CFrame.Angles(0, b.yaw, 0)
 	p.CFrame = at * CFrame.Angles(b.tip, 0, b.roll)
 	if b.color then p.Color = rgb(b.color) end -- the others have theirs already
+	if b.scale then p.Size *= b.scale end
 	p.CanCollide = b.solid ~= false
 	p.CastShadow = not (b.flat or b.glow or b.far)
 	if b.glow then p.Material = Enum.Material.Neon end
@@ -617,7 +626,7 @@ local function plan(px: number, pz: number): { [number]: { walls: { any }, lamps
 	end
 	for _, b in Street.solids(px, pz) do table.insert(solids, b) end
 	local find = Finds.of(px, pz)
-	for _, b in find and find.solids or {} do table.insert(solids, b) end
+	for _, b in find and find.solids or piece.solids or {} do table.insert(solids, b) end
 	local function in_(v: number): number return math.clamp(v // BLOCK, 0, PER - 1) end
 	for _, list in { piece.walls, piece.pillars, solids } do
 		for _, b in list do

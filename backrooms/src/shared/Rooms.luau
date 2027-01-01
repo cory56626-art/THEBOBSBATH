@@ -7,6 +7,7 @@
 local Pools = require(script.Parent.Pools)
 local Street = require(script.Parent.Street)
 local Finds = require(script.Parent.Finds)
+local Scenes = require(script.Parent.Scenes)
 local Rooms = { cell = 12, height = 9.15, side = 12, piece = 144, pieces = 10, width = 1440, depth = 1440 }
 local N, C, P = Rooms.side, Rooms.cell, Rooms.pieces
 local HALF, CAP = 0.3, 0.288 -- half a wall; ends stop just short of the face they meet, so two walls never fight over the same surface
@@ -29,7 +30,7 @@ local SEED = 7
 
 export type Box = any -- x0, z0, x1, z1
 -- low: what you have to walk round but can see over, y1 high.  crawl: a wall with a hole at the bottom that you can crawl through
-export type Piece = { walls: { Box }, pillars: { Box }, low: { Box }?, lamps: { { number } }, V: { number }, H: { number }, style: string }
+export type Piece = { walls: { Box }, pillars: { Box }, low: { Box }?, lamps: { { number } }, V: { number }, H: { number }, style: string, solids: { any }? }
 
 -- whole numbers only, so every device gets exactly the same rooms
 local function mul(a: number, b: number): number
@@ -393,6 +394,23 @@ local function make(px: number, pz: number): Piece
 		end
 	end
 
+	-- a corner with something in it (Scenes): two walls that meet, not in a hallway, and the other two sides wide open, so there is always a way past
+	local set: any = nil
+	if not yard and not find then
+		local d = dice(px, pz, 35)
+		for _ = 1, d() < 0.94 and 400 or 0 do
+			local i, j, turn = 1 + math.floor(d() * (N - 2)), 1 + math.floor(d() * (N - 2)), math.floor(d() * 4)
+			if va and (i == va) or ha and (j == ha) then continue end
+			local k = i * N + j + 1
+			local side = { [0] = H[k - 1], V[k], H[k], V[k - N] } -- north, east, south, west
+			local one, two, three, four = side[turn], side[(turn + 3) % 4], side[(turn + 1) % 4], side[(turn + 2) % 4]
+			if one == WALL and two == WALL and (three == OPEN or three == GAP or three == WALL) and (four == OPEN or four == GAP or four == WALL) and (three == OPEN or four == OPEN) then
+				set = Scenes.build((px * 7 + pz * 3) % #Scenes.list + 1, px * Rooms.piece + i * C, pz * Rooms.piece + j * C, turn)
+				break
+			end
+		end
+	end
+
 	-- walls as boxes
 	local x0, z0 = px * Rooms.piece, pz * Rooms.piece
 	local function box(what: string?, a: number, b: number, c: number, e: number): Box
@@ -466,7 +484,8 @@ local function make(px: number, pz: number): Piece
 		for _, b in find.pillars do table.insert(pillars, b) end
 		for _, l in find.lamps do table.insert(lamps, l) end
 	end
-	return { walls = walls, pillars = pillars, low = find and find.lows or Street.low(px, pz), lamps = lamps, V = V, H = H, style = style }
+	if set then for _, l in set.lamps do table.insert(lamps, l) end end
+	return { walls = walls, pillars = pillars, low = find and find.lows or set and set.lows or Street.low(px, pz), lamps = lamps, V = V, H = H, style = style, solids = set and set.solids }
 end
 
 -- is this in the pool rooms, or in the room with the pits?  He never goes there: he stops in the doorway

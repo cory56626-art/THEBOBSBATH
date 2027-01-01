@@ -166,7 +166,7 @@ const Baker = shapes => {
 				m.pic ? colour(s, c) : paint('paint', ...c)
 			}
 		}
-		const find = Finds.$of(px, pz), put = find ? list(find.$solids) : []
+		const find = Finds.$of(px, pz), put = find ? list(find.$solids) : piece.$solids ? list(piece.$solids) : []
 		for (const b of [...list(Street.$solids(px, pz)), ...put]) {
 			const k = b.$kind
 			if (k === 'head') { round('tall', b, b.$y0, b.$y1, b.$mask, 3, b.$y1, 6, [b.$y0, 13, 20, 30, TOP]); flat('trim', b, b.$y0, -1, 3, 6) }
@@ -180,10 +180,12 @@ const Baker = shapes => {
 			else if (k === 'roof') { flat(b.$pale ? 'dim' : 'roof', b, b.$y0, -1, 14.4, 12) }
 			else if (k === 'shine') { round('green', b, b.$y0, b.$y1, 8, 3, b.$y1, 3) }
 			else if (k === 'flap') { const n = 'p_carpet', s = sheet(n); flat(n, b, b.$y1, 1, 4, 2); colour(s, [226, 224, 220]) }
+			else if (k === 'soft') { round('p_cloth', b, b.$y0, b.$y1, 15, 3, b.$y1, 3); colour(sheet('p_cloth'), list(b.$tint)); flat('p_cloth', b, b.$y1, 1, 3, 3); colour(sheet('p_cloth'), list(b.$tint)) }
 			else if (k === 'thing') {
+				const big = b.$scale || 1
 				const m = shapes[b.$shape], own = m.pic !== undefined && (m.pic ? 'p_' + m.pic : 'paint'), s = sheet(own || (b.$flat ? 'turf' : b.$glow ? 'glow' : b.$shape === 'Fridge' ? 'enamel' : 'paint')), from = s.p.length / 3, c = Math.cos, q = Math.sin
 				const turn = (x, y, z) => { let X = x * c(b.$roll) - y * q(b.$roll), Y = x * q(b.$roll) + y * c(b.$roll), Z = z; let Y2 = Y * c(b.$tip) - Z * q(b.$tip), Z2 = Y * q(b.$tip) + Z * c(b.$tip); return [X * c(b.$yaw) + Z2 * q(b.$yaw), Y2, -X * q(b.$yaw) + Z2 * c(b.$yaw)] }
-				for (let i = 0; i < m.p.length; i += 3) { const p = turn(m.p[i], m.p[i + 1], m.p[i + 2]), n = turn(m.n[i], m.n[i + 1], m.n[i + 2]), X = p[0] + b.$x, Y = p[1] + b.$y, Z = p[2] + b.$z; floor = !!b.$flat; s.at(X - x0, Y, Z - z0, n[0], n[1], n[2], m.t[i / 3 * 2], m.t[i / 3 * 2 + 1], lit(X, Y, Z, n[0], n[1], n[2])); floor = false }
+				for (let i = 0; i < m.p.length; i += 3) { const p = turn(m.p[i] * big, m.p[i + 1] * big, m.p[i + 2] * big), n = turn(m.n[i], m.n[i + 1], m.n[i + 2]), X = p[0] + b.$x, Y = p[1] + b.$y, Z = p[2] + b.$z; floor = !!b.$flat; s.at(X - x0, Y, Z - z0, n[0], n[1], n[2], m.t[i / 3 * 2], m.t[i / 3 * 2 + 1], lit(X, Y, Z, n[0], n[1], n[2])); floor = false }
 				for (const i of m.i) s.i.push(from + i)
 				if (own) colour(s, m.color)
 				else if (!b.$flat && !b.$glow) paint(b.$shape === 'Fridge' ? 'enamel' : 'paint', ...list(b.$color))

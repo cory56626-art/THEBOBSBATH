@@ -25,6 +25,8 @@ local Switch = require(script.Parent:WaitForChild("Switch"))
 local Boxes = require(script.Parent:WaitForChild("Boxes"))
 local Doors = require(Shared:WaitForChild("Doors"))
 local Keeper = require(script.Parent:WaitForChild("Keeper"))
+local Bottles = require(script.Parent:WaitForChild("Bottles"))
+local Scenes = require(Shared:WaitForChild("Scenes"))
 
 -- what the copies of people's bodies (client Limp) are made of: it goes through everything
 PhysicsService:RegisterCollisionGroup("Ghost")
@@ -66,7 +68,7 @@ rooms.Parent = workspace
 net:SetAttribute("Power", Power.text()) -- which pieces have electricity
 net.Parent = ReplicatedStorage
 
-type Life = { tape: number, awake: boolean, since: number, far: number, feet: Wet.Feet, ended: Vector3, moved: number, door: number, lit: number, looked: number }
+type Life = { tape: number, awake: boolean, since: number, far: number, feet: Wet.Feet, ended: Vector3, moved: number, door: number, lit: number, looked: number, odd: number }
 local prints: { Wet.Print } = {} -- the ones that haven't dried, oldest first
 local lives: { [Player]: Life } = {}
 local random = Random.new()
@@ -207,7 +209,7 @@ end
 
 local function joined(player: Player)
 	if lives[player] then return end
-	lives[player] = { tape = 0, awake = false, since = 0, far = 0, feet = Wet.new(), ended = Vector3.zero, moved = 0, door = 0, lit = 1, looked = 0 }
+	lives[player] = { tape = 0, awake = false, since = 0, far = 0, feet = Wet.new(), ended = Vector3.zero, moved = 0, door = 0, lit = 1, looked = 0, odd = 0 }
 	Tapes.open(player)
 	Best.open(player)
 	wake(player)
@@ -306,6 +308,15 @@ Boxes.build(rooms, function(player: Player, k: number)
 	if switch:fix(k, workspace:GetServerTimeNow()) then Tapes.write(player, "threw a breaker") end
 end)
 
+local drink = remote("RemoteEvent", "Drink") -- you have drunk a bottle of Almond Water
+Bottles.build(rooms, function(player: Player, b: any): boolean
+	local life, root = lives[player], rootOf(player)
+	return life ~= nil and life.awake and root ~= nil and Bottles.near(b, root.Position.X, root.Position.Z)
+end, function(player: Player)
+	drink:FireClient(player)
+	Tapes.write(player, "drank Almond Water")
+end)
+
 door.OnServerEvent:Connect(function(player: Player, id: unknown)
 	local life, root = lives[player], rootOf(player)
 	if not life or not life.awake or not root then return end
@@ -353,6 +364,19 @@ go.OnServerEvent:Connect(function(player: Player, which: unknown)
 	if spot.dark then
 		local now, p = workspace:GetServerTimeNow(), (rootOf(player) :: BasePart).Position
 		if spot.dark == "here" then switch:area(p.X, p.Z, now, 60) else switch:everywhere(now) end
+		return
+	end
+	if spot.odd then
+		-- all sixteen of them, one after the other
+		life.odd = life.odd % #Scenes.list + 1
+		for _, s in Scenes.at do
+			if s.name == Scenes.list[life.odd].name then
+				local x, z = 5, 5
+				for _ = 1, s.turn do x, z = -z, x end
+				send(player, life, Vector3.new(s.x + x, 3.2, s.z + z), math.atan2(x, z))
+				break
+			end
+		end
 		return
 	end
 	if spot.him then
@@ -458,6 +482,7 @@ RunService.Heartbeat:Connect(function()
 		if n.by == 0 and math.abs(n.state) == Doors.GONE then Tapes.all("he went through a door") end
 	end
 	keeper:mend(now, people)
+	Bottles.step(now, people)
 	if now - sent > 0.045 then
 		sent = now
 		buffer.writef64(packet, 0, now)

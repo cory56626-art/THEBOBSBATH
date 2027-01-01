@@ -92,6 +92,11 @@ Some of the ways between rooms have a door (`LEAF` in `src/shared/Rooms.luau`), 
 - **He waits for you** (`AMBUSH`): half the time he turns up ahead of you, in the dark where you are walking to, and only stands there.
 - **The way out** (`flight` in `src/server/Brain.luau`): in a chase he works out where you will be in one, two and three seconds, and goes there if that is quicker. About 4 in 10 chases are still got away from (`tests/chase.luau`).
 
+## Rooms with something in them
+- `src/shared/Scenes.luau`: sixteen corners with furniture, and in each of them one thing that is wrong. Nearly every ordinary piece of the building has one; `Rooms` picks a corner where two walls meet, outside the hallways, with a way past. To add one: another `scene(...)`, drawn for the north west corner of a 12 stud square. Whatever is in the way needs a `p.low(...)`, or he walks through it.
+- **Almond Water** (`src/server/Bottles.luau`): a bottle next to two in five of them. Drinking one gives you all your breath back. The server decides who gets it, and it is back after four minutes when nobody is near.
+- `tests/play/scenes.luau` checks both. "Next odd room" in the test menu goes through all sixteen.
+
 ## The owner's test menu
 A small "Test" button at the top (or the T key, then a number) that takes the owner straight to a place: `src/server/Spots.luau` has the list, `src/client/Menu.luau` draws it. **Only whoever owns the game and the people they have let in get it**: that list is kept by the game itself (`tools/testers.py add ID`), never in these files, and the server asks it again every time: nobody else is sent the list, so nobody else has a button, and the server asks who you are at every tap. `tests/play/menu.luau` (`PART=1` to `4`) presses everything, and has somebody else try
 

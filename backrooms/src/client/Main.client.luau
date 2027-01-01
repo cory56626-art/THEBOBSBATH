@@ -40,6 +40,7 @@ local Said = require(Client:WaitForChild("Said"))
 local Ask = require(Client:WaitForChild("Ask"))
 local Hinges = require(Client:WaitForChild("Hinges"))
 local Creaks = require(Client:WaitForChild("Creaks"))
+local Sips = require(Client:WaitForChild("Sips"))
 local Doors = require(Shared:WaitForChild("Doors"))
 local Power = require(Shared:WaitForChild("Power"))
 local net = ReplicatedStorage:WaitForChild("Net")
@@ -65,14 +66,14 @@ Legs.load(Screen.button, Screen.running, Screen.low, Screen.kneeling)
 Lean.load(Screen.leans, Screen.leaning, Legs.pressed)
 local click = Torch.load(Screen.light, Screen.lighting, Legs.pressed, function(on: boolean, pitch: number, tired: number, low: boolean, lean: number) aim:FireServer(on, pitch, tired, low, lean) end)
 
--- the doors, and the switches on the walls
+-- the doors, the switches on the walls, and the bottles
 local door = net:WaitForChild("Door") :: any
 Hinges.load(function(id: number) door:FireServer(id) end)
 Hinges.heard = Creaks.play
 door.OnClientEvent:Connect(function(id: number, state: number, by: number) Hinges.change(id, state, by < 0) end)
 local function switches(m: Instance)
-	if m.Name ~= "Breaker" then return end
-	local p = m:WaitForChild("Case"):WaitForChild("ProximityPrompt")
+	if m.Name ~= "Breaker" and m.Name ~= "Bottle" then return end
+	local p = m:WaitForChild(m.Name == "Bottle" and "Glass" or "Case"):WaitForChild("ProximityPrompt")
 	Ask.add(p :: ProximityPrompt)
 end
 for _, m in rooms:GetChildren() do task.spawn(switches, m) end
@@ -86,7 +87,7 @@ Power.read(net:GetAttribute("Power") or "", -99)
 -- everything he needs is on your device before you wake up, so he never shows up half loaded
 do
 	local need: { Instance } = { body, rooms:WaitForChild("Carpet"), rooms:WaitForChild("Ceiling") }
-	for _, list in { heard, Halls.samples(), Mood.load(), Feet.load(), Creaks.load(), click } do
+	for _, list in { heard, Halls.samples(), Mood.load(), Feet.load(), Creaks.load(), Sips.load(), click } do
 		for _, s in list do table.insert(need, s) end
 	end
 	local ready = false
@@ -114,6 +115,11 @@ end
 
 local fear = Pace.calm() -- the adrenaline when he comes for you
 local wind = Pace.fresh() -- and your breath
+-- Almond Water: all of it back at once
+;(net:WaitForChild("Drink") :: any).OnClientEvent:Connect(function()
+	wind.left, wind.dry, wind.rest = 1, false, Pace.REST
+	Sips.play()
+end)
 local gait = Gait.new()
 local pulse = 0 -- how hard your heart goes
 local shoes: Feet.Shoes? = nil
