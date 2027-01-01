@@ -10,6 +10,7 @@ local Eyes = {}
 local M = 3
 local clean: CFrame? = nil
 Eyes.fov = 66
+local wide = Eyes.fov -- without the zoom
 
 local function ss(x: number): number
 	x = math.clamp(x, 0, 1)
@@ -44,8 +45,17 @@ local function thump(mode: string, age: number, d: number, from: number?): numbe
 	return s * math.clamp(4 / math.max(1.4, d / M), 0, 1.6) * HARD[mode] * (d < 90 and 1 or 0)
 end
 
--- g: how you walk (Gait).  The camera goes down with your weight and over to the foot you stand on, so it always fits your feet.  out: how far you lean round a corner, in studs
-function Eyes.after(cam: Camera, dt: number, now: number, speed: number, g: Gait.State, mode: string, age: number, hx: number, hz: number, from: number?, out: number)
+-- zoomed in you turn slower.  The game's own camera doesn't know that, so what it turned too far since the last frame is taken back
+local function slower(now: CFrame, was: CFrame, big: number): CFrame
+	local p, y = now:ToOrientation()
+	local p0, y0 = was:ToOrientation()
+	local turn = (y - y0 + math.pi) % (2 * math.pi) - math.pi
+	return CFrame.new(now.Position) * CFrame.fromOrientation(p0 + (p - p0) / big, y0 + turn / big, 0)
+end
+
+-- big: how far you are zoomed in (Zoom).  g: how you walk (Gait).  The camera goes down with your weight and over to the foot you stand on, so it always fits your feet.  out: how far you lean round a corner, in studs
+function Eyes.after(cam: Camera, dt: number, now: number, speed: number, g: Gait.State, mode: string, age: number, hx: number, hz: number, from: number?, out: number, big: number)
+	if clean and big > 1.02 then cam.CFrame = slower(cam.CFrame, clean, big) end
 	clean = cam.CFrame
 	local p = cam.CFrame.Position
 	local d = math.sqrt((hx - p.X) ^ 2 + (hz - p.Z) ^ 2)
@@ -64,7 +74,8 @@ function Eyes.after(cam: Camera, dt: number, now: number, speed: number, g: Gait
 			drift(now, 40) * 0.006 - math.cos(turn - 0.94) * 0.011 * much + g.roll * 0.35 + j * 0.004
 		)
 	local want = Eyes.fov + (speed > Pace.loud and 5 or 0)
-	cam.FieldOfView += (want - cam.FieldOfView) * (1 - math.exp(-dt * 6))
+	wide += (want - wide) * (1 - math.exp(-dt * 6))
+	cam.FieldOfView = math.deg(2 * math.atan(math.tan(math.rad(wide) / 2) / big))
 end
 
 -- THE END.  Up in front of his face, two pulls, it tears you up to the ceiling, and then his face again, as near as it goes.  You never see the rest of you (Limp hides it from you)

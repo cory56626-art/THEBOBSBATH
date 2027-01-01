@@ -75,6 +75,10 @@ return function(place, opt)
 		local root, h = c and c:FindFirstChild("HumanoidRootPart"), c and c:FindFirstChildOfClass("Humanoid")
 		if not root then return end
 		local eye = root.CFrame.Position + V.new(0, 1.5 + (root.Size.Y - 2) / 2, 0) + h.CameraOffset
+		if me.spin then -- like Roblox's own: it turns on from wherever the camera looks now
+			local look = cam.CFrame.LookVector
+			me.yaw = math.atan2(-look.X, -look.Z) + me.spin
+		end
 		cam.CFrame = CF.new(eye) * CF.Angles(0, me.yaw, 0) * CF.Angles(me.pitch, 0, 0)
 	end }
 	e.bound.Body = { p = 100, f = function()

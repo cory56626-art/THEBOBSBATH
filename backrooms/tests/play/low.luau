@@ -92,6 +92,23 @@ while done < 60 do
 	done += 1
 end
 check(wrong == 0, "%d times, half with a button, half with a key, looking everywhere: wrong %d; with room your eyes go at least %.1f studs out", done, wrong, least)
+-- the zoom: in slowly, out again, on your knees too, slower to look around with, and gone when you run or a new tape begins
+local function fov() return e.camera.FieldOfView end
+local function tapped() local g = finger() e:fire("UserInputService", "InputBegan", g, true) onto(button("Zoom"), g) run(0.05) e:fire("UserInputService", "InputEnded", g, true) end
+do
+	put(620, 300) e.me.yaw = 0.5 run(1)
+	local far = fov()
+	tapped() run(0.35) local half = fov() run(1.6) local near = fov()
+	check(far > 64 and half < far - 8 and half > near + 8 and near > 14 and near < 20, "zoom button: %.0f degrees, %.0f on the way, %.1f zoomed in", far, half, near)
+	local function spun() local was = e.camera.CFrame.LookVector e.me.spin = 0.02 run(0.25) e.me.spin = nil local l = e.camera.CFrame.LookVector return math.deg(math.acos(math.clamp(was:Dot(l), -1, 1))) end
+	local slow = spun()
+	e:key("C", true) run(1) check(Legs.low and fov() < 20, "and it stays in on your knees") e:key("C", true) run(0.6)
+	tapped() run(1) check(math.abs(fov() - far) < 0.5, "out again")
+	local quick = spun()
+	check(quick / slow > 3.6 and quick / slow < 4.9, "the same move of your thumb turns you %.1f degrees zoomed in, %.1f otherwise", slow, quick)
+	e:key("Z", true) run(1.8) local key_ = fov() e.me.move = V.new(1, 0, 0) e:key("LeftShift", true) run(1.5) local ran = fov() e:key("LeftShift", false) e.me.move = V.zero run(1)
+	check(key_ < 20 and ran > 64, "the key does it too, and running takes it out")
+end
 -- what he sees of somebody behind a low wall
 local seen, hid, near_ = 0, 0, 0
 for px = 0, 9 do for pz = 0, 9 do for _, b in Rooms.at(px, pz).walls do
@@ -100,7 +117,7 @@ for px = 0, 9 do for pz = 0, 9 do for _, b in Rooms.at(px, pz).walls do
 	local x, z, nx, nz = (b[1] + b[3]) / 2, (b[2] + b[4]) / 2, flat and 0 or 1, flat and 1 or 0
 	if not Place.clear(x + nx * 22, z + nz * 22, x - nx * 1.5, z - nz * 1.5) then continue end
 	if Place.over(x + nx * 22, z + nz * 22, 8, x - nx * 1.5, z - nz * 1.5, 4.8) then seen += 1 end
-	if not Place.over(x + nx * 22, z + nz * 22, 8, x - nx * 1.5, z - nz * 1.5, 3) then hid += 1 end
+	if not Place.over(x + nx * 22, z + nz * 22, 8, x - nx * 1.5, z - nz * 1.5, 3) then hid += 1 else print('   ', b[1], b[2], b[3], b[4], b.y1, x + nx * 22, z + nz * 22) end
 	if Place.over(x + nx * 3, z + nz * 3, 8, x - nx * 1.5, z - nz * 1.5, 3) then near_ += 1 end
 end end end
 check(seen > 20 and hid == seen and near_ == seen, "behind %d low walls: he sees you standing, not on your knees (%d), and again once he is right at it (%d)", seen, hid, near_)

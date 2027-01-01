@@ -12,49 +12,27 @@ def noise(p, size, seed=0):                                   # soft noise in sp
 def many(p, size, seed, k=4): return sum(noise(p, size / 2 ** i, seed + i) / 1.7 ** i for i in range(k)) / 1.9
 grey = lambda c: c @ np.array([.3, .59, .11])
 mix = lambda a, b, w: a * (1 - w[:, None]) + b * w[:, None]
-# ---- the photo, made ready
-MARKS = [  # on the head (degrees round from the front, height in cm) -> on the photo
-    (22.6, 0, 626, 448), (-22.6, 0, 386, 451), (36.5, .1, 679, 452), (-36.5, .1, 335, 455), (12, -.1, 563, 462), (-12, -.1, 449, 462), (22.6, .66, 626, 426), (-22.6, .5, 386, 429), (22.6, -.5, 626, 470), (-22.6, -.42, 386, 473),
-    (24, 2.3, 640, 393), (-24, 2.3, 372, 395), (42, 1.5, 714, 434), (-42, 1.5, 300, 436), (7, 1.6, 568, 410), (-7, 1.6, 442, 410), (0, .9, 506, 440), (0, -3.2, 506, 588), (0, -4.35, 507, 628), (11.6, -3.5, 580, 590), (-11.6, -3.5, 437, 592),
-    (66, -3.9, 640, 663), (-66, -3.9, 379, 665), (0, -5.45, 508, 652), (0, -5.95, 508, 666), (0, -7.5, 508, 722), (0, -8.2, 508, 752), (33, -4.75, 572, 655), (-33, -4.75, 444, 655), (33, -5.25, 575, 667), (-33, -5.25, 441, 667), (33, -6.6, 578, 715), (-33, -6.6, 438, 716), (33, -7.2, 582, 737), (-33, -7.2, 434, 738),
-    (0, -9.0, 508, 775), (0, -11.9, 508, 876), (30, -11., 590, 852), (-30, -11., 426, 852), (62, -9.3, 712, 740), (-62, -9.3, 303, 740), (48, -2.9, 690, 570), (-48, -2.9, 324, 570), (76, -1, 755, 530), (-76, -1, 259, 530), (66, 2.6, 742, 395), (-66, 2.6, 272, 395),
-    (0, 7.6, 508, 222), (32, 6.6, 672, 232), (-32, 6.6, 345, 240), (0, 4.5, 508, 330), (0, -15, 508, 955), (45, -15, 645, 935), (-45, -15, 372, 935), (90, -6, 742, 690), (-90, -6, 268, 690)]
-def warp():
-    M = np.array(MARKS, float); p = M[:, :2] / [6.5, 1.]; U = lambda d2: np.where(d2 > 1e-12, d2 * np.log(np.maximum(d2, 1e-12)), 0); n = len(p); K = U(((p[:, None] - p[None]) ** 2).sum(-1)) + np.eye(n) * .25; Q = np.c_[np.ones(n), p]; A = np.block([[K, Q], [Q.T, np.zeros((3, 3))]]); X = np.linalg.solve(A, np.r_[M[:, 2:], np.zeros((3, 2))])
-    def f(deg, z):
-        q = np.stack([np.clip(deg, -95, 95) / 6.5, np.clip(z, -17, 9)], -1); o = np.zeros((len(q), 2))
-        for i in range(0, len(q), 60000): s = q[i:i + 60000]; o[i:i + 60000] = U(((s[:, None] - p[None]) ** 2).sum(-1)) @ X[:n] + np.c_[np.ones(len(s)), s] @ X[n:]
-        return o
-    return f
-def photo(pics):
-    im = load(pics + '/badge.png'); yy, xx = np.mgrid[:1024, :1024]; L = grey(im)
-    B = gaussian_filter(im, (26, 26, 0)); hot = np.clip((L - grey(B) - .03) / .12, 0, 1); hot = gaussian_filter(hot, 2)[..., None]; im = im * (1 - hot * .85) + B * hot * .85                       # no lamps on his forehead
-    for x, y in ((386, 451), (626, 447)): m = np.exp(-np.maximum(0, np.sqrt(((xx - x) / 52) ** 2 + ((yy - y) / 21) ** 2) - .75) ** 2 / .05)[..., None]; im = im * (1 - m) + C(104, 62, 60) * m                     # the eyes are real ones
-    t = (xx - 508) / 126; top, low = 667 - 5 * t * t, 722 - 56 * t * t; m = ((np.abs(t) < 1) & (yy > top) & (yy < low)).astype(float); m = gaussian_filter(m, 1.5)[..., None]; im = im * (1 - m) + C(70, 20, 22) * m          # and so are the teeth
-    return im
 def pale(c, much=.45): g = grey(c)[:, None]; c = c * (1 - much) + g * much; return np.clip((c * [1.0, .985, .955]) ** 1.08 * .97, 0, 1)
 def skin(p, n, S, size=.40, seed=0):                           # dead, waxy, veins
     w = np.abs(n) ** 4; w /= w.sum(1, keepdims=True); k = S.shape[0] / size; q = p + seed * .137; c = sum(w[:, i:i + 1] * tex3(S, q[:, a] * k, q[:, b] * k) for i, (a, b) in enumerate(((1, 2), (0, 2), (0, 1)))); return c
 def tex3(im, u, v): return np.stack([map_coordinates(im[..., i], [v % im.shape[0], u % im.shape[1]], order=1, mode='grid-wrap') for i in range(3)], -1)
 def paint_head(p, n, ctx):
-    F, pics, S, IM, W = ctx['F']['head'], ctx['pics'], ctx['S'], ctx['IM'], ctx['W']; q = (p - head.O) / head.K; x, y, z = q.T; a = np.arctan2(x, -(y + .2)); deg = np.degrees(a); base = pale(skin(p, n, S, .30)) * [1.0, .965, .93]
-    one = pale(tex(IM, *W(deg, z).T))
-    # the second print: where would this spot be on the first one
-    d2 = deg + 24 * 1.02; z2 = z - head.UP; two = pale(tex(IM, *W(d2, z2).T), .62) * [.99, .97, .94]
-    eye3 = np.exp(-(((deg + 50) / 15) ** 2 + ((z - 1.9) / 2.6) ** 2)); nose2 = np.exp(-(((deg + 24) / 10) ** 2 + ((z + .6) / 2.1) ** 2)); m = ss((-deg - 36 + 1.2 * noise(p, .05, 3) * 4) / 7) * ss((z + 4.6) / 1.4); m = np.clip(np.maximum(m, np.maximum(ss(eye3 * 1.9 - .35), .75 * ss(nose2 * 1.8 - .4))), 0, 1)
-    ghost = .34 * ss((-deg + 14) / 20) * ss((z + 4.) / 2) * ss((8 - z) / 1.5); c = mix(one, np.minimum(one, .35 * one + .65 * two), ghost); c = mix(c, two, m)
-    side = ss((np.abs(deg) - 62) / 16); side = np.maximum(side, ss((-z - 11.6) / 1.6)); side = np.maximum(side, ss((z - 6.6) / 1.2)); c = mix(c, base * .5 + .5 * base.mean(0), side * .96); c = c * (.80 + .20 * (grey(base) / grey(base).mean())[:, None])
-    # lips, and the corners where it goes on too long
-    for g, lip in ((head.mouth, .62), (head.mouth2, .42)): zc, o = g(a); e = np.abs(z - zc) - o; on = (o > .03) & (y < 2) & ((a < -.6) if g is head.mouth2 else True); w = np.where(on, np.exp(-np.maximum(0, e - lip * .5) ** 2 / .05), 0) * (e < lip * 2); c = mix(c, c * [.80, .50, .50], w * .85); w = np.where(on, np.exp(-(np.maximum(0, e) / 1.1) ** 2), 0); c = mix(c, c * [.95, .84, .82], w * .8)
-    # round the eyes: tired, for a very long time
-    for e in head.EYES: s, d = head.eye(e); r = np.linalg.norm((q - s) * [1, .8, 1.15], axis=1); c = mix(c, c * [.80, .66, .68], np.exp(-((r - 1.6) / 1.0) ** 2) * .72)
-    s = head.around(1, (3.0, -7.3, .1)); ln = np.exp(-((z - s[2] + .1 + .1 * (x - s[0]) ** 2) / .12) ** 2) * (np.abs(x - s[0]) < 1.3) * (y < -4); c = mix(c, c * [.45, .32, .32], ln * .8)
-    # under the skin, where something was cut: red to black, the deeper the darker
-    deep = -F_at(F.whole, F, p) / head.K; w = ss((deep - .42) / .35) * ((z < -1.2) & (z > -10.5)); gum = np.stack([np.interp(deep, [.4, 1., 2.2, 4], v) for v in ((.50, .34, .13, .03), (.20, .10, .035, .012), (.20, .105, .04, .015))], -1); c = mix(c, gum, w); w = ss((deep - .1) / .2) * ((z > -1.4) & (z < 3.4) & (y < -3)); c = mix(c, np.array([[.46, .17, .16]]), w * .85)
-    c *= (1 + .10 * many(p, .03, 40))[:, None]; h = grey(c) * .9; return c, h, .0016 * (1 - ss((deep - .3) / .3))
+    F, S = ctx['F']['head'], ctx['S']; q = (p - head.O) / head.K; x, y, z = q.T; wd = head.wide(z); side = np.abs(x) / wd
+    photo = lambda u, v: np.stack([head.at(head.PIC[..., i], u, v) for i in range(3)], -1)
+    base = pale(skin(p, n, S, .30)); base = base / base.mean(0); edge = np.stack([head.at(EDGE_[..., i], np.sign(x) * np.minimum(np.abs(x), wd * .80), np.clip(z, head.CHIN + 1.6, 5)) for i in range(3)], -1)
+    c = photo(x, z); far = np.maximum(ss((side - .74) / .2), np.maximum(ss((head.CHIN + .9 - z) / .8), ss((y + 2.5) / 2.))); c = mix(c, edge * (.55 + .45 * base), far); c = pale(c, .42) * [1.0, .975, .93]
+    # hair: the photo's own where it can be seen, and strands like that everywhere else
+    hx = head.hairy(x, y, z); u = x - 4.6; comb = y * .95 + z * .3 + np.where(u < 0, .35 * u, -.5 * u); w = .5 + .5 * np.sin(comb * 11 + 2.2 * noise(p, .05, 5) * 3); s = .5 + .5 * np.sin(comb * 37 + 3 * noise(p, .03, 6) * 3); hair = mix(np.tile(C(17, 13, 11), (len(p), 1)), np.tile(C(60, 48, 40), (len(p), 1)), .5 * w * s + .18 * s)
+    back = np.maximum(ss((y + 4.5) / 1.5), ss((z - 9.2) / 1.0)); c = mix(c, hair, hx * back); line = np.exp(-(u / .16) ** 2) * (z > 6.2) * (y < 5) * (y > -6.5); c = mix(c, np.tile(C(120, 108, 98), (len(p), 1)), line * .7)
+    # tired, for a very long time
+    for i in range(4): e = head.at(SOCKET[i], x, z) ; on = (y < -2) * (np.hypot(x - head.IRIS[i][0], z - head.IRIS[i][1]) < 3.4); c = mix(c, c * [.66, .55, .58], np.exp(-(np.maximum(0, e - .12) / .62) ** 2) * .62 * on)
+    c = mix(c, c * [.72, .70, .78], np.exp(-np.minimum(np.maximum(0, head.at(LIPS_[0], x, z)), np.maximum(0, head.at(LIPS_[1], x, z))) ** 2 / .05) * (y < -1) * .6)                     # lips with no blood in them
+    # where something was cut: behind the lids, and inside the lower mouth
+    deep = -F_at(F.whole, F, p) / head.K; hole = np.min([head.at(head.EDGE[i], x, z) for i in range(4)], 0); eyes = ss((.10 - hole) / .08) * ss((deep - .08) / .12) * (y < -1); c = mix(c, np.tile([[.30, .13, .12]], (len(p), 1)), eyes * .9)
+    gum = np.stack([np.interp(deep, [.2, .8, 2., 4], v) for v in ((.34, .22, .09, .02), (.13, .07, .028, .010), (.13, .07, .03, .012))], -1); upper = ss((.25 - head.at(head.GAP[0], x, z)) / .1) * (y < -2); upper = upper * (z > -9.6); inside = ss((deep - .22) / .25) * (z < -6) * (z > -14.5) * (1 - upper); c = mix(c, gum, inside); c = mix(c, c * [.86, .80, .68], upper * ss((deep - .15) / .1)); ctx['printed'] = upper
+    c *= (1 + .07 * many(p, .03, 40))[:, None]; L = grey(photo(x, z)); h = np.where(far < .5, L - head.at(SMOOTH, x, z), .25 * (grey(base) - 1)) * 2.2; h = h * (1 - hx * back) + hx * back * .35 * s; return c, h, .0013 * (1 - ss((deep - .3) / .3))
+EDGE_ = np.stack([gaussian_filter(head.PIC[..., i], 14) for i in range(3)], -1); SMOOTH = gaussian_filter(grey(head.PIC.astype(float)), 5); SOCKET = head.EDGE; LIPS_ = [head.sd(l) for l in head.LIPO]
 def F_at(D, F, p): return map_coordinates(D, ((p - F.lo) / F.h).T, order=1, mode='nearest')
-def paint_hair(p, n, ctx):
-    q = (p - head.O) / head.K; x, y, z = q.T; u = x - 3.4; comb = y * .95 + z * .25 + np.where(u < 0, .35 * u, -.5 * u); w = .5 + .5 * np.sin(comb * 13 + 2.2 * noise(p, .05, 5) * 3); s = .5 + .5 * np.sin(comb * 41 + 3 * noise(p, .03, 6) * 3); c = mix(np.tile(C(26, 17, 13), (len(p), 1)), np.tile(C(78, 58, 46), (len(p), 1)), .45 * w * s + .18 * s); line = np.exp(-(u / .17) ** 2) * (z > 5) * (y < 5); c = mix(c, np.tile(C(150, 130, 118), (len(p), 1)), line * .75); return c, .5 * w + .5 * s, .0009
 def paint_bare(p, n, ctx, name):
     c = pale(skin(p, n, ctx['S'], .34, len(name))) * [1.0, .965, .93]; h = grey(c) * .6
     # red where it bends, blue-grey at the far end, dirt under what is left of the nails
@@ -67,8 +45,8 @@ def paint_bare(p, n, ctx, name):
 def paint_shirt(p, n, ctx):
     I = ctx['shirt']; x, y, z = p.T; u, v = 520 + x * 1120, 26 + (2.275 - z) * 1116; front = tex(I, np.clip(u, 262, 772), np.clip(v, 8, 1000)); crop = I[430:820, 285:480]; k = 900; w = np.abs(n) ** 3; w /= w.sum(1, keepdims=True); t = w[:, :1] * mirror(crop, y * k + 40, -z * k) + w[:, 1:2] * mirror(crop, x * k, -z * k) + w[:, 2:] * mirror(crop, x * k, y * k)
     f = ss((-n[:, 1] - .12) / .35) * ss((.262 - np.abs(x)) / .03); c = mix(t, front, f); L = grey(c)
-    c = c * C(236, 222, 176) * 1.02; sweat = np.exp(-((np.abs(x) - .235) ** 2 / .0055 + (z - 1.93) ** 2 / .018)) + .8 * np.exp(-((z - 2.235) / .035) ** 2); c = mix(c, c * [.84, .70, .42], np.clip(sweat, 0, 1) * .85)
-    d = many(p, .22, 15); c = mix(c, c * [.66, .56, .42], ss((d - .12) / .55) * .8); e = many(p, .16, 25); ring = np.exp(-((e - .33) / .035) ** 2); c = mix(c, c * [.62, .48, .33], ring * .6); c = mix(c, c * [.52, .45, .36], ss((1.50 - z) / .14) * .55)
+    c = (c * .55 + L[:, None] * .45) * C(226, 224, 210); sweat = np.exp(-((np.abs(x) - .235) ** 2 / .0055 + (z - 1.93) ** 2 / .018)) + .8 * np.exp(-((z - 2.235) / .035) ** 2); c = mix(c, c * [.86, .80, .64], np.clip(sweat, 0, 1) * .8)
+    d = many(p, .30, 15); c = mix(c, c * [.84, .80, .72], ss((d - .05) / .7) * .7); c = mix(c, c * [.66, .63, .58], ss((1.52 - z) / .16) * .5)
     for b in ('RibUpper', 'ExtraLower'): r = np.linalg.norm(p - Bn.P0[Bn.ID[b]], axis=1); c = mix(c, c * [.40, .30, .24], np.exp(-(np.maximum(0, r - .045) / .035) ** 2) * .85)                          # brown round where the others come out
     return c * .93, L + .15 * np.sin(x * 2600) * np.sin(z * 2600) * .2, .0042
 def paint_trousers(p, n, ctx):
@@ -91,9 +69,9 @@ def normals(pc):
     pc['n'] = n / (np.linalg.norm(n, axis=1, keepdims=True) + 1e-20); u = pc['uv']; e1, e2 = v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]]; d1, d2 = u[:, 1] - u[:, 0], u[:, 2] - u[:, 0]; r = d1[:, 0] * d2[:, 1] - d2[:, 0] * d1[:, 1]; r = np.where(np.abs(r) < 1e-12, 1e-12, r)[:, None]; pc['tan'] = (e1 * d2[:, 1:] - e2 * d1[:, 1:]) / r; pc['bit'] = (e2 * d1[:, :1] - e1 * d2[:, :1]) / r
 def grad(F, p, h): return np.stack([F.at(p + e) - F.at(p - e) for e in np.eye(3) * h], -1)
 def all(F, out, pics, OUT, size, say):
-    ss_ = 2; big = size * ss_; S = load(pics + '/skin.png'); g = grey(S); S = S * (1 + .55 * np.clip(.74 - g, 0, .6) / np.maximum(g, .1))[..., None]; S = .30 * gaussian_filter(S, (1, 1, 0)) + .70 * S; ctx = dict(F=F, pics=pics, S=S, IM=photo(pics), W=warp(), shirt=load(pics + '/shirt.png'))
-    do = dict(head=paint_head, hair=paint_hair, shirt=paint_shirt, tail=paint_shirt, trousers=paint_trousers, belt=paint_belt, shoeL=paint_shoe, shoeR=paint_shoe, tie=paint_tie)
-    col = [np.zeros((big * big, 3)) for _ in (0, 1)]; nrm = [np.tile([.5, .5, 1.], (big * big, 1)) for _ in (0, 1)]; rough = [np.full(big * big, .7) for _ in (0, 1)]; hit = [np.zeros(big * big, bool) for _ in (0, 1)]
+    ss_ = 2; big = size * ss_; S = load(pics + '/skin.png'); g = grey(S); S = S * (1 + .55 * np.clip(.74 - g, 0, .6) / np.maximum(g, .1))[..., None]; S = .30 * gaussian_filter(S, (1, 1, 0)) + .70 * S; ctx = dict(F=F, pics=pics, S=S, shirt=load(pics + '/shirt.png')); badge = load(pics + '/badge.png')
+    do = dict(head=paint_head, shirt=paint_shirt, tail=paint_shirt, trousers=paint_trousers, belt=paint_belt, shoeL=paint_shoe, shoeR=paint_shoe, tie=paint_tie)
+    col = [np.zeros((big * big, 3)) for _ in range(3)]; nrm = [np.tile([.5, .5, 1.], (big * big, 1)) for _ in range(3)]; rough = [np.full(big * big, .7) for _ in range(3)]; hit = [np.zeros(big * big, bool) for _ in range(3)]
     for name, pc in out.items():
         normals(pc); t, b, px = bake(pc, big); f = pc['f'][t]; p = (pc['v'][f] * b[..., None]).sum(1); n = (pc['n'][f] * b[..., None]).sum(1); n /= np.linalg.norm(n, axis=1, keepdims=True) + 1e-12; k = pc['pic']; r = np.full(len(p), .75)
         if name in F:
@@ -102,22 +80,27 @@ def all(F, out, pics, OUT, size, say):
             g = grad(G, q, G.h * .8); g /= np.linalg.norm(g, axis=1, keepdims=True) + 1e-9; g = np.where(((g * n).sum(1) > .25)[:, None], g, n); c, h, deep = (do[name](q, g, ctx) if name in do else paint_bare(q, g, ctx, name))
             ao = np.ones(len(p))
             for d, wg in ((.008, .8), (.02, .9), (.05, .8)): m = np.full(len(p), d); [np.minimum(m, O.at(q + g * d) + (9. * ((q + g * d < O.lo) | (q + g * d > O.lo + O.h * (O.n - 1))).any(1)), out=m) for O in F.values()]; ao *= 1 - wg * .45 * (1 - np.clip(m / d, 0, 1))
-            c = c * np.stack([ao ** .85, ao, ao], -1); r = dict(head=.52, hair=.34, belt=.5, shoeL=.42, shoeR=.42, tie=.55).get(name, .62 if k == 0 else .92) + 0 * ao
-            if name == 'head': wet = F_at(G.whole, G, q) < -.004; r = np.where(wet, .22, r)
+            if name == 'head': ao = ao + (1 - ao) * .75 * ctx['printed']                                                # (the printed smile stays as light as it is on the photo)
+            c = c * np.stack([ao ** .85, ao, ao], -1); r = dict(head=.62, belt=.5, shoeL=.42, shoeR=.42, tie=.55).get(name, .62 if k == 2 else .92) + 0 * ao
+            if name == 'head': q3 = (q - head.O) / head.K; wet = F_at(G.whole, G, q) < -.004; r = np.where(wet, .22, np.where(head.hairy(*q3.T) > .5, .38, r))
             # bumps out of the picture itself
             H = np.zeros(big * big); H[px] = h; Hm = np.zeros(big * big, bool); Hm[px] = True; H2 = H.reshape(big, big); Hm = Hm.reshape(big, big); gx = np.zeros_like(H2); gy = np.zeros_like(H2); gx[:, 1:-1] = (H2[:, 2:] - H2[:, :-2]) * (Hm[:, 2:] & Hm[:, :-2]); gy[1:-1] = (H2[2:] - H2[:-2]) * (Hm[2:] & Hm[:-2]); sc = np.linalg.norm(pc['tan'][t], axis=1) / big     # metres in one dot
             bx, by = gx.ravel()[px] / 2 * deep / np.maximum(sc, 1e-6), gy.ravel()[px] / 2 * deep / np.maximum(sc, 1e-6)
         elif name == 'teeth':
-            i = (pc['info'][f] * b[..., None]).sum(1); z = i[:, 1]; c = mix(np.tile(C(206, 186, 132), (len(p), 1)), np.tile(C(108, 70, 40), (len(p), 1)), ss((.15 - z) / 1.1)) * (1 + .22 * many(p, .012, 81))[:, None]; c *= np.where(i[:, 0] > 1.3, .42, 1.)[:, None]; c = mix(c, np.tile(C(60, 34, 22), (len(p), 1)), ss((many(p, .02, 83) - .35) / .3) * .6); g = n; r[:] = .3; bx = by = np.zeros(len(p))
+            i = (pc['info'][f] * b[..., None]).sum(1); z, u, which = i[:, 1], i[:, 2], np.round(pc['info'][f[:, 0], 3]).astype(int); c = np.zeros((len(p), 3)); low = i[:, 0] > 5
+            for j in range(which.max() + 1):                     # the photo's own tooth on each of them
+                m = which == j; x0, x1, t0, b0 = head.UP[j if j < len(head.UP) else 2 + (j * 5) % 7]; mid, half = (x0 + x1) / 2, (x1 - x0) / 2; zz = np.clip((z[m] + 1) / 2, 0, 1); c[m] = tex(badge, (mid + u[m] * half * .82) / 4 + 360, (b0 - 5 - np.clip((1 - zz) * 1.35, 0, .80) * (b0 - t0)) / 4 + 640)
+            c = pale(c, .25) * C(236, 222, 186) * 1.02; root = ss((-.25 - z) / .6); c = mix(c, c * [.72, .52, .40], root * .8); c = mix(c, c * [.80, .68, .50], ss((many(p, .012, 83) - .1) / .5) * .55); back = (i[:, 0] > .9) & ~low; c[back] *= .45; c[low] *= [.86, .80, .72]; g = n; r[:] = .26; bx = by = np.zeros(len(p))
         else:
             i = np.round(pc['info'][f[:, 0]]).astype(int); c = np.zeros((len(p), 3))
             for j, e in enumerate(head.EYES):
                 s, d = head.eye(e); m = i == j; v = p[m] - head.P(*s); v /= np.linalg.norm(v, axis=1, keepdims=True); an = np.degrees(np.arccos(np.clip(v @ d, -1, 1))); side = nz(np.cross(d, V(0, 0, 1))); th = np.arctan2(v[:, 2], v @ side); iris = 27.; rays = .5 + .5 * np.sin(th * 23 + 3 * np.sin(th * 7)) * np.cos(an)
-                w = np.tile(C(214, 200, 182), (m.sum(), 1)); vein = ss((1 - np.abs(np.sin(th * 9 + 1.5 * np.sin(an * .23 + j) + .06 * an)) * 9)) * ss((an - 30) / 14); w = mix(w, np.tile(C(168, 40, 34), (m.sum(), 1)), vein * .75); w = mix(w, np.tile(C(176, 92, 74), (m.sum(), 1)), ss((an - 42) / 26) * .7); ir = mix(np.tile(C(92, 104, 92), (m.sum(), 1)), np.tile(C(48, 54, 46), (m.sum(), 1)), rays * .8); ir = mix(ir, np.tile(C(20, 20, 18), (m.sum(), 1)), ss((an - iris + 6) / 5)); w = mix(w, ir, ss((iris - an) / 2 + .5)); pup = (9.5, 9.5, 5.)[j]; w = mix(w, np.tile(C(5, 5, 5), (m.sum(), 1)), ss((pup - an) / 1.5 + .5)); glint = np.exp(-(((an - 9) / 3.2) ** 2 + ((np.angle(np.exp(1j * (th - 2.1)))) / .5) ** 2)); w = mix(w, np.ones((m.sum(), 3)), glint * .8); c[m] = w
+                K_ = lambda *q: np.tile(C(*q), (m.sum(), 1)); w = K_(188, 180, 172); vein = ss((1 - np.abs(np.sin(th * 9 + 1.5 * np.sin(an * .23 + j) + .06 * an)) * 9)) * ss((an - 34) / 16); w = mix(w, K_(150, 60, 54), vein * .5); w = mix(w, K_(150, 104, 94), ss((an - 40) / 28) * .55); w = mix(w, w * .80, ss((v[:, 2] - .25) / .3) * .8)
+                ir = mix(K_(70, 66, 60), K_(38, 36, 34), rays * .8); ir = mix(ir, K_(16, 15, 15), ss((an - iris + 7) / 6)); w = mix(w, ir, ss((iris - an) / 2.4 + .5)); w = mix(w, K_(4, 4, 5), ss((10.5 - an) / 1.8 + .5)); glint = np.exp(-(((an - 8) / 3.) ** 2 + ((np.angle(np.exp(1j * (th - 1.9)))) / .4) ** 2)); w = mix(w, K_(235, 238, 240), glint * .7); c[m] = w
             g = n; r[:] = .12; bx = by = np.zeros(len(p))
         # into the surface's own directions
         N = n; Tn = pc['tan'][t]; Tn = Tn - N * (Tn * N).sum(1, keepdims=True); Tn /= np.linalg.norm(Tn, axis=1, keepdims=True) + 1e-12; Bt = np.cross(N, Tn); flip = np.sign((Bt * pc['bit'][t]).sum(1)); flip[flip == 0] = 1; Bt *= flip[:, None]; nt = np.stack([(g * Tn).sum(1) - bx, (g * Bt).sum(1) + by, np.maximum(.15, (g * N).sum(1))], -1); nt /= np.linalg.norm(nt, axis=1, keepdims=True)
         col[k][px] = np.clip(c, 0, 1); nrm[k][px] = nt * .5 + .5; rough[k][px] = r; hit[k][px] = True; say('painted', name, len(px))
-    for k, nm in ((0, 'flesh'), (1, 'dress')):
+    for k, nm in ((0, 'face'), (1, 'dress'), (2, 'flesh')):
         ix = distance_transform_edt(~hit[k].reshape(big, big), return_distances=False, return_indices=True); fill = lambda a: a.reshape(big, big, -1)[ix[0], ix[1]]; dn = lambda a: a.reshape(size, ss_, size, ss_, -1).mean((1, 3))
         Image.fromarray((np.clip(dn(fill(col[k])), 0, 1) * 255 + .5).astype(np.uint8)).save(OUT + f'/{nm}.png'); q = dn(fill(nrm[k])) * 2 - 1; q /= np.linalg.norm(q, axis=-1, keepdims=True); Image.fromarray(((q * .5 + .5) * 255 + .5).astype(np.uint8)).save(OUT + f'/{nm}_n.png'); Image.fromarray((np.clip(dn(fill(rough[k]))[..., 0], 0, 1) * 255 + .5).astype(np.uint8)).save(OUT + f'/{nm}_r.png')

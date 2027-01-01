@@ -26,10 +26,9 @@ B = []
 def bone(n, a, b, on, front): B.append(dict(n=n, a=np.array(a, float), b=np.array(b, float), on=on, f=np.array(front, float)))
 F_, U_ = V(0, -1, 0), V(0, 0, 1)
 for i, n in enumerate(('Hips', 'Waist', 'Chest', 'Neck', 'Head')): bone(n, SPINE[i], SPINE[i + 1], ('Root', 'Hips', 'Waist', 'Chest', 'Neck')[i], F_)
-bone('Jaw', J, HP(0, -9, -10), 'Head', U_)
-bone('EyeA', HP(3.2, -6.75, 0), HP(3.2, -9, 0), 'Head', U_); bone('EyeB', HP(-3.2, -6.75, 0), HP(-3.2, -9, 0), 'Head', U_)
+bone('Jaw', J, HP(0, -7, -15), 'Head', U_)
 from head import EYES, eye
-p_, d_ = eye(EYES[2]); bone('EyeC', HP(*p_), HP(*(p_ + d_ * 2)), 'Head', U_)
+for e_, n in zip(EYES, 'ABCD'): p_, d_ = eye(e_); bone('Eye' + n, HP(*p_), HP(*(p_ + d_ * 2)), 'Head', U_)     # the upper two, and the lower two
 def arm(side, pts, names, on, front):
     for i, n in enumerate(names): bone(side + n, pts[i], pts[i + 1], on if i == 0 else side + names[i - 1], front)
 arm('Long', ARML, ('Upper', 'Middle', 'Lower', 'Palm', 'Fingers', 'Tips'), 'Chest', F_)

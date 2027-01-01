@@ -13,7 +13,7 @@ def hand(F, W, d, n, a, L, size=1., num=4, spread=.30, curl=(.25, .45, .35), see
         ln = 1 - .17 * u * u + g.uniform(-.06, .06); da = nz(d - a * u * spread); q = [k]; c = 0.
         for j in range(3): c += curl[j] * g.uniform(.75, 1.25); q.append(q[-1] + nz(da * np.cos(c) + n * np.sin(c)) * L[j] * ln)
         rr = np.array([.0098, .0088, .0080, .0066]) * s * fat
-        for j in range(3): F.cone(q[j], q[j + 1], rr[j], rr[j + 1], .006 * s); F.ball(q[j], rr[j] * (1.13 if j else 1.30), .006 * s)
+        for j in range(3): F.cone(q[j], q[j + 1], rr[j], rr[j + 1], .006 * s); F.ball(q[j], rr[j] * (1.05 if j else 1.16), .008 * s)
         if nails is not None: nails.append((q[3], nz(q[3] - q[2]), n, rr[3]))
         if i in fork:                                         # printed twice, like the rest of this side
             o = nz(n * -.5 + a * .75); z = [q[1], q[1] + nz(nz(q[2] - q[1]) + o * .42) * L[1] * ln * .92]; z.append(z[1] + nz(nz(q[3] - q[2]) + o * .25) * L[2] * ln)
@@ -32,19 +32,19 @@ def skin():
     out = {}; lo = lambda P: np.min(P, 0) - .09; hi = lambda P: np.max(P, 0) + .09
     # the long arm.  Out of the torn sleeve, two elbows, and a hand that goes all the way round a head
     a = ARML; F = Field(np.minimum(lo(a[1:]), V(9, -.36, 9)), np.maximum(hi(a[1:]) + .04, V(-9, .27, -9)), .0042); e1, e2, w = a[1], a[2], a[3]; u1, u2, u3 = nz(a[1] - a[0]), nz(e2 - e1), nz(w - e2)
-    F.line([a[0] + u1 * .30, e1 - u1 * .03, e1 + u2 * .1, e1 + u2 * .32, e2 - u2 * .03], [.050, .043, .046, .039, .035], .03); F.ball(e1 + V(0, .012, 0), .046, .02); F.ball(e1 + V(0, .038, 0), (.022, .022, .03), .02)
-    F.line([e2, e2 + u3 * .12, e2 + u3 * .34, w - u3 * .03, w + u3 * .02], [.040, .044, .036, .026, .029], .025); F.ball(e2 + V(0, .034, 0), (.023, .022, .032), .02)
+    F.line([a[0] + u1 * .30, e1 - u1 * .03, e1 + u2 * .1, e1 + u2 * .32, e2 - u2 * .03], [.050, .045, .045, .040, .037], .03); F.ball(e1 + V(0, .026, 0), (.024, .026, .04), .03)
+    F.line([e2, e2 + u3 * .12, e2 + u3 * .34, w - u3 * .03, w + u3 * .02], [.040, .044, .036, .026, .029], .025); F.ball(e2 + V(0, .024, 0), (.023, .024, .038), .03)
     for s in (-1, 1): F.cone(e2 + u3 * .08 + V(0, -.03, 0) + LN * .012 * s, w + V(0, -.018, 0) + LN * .008 * s, .008, .006, .012)                # tendons
     hand(F, w, LD, LN, -V(0, 1, 0), (.190, .125, .085), 2.15, 6, .17, (.10, .12, .10), 4, False, (), .20, .92, NAILS, .082)
     b, m, t = THUMB; F.cone(b, m, .030, .022, .03); F.ball(m, .0235, .01); F.cone(m, t, .0205, .0125, .01); NAILS.append((t, nz(t - m), LN, .0125))
     b = w + LD * .05 + V(0, 1, 0) * .060; m = b + nz(LD * .6 + V(0, .8, 0)) * .075; t = m + nz(LD * .9 + V(0, .3, 0) + LN * .2) * .07; F.cone(b, m, .025, .018, .025); F.ball(m, .020, .01); F.cone(m, t, .0175, .011, .01); NAILS.append((t, nz(t - m), LN, .011))       # and one on the other side
-    F.noise(.03, .0008, 2); out['long'] = F
+    F.noise(.05, .0006, 2); out['long'] = F
     # the right arm, and the same again out of its elbow
     a = ARMR; F = Field(np.minimum(lo(a[1:]), lo(EXTRA)) - .04, np.maximum(hi(a[1:]), hi(EXTRA)) + .03, .0038); e, w = a[1], a[2]; d = nz(w - e); pd = nz(a[3] - w)
     F.line([e - d * .04, e + d * .09, e + d * .26, w - d * .02, w + d * .015], [.042, .044, .035, .0235, .026], .025); x = EXTRA; d2 = nz(x[1] - x[0]); F.line([x[0] - d2 * .03, x[0] + d2 * .08, x[0] + d2 * .24, x[1] - d2 * .02, x[1] + d2 * .012], [.034, .038, .031, .021, .023], .025)
     _, hd, hn, ha = handframe(a, 2, V(1, 0, -.6)); hand(F, w, hd, hn, V(0, -1, 0), (.066, .046, .033), 1.34, 4, .26, (.18, .35, .3), 2, True, (1, 3), .125, .92, NAILS)
     _, hd, hn, ha = handframe(x, 1, V(.2, .35, -1)); hand(F, x[1], hd, hn, nz(np.cross(hd, hn)), (.064, .044, .032), 1.25, 5, .42, (.05, .3, .35), 3, True, (), .115, .88, NAILS)
-    F.noise(.03, .0007, 3); out['right'] = F
+    F.noise(.05, .0005, 3); out['right'] = F
     # out of its ribs: a smaller arm, somebody else's
     x = RIB; F = Field(lo(x) - .05, hi(x) + .05, .0034); d1, d2 = nz(x[1] - x[0]), nz(x[2] - x[1]); F.line([x[0], x[0] + d1 * .15, x[1]], [.036, .034, .030], .02); F.ball(x[1] + V(.014, -.004, -.006), .025, .015); F.line([x[1], x[1] + d2 * .08, x[1] + d2 * .2, x[2]], [.030, .031, .024, .0185], .02)
     _, hd, hn, ha = handframe(x, 2, V(-.2, .6, -1)); hand(F, x[2], hd, hn, -nz(np.cross(hd, hn)), (.058, .040, .029), 1.12, 4, .40, (.02, .25, .35), 5, True, (), .10, .82, NAILS); out['rib'] = F

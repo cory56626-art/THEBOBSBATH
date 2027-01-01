@@ -39,6 +39,7 @@ local Torch = require(Client:WaitForChild("Torch"))
 local Others = require(Client:WaitForChild("Others"))
 local Familiar = require(Client:WaitForChild("Familiar"))
 local Lean = require(Client:WaitForChild("Lean"))
+local Zoom = require(script.Parent:WaitForChild("Zoom"))
 local Said = require(Client:WaitForChild("Said"))
 local Ask = require(Client:WaitForChild("Ask"))
 local Hinges = require(Client:WaitForChild("Hinges"))
@@ -69,6 +70,7 @@ local TOUCH = 3.4
 
 Legs.load(Screen.button, Screen.running, Screen.low, Screen.kneeling)
 Lean.load(Screen.leans, Screen.leaning, Legs.pressed)
+Zoom.load(Screen.zoom, Screen.zooming, Legs.pressed)
 local click = Torch.load(Screen.light, Screen.lighting, Legs.pressed, function(on: boolean, pitch: number, tired: number, low: boolean, lean: number) aim:FireServer(on, pitch, tired, low, lean) end)
 
 -- the doors, the switches on the walls, and the bottles
@@ -151,6 +153,7 @@ local function wakeUp(tape: number)
 	Legs.stop()
 	Legs.crouch(false)
 	Lean.stop()
+	Zoom.stop()
 	Lean.now, sunk = 0, 0
 	local cam = workspace.CurrentCamera
 	cam.CameraType = Enum.CameraType.Custom
@@ -392,7 +395,7 @@ RunService:BindToRenderStep("Tape", Enum.RenderPriority.Camera.Value + 1, functi
 			Torch.step(os.clock(), dt, cam.CFrame, arm, wind.tired, character, Legs.low, Lean.now)
 		end
 		local _, turned = cam.CFrame:ToOrientation()
-		Eyes.after(cam, dt, serverNow % 1000, speed, gait, Him.playing, Him.age, at.X, at.Z, Him.from, Lean.step(dt, eye.X, eye.Z, turned, speed < Pace.loud))
+		Eyes.after(cam, dt, serverNow % 1000, speed, gait, Him.playing, Him.age, at.X, at.Z, Him.from, Lean.step(dt, eye.X, eye.Z, turned, speed < Pace.loud), Zoom.step(dt, speed < Pace.loud))
 		-- black while a tape begins, and the further you fall
 		Screen.dim(math.max(1 - math.clamp((os.clock() - fresh - 0.15) / 0.7, 0, 1), root and math.clamp((-3 - root.Position.Y) / 9, 0, 1) or 0))
 		Screen.clock(serverNow - began)

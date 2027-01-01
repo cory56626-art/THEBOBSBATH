@@ -565,7 +565,7 @@ end
 -- a window of the office: what shines stands outside it, so the blinds throw their shadows into the room
 local function daylight(l: any): Part
 	local how = Glow(l)
-	local p = part(l[3] == 2 and "Flicker" or "Lit", Vector3.new(l.east and 0.1 or l.w, l.high, l.east and l.w or 0.1), Vector3.new(l.px, l.y, l.pz), Color3.fromRGB(226, 238, 250))
+	local p = part(l[3] == 2 and "Flicker" or "Lit", Vector3.new(l.east and 0.1 or l.w, l.high, l.east and l.w or 0.1), Vector3.new(l.px, l.y, l.pz), Color3.fromRGB(118, 133, 148)) -- dull: you can look into it
 	p.Material = Enum.Material.Neon
 	ghost(p)
 	local g = Instance.new("SurfaceLight")

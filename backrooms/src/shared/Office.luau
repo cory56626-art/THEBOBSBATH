@@ -238,7 +238,7 @@ end
 -- lit: 1 daylight, 0 somebody has painted it black, 2 it flickers, which daylight has no business doing
 local DEEP, SILL, HEAD, SIDEWAYS = 1.1, 2.35, 7.85, 1.3
 Office.sill, Office.head = SILL, HEAD
-local DAY = { 0.8, 0.9, 1 }
+local DAY = { 0.68, 0.8, 0.95 } -- what is left of a day
 Office.windows = {} :: { any }
 local LIT: { [string]: { [number]: number } } = {
 	east = { [0] = 1, 1, 1, 1, 1, 1, 0, 1, 1, 2, 1, 1, 1, 1, 0, 1, 1, 1, 0, 0, 1, 0, 2, 0 },
@@ -272,7 +272,7 @@ local function outside(side: string)
 			up(w0, w1, 0.16, 0.08, "dark", { y0 = SILL, y1 = HEAD })
 		else
 			local l: any = { X0 + (east and SIZE - DEEP - 0.6 or m), Z0 + (east and m or DEEP + 0.6), lit, y = (SILL + HEAD) / 2, window = true, east = east, k = k, w = w1 - w0, high = HEAD - SILL,
-				px = X0 + (east and SIZE - 0.1 or m), pz = Z0 + (east and m or 0.1), glow = { power = 1.15, range = 46, color = DAY, far = 2.2 } }
+				px = X0 + (east and SIZE - 0.1 or m), pz = Z0 + (east and m or 0.1), glow = { power = 0.6, range = 40, color = DAY, far = 2.2 } }
 			table.insert(at(east and SIZE or m, east and m or 1).lamps, l)
 			table.insert(Office.windows, l)
 		end
@@ -486,7 +486,7 @@ stand("Exit", 186, 8.45, DEEP + 0.14, PI, { r = 2 })
 table.insert(at(186, 2).lamps, { X0 + 186, Z0 + 2, 1, y = 7.8, glow = { power = 0.5, range = 16, color = { 0.3, 1, 0.5 }, far = 1.6, round = true } })
 
 -- the light where no lamp reaches
-Office.mood = { ambient = { 0.235, 0.26, 0.285 }, fog = { 0.06, 0.072, 0.085 }, gone = 330, contrast = 0.1, hush = 0.55 }
+Office.mood = { ambient = { 0.135, 0.15, 0.17 }, fog = { 0.034, 0.041, 0.05 }, gone = 330, contrast = 0.1, hush = 0.55 }
 -- the carpet: olive, like in the picture, and dry
 local OLIVE = { 196, 218, 176 }
 function Office.floors(px: number, pz: number): { any }?
