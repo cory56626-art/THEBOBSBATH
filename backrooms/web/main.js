@@ -220,7 +220,7 @@ const start = async () => {
 		// too much for this screen?  Then a little less sharp
 		busy += dt; beats++; frames++; if (busy > 2.5) { const f = beats / busy; if (f < 48 && q > .7 && t > 8) { q = Math.max(.7, q * .85); fit() } else if (f > 58 && q < Math.min(devicePixelRatio || 1, 1.6) && ++low > 6) { low = 0; q *= 1.06; fit() } debug.fps = f; busy = beats = 0 }
 	}
-	const debug = window.game = { Torch, Lean, Body, get gait() { return gait }, me, Him, cam, draw, server, why, get held() { return held }, get fps() { return this.f }, set fps(v) { this.f = v }, get frames() { return frames }, put, load, get q() { return q }, limp: () => limp, dim, poseHim, Beat: load('shared/Beat') }
+	const debug = window.game = { kit: { Inst, v3, CFrame, workspace }, Torch, Lean, Body, get gait() { return gait }, me, Him, cam, draw, server, why, get held() { return held }, get fps() { return this.f }, set fps(v) { this.f = v }, get frames() { return frames }, put, load, get q() { return q }, limp: () => limp, dim, poseHim, Beat: load('shared/Beat') }
 
 	say.textContent = 'Tap to wake up'; document.body.classList.add('ready')
 	const go = () => {

@@ -20,6 +20,7 @@ local Place = require(Shared:WaitForChild("Place"))
 local Pace = require(Shared:WaitForChild("Pace"))
 local Kill = require(Shared:WaitForChild("Kill"))
 local Gait = require(Shared:WaitForChild("Gait"))
+local Tall = require(Shared:WaitForChild("Tall"))
 local Him = require(Client:WaitForChild("Him"))
 local Ears = require(Client:WaitForChild("Ears"))
 local Eyes = require(Client:WaitForChild("Eyes"))
@@ -35,6 +36,7 @@ local Prints = require(Client:WaitForChild("Prints"))
 local Feet = require(Client:WaitForChild("Feet"))
 local Torch = require(Client:WaitForChild("Torch"))
 local Others = require(Client:WaitForChild("Others"))
+local Familiar = require(Client:WaitForChild("Familiar"))
 local Lean = require(Client:WaitForChild("Lean"))
 local Said = require(Client:WaitForChild("Said"))
 local Ask = require(Client:WaitForChild("Ask"))
@@ -102,7 +104,7 @@ end
 
 local began = workspace:GetServerTimeNow()
 local speed = 0
-local held: { at: any, from: CFrame, since: number, sure: boolean, off: boolean }? = nil
+local held: { at: any, from: CFrame, since: number, sure: boolean, off: boolean, tall: boolean?, fell: boolean? }? = nil
 local limp: any = nil -- the body he has, yours or somebody else's
 local fresh = 0 -- when this tape began, for the fade in
 
@@ -132,6 +134,7 @@ local function wakeUp(tape: number)
 	Torch.again()
 	held = nil
 	Him.release()
+	Familiar.release()
 	if limp then
 		limp:drop()
 		limp = nil
@@ -167,6 +170,36 @@ local function reached(at: any, since: number, sure: boolean)
 	cam.CameraType = Enum.CameraType.Scriptable
 end
 
+-- or the Familiar has (client Familiar)
+local function kept(at: any, since: number, sure: boolean)
+	if held then return end
+	local cam = workspace.CurrentCamera
+	held = { at = at, from = cam.CFrame, since = since, sure = sure, off = false, tall = true, fell = false }
+	Body.drop()
+	Torch.set(false)
+	Familiar.take(at, since)
+	Screen.play(false)
+	Menu.play(false)
+	cam.CameraType = Enum.CameraType.Scriptable
+end
+local friendHas = net:WaitForChild("FriendHas") :: any
+;(net:WaitForChild("FriendAt") :: any).OnClientEvent:Connect(Familiar.where)
+;(net:WaitForChild("FriendDid") :: any).OnClientEvent:Connect(function(info: any)
+	if info.mode == "catch" and info.who == me.UserId then
+		if not held then kept(info.at, workspace:GetServerTimeNow(), true) end
+		if held then (held :: any).sure = true end
+		Familiar.sure(info)
+	else
+		Familiar.did(info)
+	end
+end)
+;(net:WaitForChild("News") :: any).OnClientEvent:Connect(function(name: string, here: boolean) Screen.news(name .. (here and " joined" or " left")) end)
+-- its clothes are here before it is
+ReplicatedStorage:WaitForChild("Looks").ChildAdded:Connect(function(m: Instance)
+	task.wait(1)
+	pcall(function() ContentProvider:PreloadAsync({ m }) end)
+end)
+
 where.OnClientEvent:Connect(Him.where)
 print_.OnClientEvent:Connect(Prints.add)
 mode.OnClientEvent:Connect(function(info: any)
@@ -181,7 +214,8 @@ mode.OnClientEvent:Connect(function(info: any)
 		end
 	end
 end)
-local info, tape, places, best, open = hello:InvokeServer()
+local info, tape, places, best, open, friend = hello:InvokeServer()
+if friend and friend.mode ~= "none" then Familiar.did(friend) end
 Doors.read(open or "")
 local longest: number = best or 0
 Him.now = info
@@ -191,7 +225,7 @@ if places then
 	Said.load(net:WaitForChild("Said"))
 	Menu.load(places, function(i: number)
 		if held then return end
-		if places[i] ~= "Remainder, now" and not places[i]:find("^Blackout") then fresh = os.clock() end -- black, and it comes back up when you are there
+		if not places[i]:find(", now$") and not places[i]:find("^Blackout") then fresh = os.clock() end -- black, and it comes back up when you are there
 		go:FireServer(i)
 	end, function(name: string)
 		Lamps.turned = name == "Darker" and 0.55 or name == "Brighter" and 1.7 or 1
@@ -218,6 +252,7 @@ wakeUp(tape)
 -- your hands shake the camera after Roblox has put it somewhere; before it is moved again, that is taken off
 RunService:BindToRenderStep("EyesBefore", Enum.RenderPriority.Input.Value - 1, function() Eyes.before(workspace.CurrentCamera) end)
 Others.start(function() return workspace.CurrentCamera.CFrame.Position end)
+RunService.PreSimulation:Connect(function(dt: number) Familiar.step(dt, workspace.CurrentCamera.CFrame.Position) end)
 
 local frames, slow, clockAt = 0, 0, os.clock()
 local busy, beats, tired, eyeWas = 0, 0, 0, Vector3.new(0, -999, 0)
@@ -238,7 +273,7 @@ RunService:BindToRenderStep("Tape", Enum.RenderPriority.Camera.Value + 1, functi
 		local v = root.AssemblyLinearVelocity
 		speed = math.sqrt(v.X * v.X + v.Z * v.Z)
 		Legs.step(dt, human.MoveDirection.Magnitude > 0.1, root.Position.X, root.Position.Z, Place.under(root.Position.X, root.Position.Z))
-		local rush = Pace.fear(fear, serverNow, Him.now.mode == "run" and Him.now.who == me.UserId)
+		local rush = Pace.fear(fear, serverNow, Him.now.mode == "run" and Him.now.who == me.UserId or Familiar.after(me.UserId))
 		local can = Pace.breathe(wind, dt, Legs.running and speed > 3 and not held, rush > 0)
 		local want = (Legs.running and (can and Pace.run + rush or Pace.jog) or Legs.low and Pace.crouch or Pace.walk) * (1 - 0.35 * math.abs(Lean.now)) * Ears.drag(root.Position.X, root.Position.Z)
 		human.WalkSpeed += (want - human.WalkSpeed) * (1 - math.exp(-dt * 7))
@@ -272,7 +307,39 @@ RunService:BindToRenderStep("Tape", Enum.RenderPriority.Camera.Value + 1, functi
 	local age = Him.time - n.since
 
 	local h = held
-	if h then
+	if h and h.tall then
+		local u = serverNow - h.since
+		if not h.sure and u > 1.2 then
+			held = nil
+			wakeUp(tape)
+			return
+		end
+		if u < Tall.OFF then Familiar.film(cam, h.at, h.from, u, serverNow % 1000) end
+		-- you can't be seen in your own picture
+		if character then
+			for _, d in character:GetDescendants() do
+				if d:IsA("BasePart") or d:IsA("Decal") then d.LocalTransparencyModifier = 1 end
+			end
+		end
+		Screen.dim(0)
+		if u < Tall.DROP then
+			Feet.heart(1)
+		elseif not h.fell then
+			h.fell = true
+			Feet.hush()
+			Ears.fell()
+		end
+		-- the picture jumps when it lands, and once more.  After that it is somebody else who stands there
+		local land, swap = u - Tall.DROP - 0.36, u - Tall.SWAP
+		Screen.blue(land > 0 and land < 0.05 or swap > -0.05 and swap < 0.09 or u >= Tall.OFF)
+		if u >= Tall.OFF and not h.off then
+			h.off = true
+			Ears.quiet(true)
+			local lasted = h.since - began
+			longest = math.max(longest, lasted)
+			Screen.last(tape, lasted, longest)
+		end
+	elseif h then
 		local u = Him.time - h.since
 		if not h.sure and u > 1.2 then
 			-- the server says no (somebody else was faster): give you your eyes back
@@ -333,6 +400,15 @@ RunService:BindToRenderStep("Tape", Enum.RenderPriority.Camera.Value + 1, functi
 				return
 			end
 		end
+		if root and Familiar.mode == "chase" and serverNow - Familiar.since > 0.2 then
+			local p, x, z = root.Position, Familiar.x, Familiar.z
+			if (p.X - x) ^ 2 + (p.Z - z) ^ 2 < TOUCH * TOUCH and Place.clear(p.X, p.Z, x, z) then
+				local sx, sz, yaw = Tall.spot(p.X, p.Z, x, z)
+				friendHas:FireServer(sx, sz, yaw)
+				kept({ px = p.X, pz = p.Z, x = sx, z = sz, yaw = yaw }, serverNow, false)
+				return
+			end
+		end
 		if root and character then
 			if not shoes or shoes.sides[1].Parent ~= root then
 				shoes, self_ = Feet.new(root, 0), Others.read(character)
@@ -346,7 +422,7 @@ RunService:BindToRenderStep("Tape", Enum.RenderPriority.Camera.Value + 1, functi
 			if foot ~= 0 then Feet.down(my, foot, speed > Pace.loud * Ears.drag(eye.X, eye.Z), eye.X, eye.Z, 1 - 0.6 * gait.low) end
 			Feet.step(my)
 			-- your heart: he is after you, or you have nothing left.  It calms down slowly
-			local hard = math.max(n.mode == "run" and n.who == me.UserId and 1 or 0, wind.tired * 0.85)
+			local hard = math.max((n.mode == "run" and n.who == me.UserId or Familiar.after(me.UserId)) and 1 or 0, wind.tired * 0.85)
 			pulse += (hard - pulse) * (1 - math.exp(-dt * (hard > pulse and 1.4 or 0.16)))
 			Feet.heart(pulse)
 			if self_ then Others.put(self_, Gait.pose(gait), false) end

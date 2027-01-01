@@ -7,6 +7,7 @@ Screen.button = nil :: TextButton?
 Screen.light = nil :: TextButton? -- your flashlight
 Screen.low = nil :: TextButton? -- on your knees
 Screen.leans = {} :: { [number]: TextButton } -- round the corner: -1 to the left, 1 to the right
+local news: TextLabel -- who has come in, and who has gone
 local wind: Frame, left: Frame -- your breath, a thin line at the bottom
 
 local function text(parent: Instance, size: number, at: UDim2, words: string): TextLabel
@@ -100,6 +101,11 @@ function Screen.load(touch: boolean)
 	left.BackgroundColor3, left.BackgroundTransparency, left.BorderSizePixel = Color3.new(1, 1, 1), 1, 0
 	left.Parent = wind
 	wind.Parent = gui
+	news = text(gui, 16, UDim2.new(0.5, 0, 1, -58), "")
+	news.AnchorPoint = Vector2.new(0.5, 1)
+	news.Size = UDim2.fromOffset(420, 24)
+	news.TextXAlignment = Enum.TextXAlignment.Center
+	news.TextTransparency = 1
 	black = cover("Black", Color3.new(0, 0, 0), 20)
 	blue = cover("Blue", Color3.fromRGB(12, 22, 190), 30)
 	local n = text(blue, 46, UDim2.fromScale(0.5, 0.5), "NO SIGNAL")
@@ -141,6 +147,19 @@ function Screen.play(on: boolean)
 	if Screen.button then Screen.button.Visible = on end
 	for _, b in { Screen.light, Screen.low, Screen.leans[-1], Screen.leans[1] } do (b :: TextButton).Visible = on end
 	wind.Visible = on
+end
+local told = 0
+function Screen.news(words: string)
+	told += 1
+	local mine = told
+	news.Text, news.TextTransparency = words, 0.2
+	task.delay(4.5, function()
+		for i = 1, 20 do
+			if told ~= mine then return end
+			news.TextTransparency = 0.2 + 0.04 * i
+			task.wait(0.04)
+		end
+	end)
 end
 function Screen.tape(n: number) tape.Text = "Tape " .. n end
 local function lit(b: TextButton?, on: boolean)

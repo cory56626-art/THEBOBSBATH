@@ -97,6 +97,15 @@ Some of the ways between rooms have a door (`LEAF` in `src/shared/Rooms.luau`), 
 - **Almond Water** (`src/server/Bottles.luau`): a bottle next to two in five of them. Drinking one gives you all your breath back. The server decides who gets it, and it is back after four minutes when nobody is near.
 - `tests/play/scenes.luau` checks both. "Next odd room" in the test menu goes through all sixteen.
 
+## The Familiar
+Somebody you know joins, and isn't who they look like.  The idea is as old as doppelgangers; what it does, how it moves and how it ends are our own.
+- `src/server/Familiar.luau` is its head. It walks behind, next to or ahead of you, ducks up and down and flicks its light to say hello, answers when you do it, sneaks when you sneak, and makes room when you stand in it. Coming close never sets it off. When Remainder comes it runs with you, and it doesn't turn until 14 seconds after he has gone. He never takes any notice of it: that is how you can tell.
+- After 40 to 90 seconds it waits for a bad moment (`chance`: out of breath, alone, dark, a dead end) and asks for less every second. Then it is tall (`src/shared/Tall.luau`) and runs as fast as you, for 25 seconds at most.
+- `src/client/Familiar.luau` shows it. While it pretends it goes through `Others` like every real player. Its end is filmed there too: your camera falls, and what walks off looks like you.
+- It looks like a friend of yours who isn't here (`friendOf` in server Main), or like somebody who is if you have none. Real people get the same words when they come and go. It never writes in the chat.
+- First one after 5 minutes. Never in the pool rooms, the pits or the courtyard.
+- `tests/familiar.luau` plays out a few dozen visits (about 4 in 10 get away), `tests/play/familiar.luau` with PART=1 to 4 goes through all of it on a screen.
+
 ## The owner's test menu
 A small "Test" button at the top (or the T key, then a number) that takes the owner straight to a place: `src/server/Spots.luau` has the list, `src/client/Menu.luau` draws it. **Only whoever owns the game and the people they have let in get it**: that list is kept by the game itself (`tools/testers.py add ID`), never in these files, and the server asks it again every time: nobody else is sent the list, so nobody else has a button, and the server asks who you are at every tap. `tests/play/menu.luau` (`PART=1` to `4`) presses everything, and has somebody else try
 

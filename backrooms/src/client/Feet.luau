@@ -53,7 +53,7 @@ local WADING: { [string]: { { number } } } = {
 	ankle = { { 9120609739, 0.18, 1.05, 4.6, 1.12 }, { 9120609652, 0.20, 1.45, 1.4, 1.34 }, { 9120609628, 1.05, 1.90, 1.5, 1.3 }, { 9120609785, 1.54, 2.50, 1.9, 1.5 }, { 9120609785, 3.98, 4.95, 2, 1.46 } },
 }
 type Voice = { s: Sound, eq: EqualizerSoundEffect?, from: number, stop: number, loud: number, v: number }
-export type Shoes = { sides: { [number]: Attachment }, voices: { [string]: { Voice } }, last: { [string]: number }, queue: { any }, going: { Voice }, far: number }
+export type Shoes = { sides: { [number]: Attachment }, voices: { [string]: { Voice } }, last: { [string]: number }, queue: { any }, going: { Voice }, far: number, deep: number }
 local dry: SoundGroup, hall: SoundGroup, echo: ReverbSoundEffect, pool: SoundGroup, chest: SoundGroup
 local clock = 0
 
@@ -92,7 +92,7 @@ end
 
 -- somebody's shoes.  root: the middle of them.  far: how far off you still hear them, in studs; 0 for your own
 function Feet.new(root: BasePart, far: number): Shoes
-	local shoes: Shoes = { sides = {}, voices = {}, last = {}, queue = {}, going = {}, far = far }
+	local shoes: Shoes = { sides = {}, voices = {}, last = {}, queue = {}, going = {}, far = far, deep = 1 }
 	for _, side in { -1, 1 } do
 		local a = Instance.new("Attachment")
 		a.Name = "Shoe"
@@ -155,7 +155,7 @@ local function play(shoes: Shoes, l: Layer, f: Floor, side: number, run: boolean
 	eq.LowGain, eq.MidGain, eq.HighGain = l.eq[1], l.eq[2], l.eq[3]
 	if f.hall then echo.WetLevel = f.hall end
 	v.s.SoundGroup = f.hall and hall or dry
-	begin(shoes, v, f.loud * (run and l.run or l.walk) * v.s:GetAttribute("Loud") :: number * 10 ^ (between(-2, 1.3) / 20) * hush, BASE[l.takes] * between(l.v[1], l.v[2]))
+	begin(shoes, v, f.loud * (run and l.run or l.walk) * v.s:GetAttribute("Loud") :: number * 10 ^ (between(-2, 1.3) / 20) * hush, BASE[l.takes] * between(l.v[1], l.v[2]) * shoes.deep)
 end
 -- a foot comes down.  side: 1 right, -1 left.  hush: 1, or less to go quietly
 function Feet.down(shoes: Shoes, side: number, run: boolean, x: number, z: number, hush: number?): string

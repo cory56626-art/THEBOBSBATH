@@ -68,25 +68,30 @@ function Others.step(dt: number, ear: Vector3)
 			continue
 		end
 		Others.seen += 1
-		local v, look, right = q.root.AssemblyLinearVelocity, q.root.CFrame.LookVector, q.root.CFrame.RightVector
-		local g = q.g
-		local on = c and c:GetAttribute("Light") == true
-		g.light += ((on and 1 or 0) - g.light) * (1 - math.exp(-dt * 10))
-		g.pitch += (number_(q.of, "Pitch") - g.pitch) * (1 - math.exp(-dt * 12))
-		g.tired += (number_(q.of, "Tired") - g.tired) * (1 - math.exp(-dt * 2))
-		g.low += ((c and c:GetAttribute("Low") == true and 1 or 0) - g.low) * (1 - math.exp(-dt * 9))
-		g.lean += (number_(q.of, "Lean") - g.lean) * (1 - math.exp(-dt * 9))
-		local foot = Gait.step(g, dt, v.X * look.X + v.Z * look.Z, v.X * right.X + v.Z * right.Z, math.atan2(-look.X, -look.Z))
-		local pose = Gait.pose(g)
-		Others.put(q, pose, true)
-		if d < HEARD then
-			if not q.shoes then q.shoes = Feet.new(q.root, HEARD) end
-			local shoes = q.shoes :: Feet.Shoes
-			if foot ~= 0 then Feet.down(shoes, foot, g.run > 0.5, at.X, at.Z, (Place.clear(ear.X, ear.Z, at.X, at.Z) and 1 or 0.3) * (1 - 0.6 * g.low)) end
-			Feet.step(shoes)
-		end
-		Torch.other(q, on, q.root.CFrame * pose["Right Arm"], d)
+		Others.move(q, dt, ear, at, q.root.AssemblyLinearVelocity)
 	end
+end
+-- one of them, this frame.  v: how fast they go.  The rest of it is written on their body (server, Aim)
+function Others.move(q: Person, dt: number, ear: Vector3, at: Vector3, v: Vector3)
+	local look, right = q.root.CFrame.LookVector, q.root.CFrame.RightVector
+	local c, d = q.of, (at - ear).Magnitude
+	local g = q.g
+	local on = c and c:GetAttribute("Light") == true
+	g.light += ((on and 1 or 0) - g.light) * (1 - math.exp(-dt * 10))
+	g.pitch += (number_(q.of, "Pitch") - g.pitch) * (1 - math.exp(-dt * 12))
+	g.tired += (number_(q.of, "Tired") - g.tired) * (1 - math.exp(-dt * 2))
+	g.low += ((c and c:GetAttribute("Low") == true and 1 or 0) - g.low) * (1 - math.exp(-dt * 9))
+	g.lean += (number_(q.of, "Lean") - g.lean) * (1 - math.exp(-dt * 9))
+	local foot = Gait.step(g, dt, v.X * look.X + v.Z * look.Z, v.X * right.X + v.Z * right.Z, math.atan2(-look.X, -look.Z))
+	local pose = Gait.pose(g)
+	Others.put(q, pose, true)
+	if d < HEARD then
+		if not q.shoes then q.shoes = Feet.new(q.root, HEARD) end
+		local shoes = q.shoes :: Feet.Shoes
+		if foot ~= 0 then Feet.down(shoes, foot, g.run > 0.5, at.X, at.Z, (Place.clear(ear.X, ear.Z, at.X, at.Z) and 1 or 0.3) * (1 - 0.6 * g.low)) end
+		Feet.step(shoes)
+	end
+	Torch.other(q, on, q.root.CFrame * pose["Right Arm"], d)
 end
 Players.PlayerRemoving:Connect(function(player)
 	local p = people[player]

@@ -27,6 +27,8 @@ local Doors = require(Shared:WaitForChild("Doors"))
 local Keeper = require(script.Parent:WaitForChild("Keeper"))
 local Bottles = require(script.Parent:WaitForChild("Bottles"))
 local Scenes = require(Shared:WaitForChild("Scenes"))
+local Tall = require(Shared:WaitForChild("Tall"))
+local Familiar = require(script.Parent:WaitForChild("Familiar"))
 
 -- what the copies of people's bodies (client Limp) are made of: it goes through everything
 PhysicsService:RegisterCollisionGroup("Ghost")
@@ -61,6 +63,14 @@ local aim = remote("RemoteEvent", "Aim") -- your flashlight is on or off, how fa
 
 local door = remote("RemoteEvent", "Door") -- you want this one open, or shut.  And what has happened to one: its number, its state, and who did it (0: him)
 
+local news = remote("RemoteEvent", "News") -- somebody has come in, or gone
+local friendAt = remote("UnreliableRemoteEvent", "FriendAt") -- the Familiar: where it is, 20 times a second
+local friendDid = remote("RemoteEvent", "FriendDid") -- what it has just started doing
+local friendHas = remote("RemoteEvent", "FriendHas") -- your screen says it has reached you
+local wardrobe = Instance.new("Folder") -- who it looks like
+wardrobe.Name = "Looks"
+wardrobe.Parent = ReplicatedStorage
+
 local rooms = Instance.new("Folder")
 rooms.Name = "Rooms"
 Build(rooms)
@@ -68,7 +78,7 @@ rooms.Parent = workspace
 net:SetAttribute("Power", Power.text()) -- which pieces have electricity
 net.Parent = ReplicatedStorage
 
-type Life = { tape: number, awake: boolean, since: number, far: number, feet: Wet.Feet, ended: Vector3, moved: number, door: number, lit: number, looked: number, odd: number }
+type Life = { tape: number, awake: boolean, since: number, far: number, feet: Wet.Feet, ended: Vector3, moved: number, door: number, lit: number, looked: number, odd: number, came: number }
 local prints: { Wet.Print } = {} -- the ones that haven't dried, oldest first
 local lives: { [Player]: Life } = {}
 local random = Random.new()
@@ -78,6 +88,7 @@ local him = Brain.new(first[1], first[2], random:NextNumber(-3, 3), workspace:Ge
 local roam = Roam.new(random)
 local switch = Switch.new(random, workspace:GetServerTimeNow())
 local keeper = Keeper.new()
+local familiar = Familiar.new(random)
 roam.before = function(p: any, now: number): number return switch:before(p, now) end
 repeat until Ways.warm(him.x, him.z, 0.1) -- he knows his way about where he stands before anybody is here
 
@@ -147,6 +158,21 @@ end
 local looks: { [Player]: HumanoidDescription } = {}
 local aimed: { [Player]: number } = {} -- when they last said where they look
 local spoke: { [Player]: number } = {} -- when they last wrote something that was kept
+local function bodyOf(look: HumanoidDescription?, name: string): Model?
+	local body: Model? = nil
+	-- if their clothes won't come, plain grey is still better than nothing
+	for _, d in { look or Instance.new("HumanoidDescription"), Instance.new("HumanoidDescription") } do
+		pcall(function() body = Players:CreateHumanoidModelFromDescriptionAsync(d, Enum.HumanoidRigType.R6) end)
+		if body then break end
+	end
+	if body then
+		body.Name = name
+		-- how everybody moves is worked out on each screen (Gait, client Others)
+		local a = body:FindFirstChild("Animate")
+		if a then a:Destroy() end
+	end
+	return body
+end
 local function R6(player: Player): Model?
 	local look = looks[player]
 	for _ = 1, 3 do
@@ -155,19 +181,7 @@ local function R6(player: Player): Model?
 		if not look then task.wait(0.5) end
 	end
 	if look then looks[player] = look end
-	local body: Model? = nil
-	-- if their clothes won't come, plain grey is still better than nothing
-	for _, d in { look or Instance.new("HumanoidDescription"), Instance.new("HumanoidDescription") } do
-		pcall(function() body = Players:CreateHumanoidModelFromDescriptionAsync(d, Enum.HumanoidRigType.R6) end)
-		if body then break end
-	end
-	if body then
-		body.Name = player.Name
-		-- how everybody moves is worked out on each screen (Gait, client Others)
-		local a = body:FindFirstChild("Animate")
-		if a then a:Destroy() end
-	end
-	return body
+	return bodyOf(look, player.Name)
 end
 
 local function wake(player: Player)
@@ -209,9 +223,10 @@ end
 
 local function joined(player: Player)
 	if lives[player] then return end
-	lives[player] = { tape = 0, awake = false, since = 0, far = 0, feet = Wet.new(), ended = Vector3.zero, moved = 0, door = 0, lit = 1, looked = 0, odd = 0 }
+	lives[player] = { tape = 0, awake = false, since = 0, far = 0, feet = Wet.new(), ended = Vector3.zero, moved = 0, door = 0, lit = 1, looked = 0, odd = 0, came = workspace:GetServerTimeNow() }
 	Tapes.open(player)
 	Best.open(player)
+	for p in lives do if p ~= player then news:FireClient(p, player.DisplayName, true) end end
 	wake(player)
 end
 Players.PlayerAdded:Connect(joined)
@@ -220,6 +235,7 @@ Players.PlayerRemoving:Connect(function(p)
 	local life = lives[p]
 	if life then Tapes.write(p, away and "left, he wasn't here" or string.format("left, he was %.0f studs away (%s)", life.far, him.mode)) end
 	lives[p] = nil
+	for q in lives do news:FireClient(q, p.DisplayName, false) end
 	switch:forget(p.UserId)
 	keeper:forget(p.UserId)
 	looks[p] = nil
@@ -248,6 +264,12 @@ for word, on in { ["/nolog"] = true, ["/log"] = false } do
 	c.Parent = game:GetService("TextChatService")
 end
 
+-- THE FAMILIAR.  guest: who it will look like, and when the next one comes
+local guest = { due = workspace:GetServerTimeNow() + Familiar.FIRST, busy = false, ready = nil :: { who: Player, name: string?, till: number }?, name = nil :: string?, look = "", try = 0, near = 0 }
+local function friendTold(): any
+	return { mode = familiar.mode, since = familiar.since, who = familiar.who, count = familiar.count, look = guest.look, x = familiar.x, z = familiar.z, yaw = familiar.yaw, at = familiar.at }
+end
+
 hello.OnServerInvoke = function(player: Player)
 	local life = lives[player]
 	local names = Spots.names(player)
@@ -256,7 +278,7 @@ hello.OnServerInvoke = function(player: Player)
 		Tapes.write(player, boss and "this is the owner" or "this is a tester")
 		if not boss and Spots.keeps(player) then said:FireClient(player, "You are a tester: what you write in this chat is saved with the game's notes, so the owner can read it later. Write /nolog to turn that off.") end
 	end
-	return told(), life and life.tape or 1, names, Best.of(player), Doors.text()
+	return told(), life and life.tape or 1, names, Best.of(player), Doors.text(), friendTold()
 end
 
 local function rootOf(player: Player): BasePart?
@@ -264,10 +286,7 @@ local function rootOf(player: Player): BasePart?
 	return c and c:FindFirstChild("HumanoidRootPart") :: BasePart?
 end
 
--- the end of a tape (Kill).  Every screen shows it by itself; the server only keeps the time
-local function taken(player: Player)
-	local life = lives[player]
-	if not life then return end
+local function over(player: Player, life: Life)
 	life.awake = false
 	Tapes.write(player, string.format("caught after %.0f s", workspace:GetServerTimeNow() - life.since))
 	Best.ended(player, workspace:GetServerTimeNow() - life.since)
@@ -278,6 +297,12 @@ local function taken(player: Player)
 			if d:IsA("BasePart") then d.CanCollide = false end
 		end
 	end
+end
+-- the end of a tape (Kill).  Every screen shows it by itself; the server only keeps the time
+local function taken(player: Player)
+	local life = lives[player]
+	if not life then return end
+	over(player, life)
 	local since = him.since
 	task.spawn(function()
 		local plan = Kill.plan(him.at.x, him.at.z, him.at.yaw, function() task.wait() end)
@@ -285,6 +310,139 @@ local function taken(player: Player)
 		task.wait(math.max(0, since + plan.done - workspace:GetServerTimeNow()))
 		if lives[player] then wake(player) end
 	end)
+end
+
+-- THE FAMILIAR
+-- somebody they know who isn't here: what that friend looks like, and their name.  Without one, somebody who is here (and nobody has joined)
+local function friendOf(player: Player): (HumanoidDescription?, string?)
+	local found: { any } = {}
+	pcall(function()
+		local pages = Players:GetFriendsAsync(math.max(1, player.UserId))
+		for _ = 1, 4 do
+			for _, f in pages:GetCurrentPage() do
+				if not Players:GetPlayerByUserId(f.Id) then table.insert(found, f) end
+			end
+			if pages.IsFinished then break end
+			pages:AdvanceToNextPageAsync()
+		end
+	end)
+	for _ = 1, math.min(3, #found) do
+		local f = found[random:NextInteger(1, #found)]
+		local look: HumanoidDescription? = nil
+		pcall(function() look = Players:GetHumanoidDescriptionFromUserIdAsync(f.Id) end)
+		if look then return look, f.DisplayName end
+	end
+	local others = {}
+	for p in lives do if p ~= player and looks[p] then table.insert(others, p) end end
+	return looks[#others > 0 and others[random:NextInteger(1, #others)] or player], nil
+end
+local function invite(player: Player)
+	if guest.busy or guest.ready then return end
+	guest.busy = true
+	task.spawn(function()
+		local look, name = friendOf(player)
+		local body = bodyOf(look, "Look")
+		guest.busy = false
+		if not body or not lives[player] then
+			if body then body:Destroy() end
+			guest.due = workspace:GetServerTimeNow() + 60
+			return
+		end
+		wardrobe:ClearAllChildren()
+		guest.look = "Look" .. familiar.count
+		body.Name = guest.look
+		body.Parent = wardrobe
+		-- their clothes get a few seconds to reach everybody
+		guest.ready = { who = player, name = name, till = workspace:GetServerTimeNow() + 90 }
+		guest.try = workspace:GetServerTimeNow() + 4
+	end)
+end
+-- it has reached somebody
+local function had(player: Player, life: Life, x: number, z: number, yaw: number)
+	local p, now = (rootOf(player) :: BasePart).Position, workspace:GetServerTimeNow()
+	familiar:catch({ id = player.UserId, x = p.X, z = p.Z }, x, z, yaw, now)
+	over(player, life)
+	roam:spare(player.UserId, now + Tall.DONE + random:NextNumber(Roam.AFTER[1], Roam.AFTER[2]))
+	task.delay(Tall.DONE, function()
+		if lives[player] then wake(player) end
+	end)
+end
+friendHas.OnServerEvent:Connect(function(player: Player, x: unknown, z: unknown, yaw: unknown)
+	local life, root = lives[player], rootOf(player)
+	if not life or not life.awake or not root or familiar.mode ~= "chase" or familiar.who ~= player.UserId then return end
+	local p = root.Position
+	if (p.X - familiar.x) ^ 2 + (p.Z - familiar.z) ^ 2 > 11 * 11 then return end
+	local fx, fz, fyaw = Tall.spot(p.X, p.Z, familiar.x, familiar.z)
+	if type(x) == "number" and type(z) == "number" and type(yaw) == "number" then
+		local d = math.sqrt((x - p.X) ^ 2 + (z - p.Z) ^ 2)
+		if d == d and d < Tall.STAND + 3 and yaw == yaw and math.abs(yaw) < 100 and Place.clear(p.X, p.Z, x, z) then fx, fz, fyaw = x, z, yaw end
+	end
+	had(player, life, fx, fz, fyaw)
+end)
+local friendCount, friendSent = familiar.count, 0
+local friendPacket = buffer.create(25)
+-- once a frame.  by: whose number that is
+local function friends(now: number, dt: number, people: { any }, by: { [number]: Player })
+	if familiar.mode == "none" then
+		local r = guest.ready
+		if r then
+			if now > r.till or not lives[r.who] then
+				guest.ready, guest.due = nil, now + 60
+			elseif now > guest.try and away and not roam.cued then
+				guest.try = now + 1
+				for _, p in people do
+					if p.id == r.who.UserId and familiar:come(now, p, people) then
+						guest.ready, guest.name = nil, r.name
+						Tapes.write(r.who, "the Familiar comes, looking like " .. (r.name and "a friend" or "somebody who is here"))
+						if r.name then news:FireAllClients(r.name, true) end
+					end
+				end
+			end
+		elseif not guest.busy and now > guest.due and away and not roam.cued then
+			local list = {}
+			for _, p in people do
+				local life = lives[by[p.id]]
+				if life and now - life.came > Familiar.FIRST and not Familiar.off(p.x, p.z) then table.insert(list, by[p.id]) end
+			end
+			guest.due = now + 5
+			if #list > 0 then invite(list[random:NextInteger(1, #list)]) end
+		end
+	else
+		familiar:update(now, dt, people, not away and { x = him.x, z = him.z, after = him.mode == "run" and him.who or 0 } or nil)
+		-- a screen that says nothing
+		local t = familiar.mode == "chase" and by[familiar.who]
+		local root = t and rootOf(t)
+		local close = root and (root.Position.X - familiar.x) ^ 2 + (root.Position.Z - familiar.z) ^ 2 < 2.4 * 2.4
+		guest.near = close and guest.near + dt or 0
+		if t and guest.near > 0.45 and lives[t].awake then
+			local p = (root :: BasePart).Position
+			had(t, lives[t], Tall.spot(p.X, p.Z, familiar.x, familiar.z))
+		end
+	end
+	-- never both of them after somebody at once.  While it only pretends he may come: then it runs with you
+	roam.hold = familiar.mode ~= "none" and familiar.mode ~= "here"
+	if familiar.count ~= friendCount then
+		friendCount = familiar.count
+		friendDid:FireAllClients(friendTold())
+		Tapes.all("the Familiar: " .. familiar.mode)
+		if familiar.mode == "leave" and by[familiar.who] then
+			-- some peace after that
+			roam:spare(familiar.who, math.max(roam.due[familiar.who] or 0, now + random:NextNumber(Roam.NOTHING[1], Roam.NOTHING[2])))
+		elseif familiar.mode == "none" then
+			if guest.name then news:FireAllClients(guest.name, false) end
+			guest.name, guest.due = nil, now + random:NextNumber(Familiar.AGAIN[1], Familiar.AGAIN[2])
+		end
+	end
+	if familiar.mode ~= "none" and familiar.mode ~= "catch" and now - friendSent > 0.045 then
+		friendSent = now
+		buffer.writef64(friendPacket, 0, now)
+		buffer.writef32(friendPacket, 8, familiar.x)
+		buffer.writef32(friendPacket, 12, familiar.z)
+		buffer.writef32(friendPacket, 16, familiar.yaw)
+		buffer.writef32(friendPacket, 20, familiar.pitch)
+		buffer.writeu8(friendPacket, 24, (familiar.low and 1 or 0) + (familiar.torch and 2 or 0))
+		friendAt:FireAllClients(friendPacket)
+	end
 end
 
 touch.OnServerEvent:Connect(function(player: Player, x: unknown, z: unknown, yaw: unknown)
@@ -379,8 +537,21 @@ go.OnServerEvent:Connect(function(player: Player, which: unknown)
 		end
 		return
 	end
+	if spot.friend then
+		local now = workspace:GetServerTimeNow()
+		if familiar.mode ~= "none" then familiar:gone(now) end
+		if not away then
+			away = true
+			switch:over()
+			roam:over(now)
+			him:gone(him.x, him.z, now)
+		end
+		invite(player)
+		return
+	end
 	if spot.him then
 		-- no waiting for him this once
+		if familiar.mode ~= "here" then familiar:gone(workspace:GetServerTimeNow()) end
 		roam:spare(player.UserId, workspace:GetServerTimeNow())
 		return
 	end
@@ -427,7 +598,7 @@ RunService.Heartbeat:Connect(function()
 		if life.awake and root and now - life.since > 4 then
 			local p, v = root.Position, root.AssemblyLinearVelocity
 			if now > life.looked then life.looked, life.lit = now + 0.2, Power.level(p.X, p.Z) end
-			table.insert(people, { lit = life.lit, torch = (player.Character :: Model):GetAttribute("Light") == true, low = (player.Character :: Model):GetAttribute("Low") == true, id = player.UserId, x = p.X, z = p.Z, speed = math.sqrt(v.X * v.X + v.Z * v.Z), vx = v.X, vz = v.Z, wet = Place.wet(p.X, p.Z) })
+			table.insert(people, { lit = life.lit, torch = (player.Character :: Model):GetAttribute("Light") == true, low = (player.Character :: Model):GetAttribute("Low") == true, id = player.UserId, x = p.X, z = p.Z, speed = math.sqrt(v.X * v.X + v.Z * v.Z), vx = v.X, vz = v.Z, wet = Place.wet(p.X, p.Z), yaw = math.atan2(-root.CFrame.LookVector.X, -root.CFrame.LookVector.Z), tired = (player.Character :: Model):GetAttribute("Tired") or 0 })
 			by[player.UserId] = player
 			life.far = math.sqrt((p.X - him.x) ^ 2 + (p.Z - him.z) ^ 2)
 		end
@@ -448,6 +619,8 @@ RunService.Heartbeat:Connect(function()
 			him = Brain.new(him.x, him.z, him.yaw, now, random)
 			him.count, away = was + 1, true
 		end
+		familiar:gone(now)
+		friendCount, guest.ready, guest.name, guest.due, roam.hold = familiar.count, nil, nil, now + Familiar.FIRST, false
 		him.last = now
 		return
 	end
@@ -467,6 +640,7 @@ RunService.Heartbeat:Connect(function()
 		hide(people)
 		him:gone(him.x, him.z, now)
 	end
+	friends(now, dt, people, by)
 	if him.count ~= count then
 		count = him.count
 		if away and him.mode ~= "stand" then

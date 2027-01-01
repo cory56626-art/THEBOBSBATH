@@ -34,7 +34,7 @@ function Roam.new(random: any)
 		due = {} :: { [number]: number }, -- from when on he may come for each of them
 		look = 0, alone = nil :: number?, to = nil :: any,
 		before = nil :: ((any, number) -> number)?, cued = nil :: number?, -- asked once when he is about to come for somebody: how many seconds he should wait (Switch turns the lights off)
-		felt = 0, loose = VAGUE, waits = false,
+		felt = 0, loose = VAGUE, waits = false, hold = false, -- hold: something else is here (Familiar), and he stays away
 		came = nil :: number?, till = 0, tries = 0, last = 0, -- this visit: since when, until when, how many other spots he tried, when he was last near anybody
 		hunted = {} :: { [number]: boolean }, close = {} :: { [number]: boolean },
 	}, Roam)
@@ -108,8 +108,8 @@ function Roam:step(him: any, now: number, people: { any }, time: number): boolea
 		end
 		-- nowhere near anybody yet: somewhere else, closer to them
 		if done or not who or next(self.hunted) or self.tries >= 2 or now - self.last < BORED or not hidden(him.x, him.z, people, 74) then self.alone, self.to = nil, nil return false end
-	elseif not who then
-		self.alone, self.to = nil, nil
+	elseif not who or self.hold then
+		self.alone, self.to, self.cued = nil, nil, nil
 		return false
 	end
 	self.alone = self.alone or now
