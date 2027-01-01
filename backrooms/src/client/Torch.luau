@@ -129,6 +129,16 @@ function Torch.again()
 	sentPitch, sentAt = 9, 0
 end
 
+-- the switch of somebody else's
+function Torch.heard(at: BasePart, on: boolean)
+	local from = clicks[on and "on" or "off"]
+	if not from then return end
+	local s = from:Clone()
+	s.Volume, s.RollOffMode, s.RollOffMinDistance, s.RollOffMaxDistance = 0.26, Enum.RollOffMode.InverseTapered, 5, 36
+	s.Parent = at
+	s:Play()
+	task.delay(1, s.Destroy, s)
+end
 -- somebody else's.  of: whoever it is (Others).  d: how far off
 function Torch.other(of: any, on: boolean, arm: CFrame, d: number)
 	local l = of.lamp :: Lamp?

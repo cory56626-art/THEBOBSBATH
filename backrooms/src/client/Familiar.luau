@@ -15,7 +15,28 @@ local Torch = require(script.Parent:WaitForChild("Torch"))
 local Familiar = { mode = "none", since = 0, who = 0, x = 0, z = 0, yaw = 0, far = math.huge, head = Vector3.zero, grown = 0 }
 local LATE = 0.1 -- shown this long after it happens, like Remainder
 local ss = Tall.ss
-type Body = { m: Model, p: Others.Person, sizes: { [string]: Vector3 } }
+type Tint = { of: any, what: string, was: any, to: any }
+type Body = { m: Model, p: Others.Person, sizes: { [string]: Vector3 }, tints: { Tint }, faded: number }
+-- what goes out of it with the friendliness: the colours.  Skin goes grey, clothes and hair as good as black.  Its face stays as it is
+local GREY, DARK = 0.72, 0.3
+local function tints(m: Model): { Tint }
+	local out = {}
+	for _, d in m:GetDescendants() do
+		if d:IsA("Clothing") then table.insert(out, { of = d, what = "Color3", was = d.Color3, to = Color3.new(DARK, DARK * 0.94, DARK * 0.9) })
+		elseif d:IsA("SpecialMesh") and d.Parent and d.Parent.Name == "Handle" then table.insert(out, { of = d, what = "VertexColor", was = d.VertexColor, to = Vector3.one * DARK })
+		elseif d:IsA("BasePart") and d.Parent == m and d.Name ~= "HumanoidRootPart" then
+			local c = d.Color
+			local g = (0.3 * c.R + 0.59 * c.G + 0.11 * c.B) * 0.66 + 0.04
+			table.insert(out, { of = d, what = "Color", was = c, to = c:Lerp(Color3.new(g, g, g * 0.97), GREY) })
+		end
+	end
+	return out
+end
+local function fade(b: Body, k: number)
+	if math.abs(k - b.faded) < 0.02 and (k > 0 or b.faded == 0) and (k < 1 or b.faded == 1) then return end
+	b.faded = k
+	for _, t in b.tints do t.of[t.what] = k <= 0 and t.was or t.was:Lerp(t.to, k) end
+end
 local trail: { { number } } = {}
 local waiting: { any } = {}
 local now_: any = { mode = "none", since = 0, who = 0, count = -1, look = "" }
@@ -63,7 +84,7 @@ local function take(from: Model): Body?
 		if q and q:IsA("BasePart") then sizes[n] = q.Size end
 	end
 	m.Parent = workspace
-	return { m = m, p = p, sizes = sizes }
+	return { m = m, p = p, sizes = sizes, tints = tints(m), faded = 0 }
 end
 local function drop()
 	local b = body
@@ -88,7 +109,7 @@ function Familiar.where(packet: buffer)
 	local x, z = buffer.readf32(packet, 8), buffer.readf32(packet, 12)
 	if last and (x - last[2]) ^ 2 + (z - last[3]) ^ 2 > 12 * 12 then table.clear(trail) end
 	local flags = buffer.readu8(packet, 24)
-	table.insert(trail, { t, x, z, buffer.readf32(packet, 16), buffer.readf32(packet, 20), flags % 2, flags // 2 })
+	table.insert(trail, { t, x, z, buffer.readf32(packet, 16), buffer.readf32(packet, 20), flags % 2, flags // 2 % 2, flags // 4 / 3 })
 	if #trail > 40 then table.remove(trail, 1) end
 end
 function Familiar.did(info: any)
@@ -202,11 +223,13 @@ local function draw(dt: number, serverNow: number, ear: Vector3)
 	elseif now_.mode == "catch" then grown = u < Tall.SWAP and 1 or 0
 	elseif now_.mode == "leave" and Familiar.grown > 0 then grown = math.min(Familiar.grown, 1 - math.clamp((t - shrunk - 0.35) / Tall.BACK, 0, 1)) end
 	Familiar.grown = grown
+	fade(b, ss(grown * 1.15))
 	if grown <= 0 then
 		own(b)
 		b.m:SetAttribute("Light", light)
 		b.m:SetAttribute("Low", low)
 		b.m:SetAttribute("Pitch", pitch)
+		b.m:SetAttribute("Tired", trail[#trail] and trail[#trail][8] or 0)
 		if d < 190 then Others.move(b.p, dt, ear, at, Vector3.new(vx, 0, vz)) else Torch.drop(b.p) end
 		return
 	end

@@ -13,7 +13,7 @@ local Others = { seen = 0 }
 local FAR, HEARD = 190, 75 -- studs: nobody is moved beyond the one, and their steps are heard up to the other
 local BOTH = { "Left Arm", "Right Arm", "Left Leg", "Right Leg", "Head" }
 type Joint = { j: Motor6D, a: CFrame, b: CFrame, on: string }
-export type Person = { of: Model, root: BasePart, torso: BasePart, joints: { Joint }, hip: Joint?, g: Gait.State, shoes: Feet.Shoes?, lamp: any }
+export type Person = { of: Model, root: BasePart, torso: BasePart, joints: { Joint }, hip: Joint?, g: Gait.State, shoes: Feet.Shoes?, lamp: any, lit: boolean? }
 local people: { [Player]: Person } = {}
 
 -- the joints of somebody's body, ready to be turned
@@ -90,6 +90,10 @@ function Others.move(q: Person, dt: number, ear: Vector3, at: Vector3, v: Vector
 		local shoes = q.shoes :: Feet.Shoes
 		if foot ~= 0 then Feet.down(shoes, foot, g.run > 0.5, at.X, at.Z, (Place.clear(ear.X, ear.Z, at.X, at.Z) and 1 or 0.3) * (1 - 0.6 * g.low)) end
 		Feet.step(shoes)
+	end
+	if on ~= q.lit then
+		if q.lit ~= nil and d < 32 then Torch.heard(q.root, on) end
+		q.lit = on
 	end
 	Torch.other(q, on, q.root.CFrame * pose["Right Arm"], d)
 end

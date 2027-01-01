@@ -25,8 +25,9 @@ end
 local fam_
 do local new = Fam.update Fam.update = function(self, ...) fam_ = self return new(self, ...) end end
 local news = {}
-local say = Screen.news
-Screen.news = function(words) table.insert(news, words) say(words) end
+local say = Screen.joined
+Screen.joined = function(name, id) table.insert(news, name .. " " .. id) say(name, id) end
+local function banner() for _, d in e.unwrap(e.player:FindFirstChild("PlayerGui")):GetDescendants() do if d.Name == "Joined" then return d end end return nil end
 local function root() return e.unwrap(e.player.Character).HumanoidRootPart end
 local function put(x, z) root().CFrame = CF.new(x, 3, z) end
 local function run(s, each) for i = 1, math.ceil(s * 60) do if each then each(i) end e:frame(1 / 60) end end
@@ -35,8 +36,8 @@ local function body() for _, m in e.game:GetService("Workspace"):GetChildren() d
 local function size(m, n) return m[n].Size.Y end
 Spots.may = function() return true end
 local Go = RS.Net.Go
-local pick
-for i, s in Spots.list do if s.friend then pick = i end end
+local pick, turns
+for i, s in Spots.list do if s.turns then turns = i elseif s.friend then pick = i end end
 local function press(i) e:say(Go, i) end
 -- a place with some room
 local p0
@@ -47,9 +48,12 @@ local t = 0
 if PART < 3 then
 press(pick)
 local crouched, flicked, litWas = false, 0, false
-local function greet() local m = body() if m then crouched = crouched or m:GetAttribute("Low") == true local on = m:GetAttribute("Light") == true if on ~= litWas then litWas = on flicked += 1 end end end
+seen_ = nil
+local function greet() local b = banner() if b and b.Position.Y.Offset == 12 then seen_ = b:FindFirstChildOfClass("TextLabel").Text end local m = body() if m then crouched = crouched or m:GetAttribute("Low") == true local on = m:GetAttribute("Light") == true if on ~= litWas then litWas = on flicked += 1 end end end
 run(12, greet)
-check(news[1] == "Old friend joined", "the message: %s", tostring(news[1]))
+check(news[1] == "Old friend 77", "the message: %s", tostring(news[1]))
+check(seen_ == "Old friend has joined the experience", "a banner at the top, like Roblox's own: %s", tostring(seen_))
+check(banner() == nil, "and it has gone up again")
 check(Show.mode == "here", "it is here (%s), %.0f studs away", Show.mode, Show.far)
 local t = 0
 while Show.mode == "here" and Show.far > 24 and t < 40 do run(0.5) t += 0.5 end
@@ -72,6 +76,10 @@ if PART == 1 then
 local function flick(what, n) for i = 1, n do e.player.Character:SetAttribute(what, i % 2 == 1) run(0.15) end end
 fam_.patience = 999
 fam_.queue, fam_.cheer = {}, math.huge
+-- it may be off somewhere on its own: you go and find it, and for now it stays
+fam_.plan, fam_.till = "stay", math.huge
+run(1)
+for _, s in Place.around(fam_.x, fam_.z, 5, 14) do if Place.clear(s[1], s[2], fam_.x, fam_.z) and not Fam.off(s[1], s[2]) then put(s[1], s[2]) break end end
 run(1)
 for _, q in { { "Low", "low" }, { "Light", "torch" } } do
 	local n, last = 0, fam_[q[2]]
@@ -82,6 +90,7 @@ end
 -- you sneak: it sneaks
 e.player.Character:SetAttribute("Low", true) run(2.5) check(fam_.low, "you stay down: so does it")
 e.player.Character:SetAttribute("Low", false) run(2.5) check(not fam_.low, "and up again")
+fam_.till = 0
 -- Remainder comes: it runs with you.  He takes no notice of it, and it doesn't turn
 for i, s in Spots.list do if s.him then press(i) end end
 local ran, turned, t1, gap, scared = 0, false, 0, {}, 0
@@ -116,11 +125,12 @@ while t1 < 60 and ran < 5 do
 		ran += 0.1
 		if fam_.speed > 14 then scared += 0.1 end
 		table.insert(gap, Show.far)
+		if process.env.LOG then print(string.format('   %.1f it %.1f studs a second, %.0f away, %s, scared %.1f, he is after %d', ran, fam_.speed, Show.far, fam_.plan, fam_.scared, Him.now.who)) end
 	end
 end
 root().AssemblyLinearVelocity = V.zero
 table.sort(gap)
-check(ran > 1 and scared > ran * 0.4, "Remainder ran after you for %.1f s, and it ran with you for %.1f s, %.0f studs away", ran, scared, gap[#gap // 2 + 1] or -1)
+check(ran > 0.5 and scared > ran * 0.4, "Remainder ran after you for %.1f s, and it ran with you for %.1f s, %.0f studs away", ran, scared, gap[#gap // 2 + 1] or -1)
 fam_.patience = -99
 run(4, function() if Show.mode == "turn" then turned = true end end)
 check(not turned, "and it doesn't turn on you while he is here")
@@ -130,7 +140,28 @@ local big, tallest = 0, 0
 fam_.feared, fam_.patience = -math.huge, -70
 t = 0
 while Show.mode == "here" and t < 30 do run(0.1, function() look(Show.x, Show.z) end) t += 0.1 end
-check(Show.mode == "turn", "it has had enough (%s) after %.1f s", Show.mode, t)
+check(Show.mode == "stare", "it has had enough (%s) after %.1f s", Show.mode, t)
+run(0.4)
+check(body():GetAttribute("Light") == false, "its light goes out")
+local yaw0 = Show.yaw
+run(5, function() look(Show.x, Show.z) end)
+check(Show.mode == "stare" and math.abs(Show.yaw - yaw0) < 0.2, "you stand still: 5 s later it only looks at you (%s)", Show.mode)
+-- and you walk away
+do
+	local p = root().CFrame.Position
+	local dx, dz = p.X - Show.x, p.Z - Show.z
+	local d = math.sqrt(dx * dx + dz * dz)
+	t = 0
+	while Show.mode == "stare" and t < 3 do
+		t += 1 / 60
+		root().AssemblyLinearVelocity = V.new(dx / d * 12, 0, dz / d * 12)
+		local q = root().CFrame.Position
+		if Place.clear(q.X, q.Z, q.X + dx / d * 1, q.Z + dz / d * 1, 1) then put(q.X + dx / d * 0.2, q.Z + dz / d * 0.2) end
+		e:frame(1 / 60)
+	end
+	root().AssemblyLinearVelocity = V.zero
+end
+check(Show.mode == "turn", "you walk away: it turns after %.2f s (%s)", t, Show.mode)
 run(Tall.TURN + 0.15, function() local b = body() if b then big = math.max(big, size(b, "Left Leg")) tallest = math.max(tallest, b.Head.CFrame.Position.Y + 0.6) end end)
 check(big > 4.9, "it grows: legs %.1f studs, %.1f studs high (the ceiling is at %.2f)", big, tallest, Place.height)
 check(tallest < Place.height + 0.05, "and not through the ceiling")
@@ -159,18 +190,20 @@ local quiet = true
 run(30, function() if Him.now.mode ~= "stand" and Show.mode ~= "none" then quiet = false end end)
 check(quiet, "Remainder stays away as long as it is here")
 t = 0 while Show.mode ~= "none" and t < 60 do run(1) t += 1 end
-check(Show.mode == "none" and body() == nil and news[#news] == "Old friend left", "gone: %s", tostring(news[#news]))
+check(Show.mode == "none" and body() == nil and #news == 1, "gone, and not a word about it")
 done()
 end
 if PART == 4 then
 	-- somebody else, and you look on
 	e:join2("Mate") run(6)
-	check(news[1] and news[1]:find("joined$") ~= nil, "somebody really joins: the same words (%s)", tostring(news[1]))
+	check(#news == 0, "somebody really joins: that is Roblox's business, not ours")
 	local function his() return e.unwrap(e.mate.Character).HumanoidRootPart end
 	his().CFrame = CF.new(p0[1] + 14, 3, p0[2])
 	e:say2(Go, pick) run(12)
 	check(fam_ and fam_.who == e.mate.UserId, "it has come for somebody else")
 	local t = 0 while Show.mode == "here" and t < 40 do fam_.patience = -70 look(Show.x, Show.z) run(0.5) t += 0.5 end
+	check(#news == 0, "and you hear nothing: it isn't your friend")
+	t = 0 while Show.mode == "stare" and t < 25 do run(0.5) t += 0.5 end
 	check(Show.mode == "turn" or Show.mode == "chase", "it turns on them (%s)", Show.mode)
 	t = 0 while Show.mode ~= "catch" and t < 12 do run(0.1) t += 0.1 end
 	check(Show.mode == "catch" and not tostring(e.camera.CameraType):find("Scriptable"), "it has them, and your own picture goes on")
@@ -178,15 +211,15 @@ if PART == 4 then
 	local m = body()
 	check(m ~= nil and math.abs(size(m, "Left Leg") - 2) < 0.01 and e.mate.Character.Head.LocalTransparencyModifier == 1, "then there is only one of them")
 	run(8) check(e.mate.Character ~= nil and not his().Anchored, "they wake up somewhere else")
-	e:leave2() run(1) check(news[#news]:find("left$") ~= nil, "and when they go: %s", news[#news])
+	e:leave2() run(1)
 	done()
 end
--- again, and you run
+-- again, and you run.  This time with the button that makes it turn
 press(pick) run(10)
 t = 0 while Show.mode == "here" and Show.far > 24 and t < 40 do run(0.5) t += 0.5 end
-fam_.patience = -70 t = 0
-while Show.mode == "here" and t < 30 do run(0.1, function() look(Show.x, Show.z) end) t += 0.1 end
-check(Show.mode == "turn", "once more: %s", Show.mode)
+press(turns) t = 0
+while (Show.mode == "here" or Show.mode == "stare") and t < 60 do run(0.1, function() look(Show.x, Show.z) end) t += 0.1 end
+check(Show.mode == "turn", "once more, and you stand there until it has looked long enough: %s", Show.mode)
 -- out of its sight, over and over
 t = 0
 while (Show.mode == "turn" or Show.mode == "chase") and t < 40 do

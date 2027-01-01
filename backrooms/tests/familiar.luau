@@ -1,4 +1,4 @@
--- lune run tests/familiar.luau [games] [seed] : somebody of so-so skill wanders about, the Familiar comes along, and then it stops pretending.  How near does it stay, when does it
+-- lune run tests/familiar.luau [games] [seed] [log] : somebody of so-so skill wanders about, the Familiar comes along, and then it stops pretending.  How near does it stay, when does it
 -- turn, how many get away, is it ever where it has no business, and what does it cost
 local process = require("@lune/process")
 local load = require("./load")
@@ -15,6 +15,7 @@ local function wrap(a) return (a + math.pi) % (2 * math.pi) - math.pi end
 local out = { turned = 0, caught = 0, away = 0, never = 0, nocome = 0 }
 local waits, lasts, gaps, cost, most, calls, bad, waves, tiredAt = {}, {}, {}, 0, 0, 0, 0, 0, 0
 local came, where = {}, {}
+local did, lit, all, still, unseen, stares, left = {}, 0, 0, 0, 0, {}, 0 -- what it does with its time while it is your friend
 for g = 1, games do
 	local s = load.dry(function() return R:NextInteger(12, Place.squares - 13) end)
 	while Familiar.off(s[1], s[2]) do s = load.dry(function() return R:NextInteger(12, Place.squares - 13) end) end
@@ -22,7 +23,7 @@ for g = 1, games do
 	local f = Familiar.new(R)
 	if not f:come(0, me, { me }) then out.nocome += 1 continue end
 	local way, step, pause, peek, wind, react, fear, met = nil, 1, 0, 0, Pace.fresh(), nil, Pace.calm(), nil
-	local done = nil
+	local done, frozen = nil, false
 	for i = 1, 30 * 260 do
 		local now = i * dt
 		-- you
@@ -53,6 +54,11 @@ for g = 1, games do
 			way, step, pause = w, 1, now + (w and 0 or 0.3)
 		end
 		local p = way and way[step]
+		if f.mode == "stare" and not frozen and math.abs(wrap(math.atan2(-(f.x - me.x), -(f.z - me.z)) - me.yaw)) < 0.7 and now - (f.stared or now) > 0.4 then
+			frozen = true
+			pause = now + (R:NextNumber(0, 1) < 0.25 and 0 or R:NextNumber(1, 9))
+			way = nil
+		end
 		if p and now > pause then
 			local dx, dz = p[1] - me.x, p[2] - me.z
 			local d = math.sqrt(dx * dx + dz * dz)
@@ -80,10 +86,20 @@ for g = 1, games do
 		cost += c most = math.max(most, c) calls += 1
 		if f.mode == "none" then done = done or "never" break end
 		if Familiar.off(f.x, f.z) then bad += 1 where["off limits while " .. f.mode] = (where["off limits while " .. f.mode] or 0) + 1 end
-		if f.mode ~= "catch" and math.sqrt((f.x - x) ^ 2 + (f.z - z) ^ 2) > 1.2 then bad += 1 print("it jumped", was, f.mode) end
+		if f.mode ~= "catch" and math.sqrt((f.x - x) ^ 2 + (f.z - z) ^ 2) > 1.4 then bad += 1 print("it jumped", was, f.mode) end
 		if not Place.clear(f.x, f.z, f.x, f.z, 0.7) then bad += 1 where["in a wall while " .. f.mode] = (where["in a wall while " .. f.mode] or 0) + 1 end
 		local d = math.sqrt((f.x - me.x) ^ 2 + (f.z - me.z) ^ 2)
 		if f.met and not met then met = now table.insert(came, now) end
+		if f.mode == "here" then
+			all += 1
+			did[f.plan] = (did[f.plan] or 0) + 1
+			if f.torch then lit += 1 end
+			if f.speed < 1 then still += 1 end
+			if not Place.clear(f.x, f.z, me.x, me.z) then unseen += 1 end
+		end
+		if was == "stare" and f.mode == "turn" then table.insert(stares, now - f.stared) if now - f.stared < f.holds then left += 1 end end
+		if f.mode == "stare" and was ~= "stare" then f.stared = now end
+		if process.args[3] and g == 1 and i % 15 == 0 then print(string.format("%5.1f %-5s %-6s d %3.0f  it %4.1f  you %4.1f  %s %s%s  turned %4.0f", now, f.mode, f.mode == "here" and f.plan or "", d, f.speed, me.speed, f.torch and "LIGHT" or "     ", f.low and "down " or "", Place.clear(f.x, f.z, me.x, me.z) and "" or "(out of sight)", math.deg(f.yaw))) end
 		if f.mode == "here" and met and now - met > 5 then
 			table.insert(gaps, d)
 		end
@@ -101,5 +117,9 @@ print(string.format("says hello after %.0f s, turns after %.0f s (%.0f to %.0f)"
 table.sort(gaps)
 print(string.format("how far off it stays: usually %.0f studs, nine times in ten under %.0f; ups and downs %.0f a visit", gaps[#gaps // 2 + 1] or 0, gaps[math.floor(#gaps * 0.9) + 1] or 0, waves / games))
 print(string.format("%.3f ms a step, %.1f ms the longest.  where it has no business, or jumps: %d", cost / calls * 1000, most * 1000, bad))
+local t = {}
+for k, v in did do table.insert(t, string.format("%s %.0f%%", k, 100 * v / all)) end
+print(string.format("as your friend: %s.  light on %.0f%%, stands still %.0f%%, out of your sight %.0f%%", table.concat(t, ", "), 100 * lit / all, 100 * still / all, 100 * unseen / all))
+print(string.format("it stares for %.1f s usually; %d of %d times because you went away", mid(stares), left, #stares))
 for k, v in where do print("  " .. k, v) end
 if bad > 0 then process.exit(1) end

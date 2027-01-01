@@ -7,7 +7,7 @@ Screen.button = nil :: TextButton?
 Screen.light = nil :: TextButton? -- your flashlight
 Screen.low = nil :: TextButton? -- on your knees
 Screen.leans = {} :: { [number]: TextButton } -- round the corner: -1 to the left, 1 to the right
-local news: TextLabel -- who has come in, and who has gone
+local banner: Frame? = nil -- somebody you know has come in (Screen.joined)
 local wind: Frame, left: Frame -- your breath, a thin line at the bottom
 
 local function text(parent: Instance, size: number, at: UDim2, words: string): TextLabel
@@ -101,11 +101,6 @@ function Screen.load(touch: boolean)
 	left.BackgroundColor3, left.BackgroundTransparency, left.BorderSizePixel = Color3.new(1, 1, 1), 1, 0
 	left.Parent = wind
 	wind.Parent = gui
-	news = text(gui, 16, UDim2.new(0.5, 0, 1, -58), "")
-	news.AnchorPoint = Vector2.new(0.5, 1)
-	news.Size = UDim2.fromOffset(420, 24)
-	news.TextXAlignment = Enum.TextXAlignment.Center
-	news.TextTransparency = 1
 	black = cover("Black", Color3.new(0, 0, 0), 20)
 	blue = cover("Blue", Color3.fromRGB(12, 22, 190), 30)
 	local n = text(blue, 46, UDim2.fromScale(0.5, 0.5), "NO SIGNAL")
@@ -149,16 +144,63 @@ function Screen.play(on: boolean)
 	wind.Visible = on
 end
 local told = 0
-function Screen.news(words: string)
+-- what Roblox shows when a friend of yours comes in: a dark banner that drops in at the top, with their face in a green ring.  The same size, colours and place, measured
+-- on the pictures in Roblox's own announcement.  name: what they are called.  id: whose face
+function Screen.joined(name: string, id: number)
 	told += 1
 	local mine = told
-	news.Text, news.TextTransparency = words, 0.2
-	task.delay(4.5, function()
-		for i = 1, 20 do
-			if told ~= mine then return end
-			news.TextTransparency = 0.2 + 0.04 * i
-			task.wait(0.04)
+	if banner then banner:Destroy() end
+	local image = ""
+	pcall(function() image = Players:GetUserThumbnailAsync(math.max(1, id), Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size100x100) end)
+	if told ~= mine then return end
+	local wide = math.min(400, gui.AbsoluteSize.X - 72)
+	local m = Instance.new("Frame")
+	m.Name = "Joined"
+	m.AnchorPoint, m.Position = Vector2.new(0.5, 0), UDim2.new(0.5, 0, 0, -90)
+	m.Size = UDim2.fromOffset(wide, 64)
+	m.BackgroundColor3, m.BorderSizePixel, m.ZIndex = Color3.fromRGB(57, 59, 61), 0, 60
+	local function corner(of: Instance, r: UDim)
+		local c = Instance.new("UICorner")
+		c.CornerRadius = r
+		c.Parent = of
+	end
+	corner(m, UDim.new(0, 8))
+	local face = Instance.new("ImageLabel")
+	face.AnchorPoint, face.Position, face.Size = Vector2.new(0, 0.5), UDim2.new(0, 14, 0.5, 0), UDim2.fromOffset(34, 34)
+	face.BackgroundColor3, face.BorderSizePixel, face.ZIndex = Color3.fromRGB(78, 81, 84), 0, 61
+	face.Image = image
+	corner(face, UDim.new(0.5, 0))
+	local ring = Instance.new("UIStroke")
+	ring.Color, ring.Thickness = Color3.fromRGB(0, 176, 111), 2
+	ring.Parent = face
+	face.Parent = m
+	local t = Instance.new("TextLabel")
+	t.BackgroundTransparency, t.ZIndex = 1, 61
+	t.Position, t.Size = UDim2.fromOffset(62, 0), UDim2.new(1, -74, 1, 0)
+	t.Font, t.TextSize, t.TextColor3 = Enum.Font.BuilderSansMedium, 20, Color3.new(1, 1, 1)
+	t.TextXAlignment, t.TextYAlignment, t.TextWrapped = Enum.TextXAlignment.Left, Enum.TextYAlignment.Center, true
+	t.Text = name .. " has joined the experience"
+	t.Parent = m
+	m.Parent = gui
+	banner = m
+	-- a long name takes two lines
+	if t.TextBounds.X > wide - 74 or t.TextBounds.Y > 24 then m.Size = UDim2.fromOffset(wide, 78) end
+	task.spawn(function()
+		-- in: a little too far and back.  Out: the way it came
+		for _, leg in { { 0.38, -90, 12, 1.1 }, { 0.3, 12, -90, 0 } } do
+			local t0 = os.clock()
+			while banner == m do
+				local u = math.clamp((os.clock() - t0) / leg[1], 0, 1)
+				local v = u - 1
+				local k = leg[4] > 0 and 1 + (leg[4] + 1) * v ^ 3 + leg[4] * v ^ 2 or u * u
+				m.Position = UDim2.new(0.5, 0, 0, leg[2] + (leg[3] - leg[2]) * k)
+				if u >= 1 then break end
+				task.wait()
+			end
+			if leg[3] > 0 then task.wait(5) end
 		end
+		if banner == m then banner = nil end
+		m:Destroy()
 	end)
 end
 function Screen.tape(n: number) tape.Text = "Tape " .. n end

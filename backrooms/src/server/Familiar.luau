@@ -1,7 +1,9 @@
 --!strict
--- The Familiar: now and then somebody you know joins.  They walk up to you, duck up and down and flick their light the way people do when they mean well, and come along:
--- behind you, next to you, a little ahead.  They answer when you do it.  They sneak when you sneak, and when Remainder comes they run with you.  You can stand as near as you like.
--- It only waits.  After a minute or so it looks for the worst moment for you (Familiar:chance) and stops pretending (Tall): far too tall, and as fast as you.
+-- The Familiar: now and then somebody you know joins.  They find you, duck up and down and flick their light the way people do when they mean well, and then they play:
+-- they go along with you for a bit, stop to look at something, wander off on their own, and come running after you.  They have two thumbs like anybody on a phone: one
+-- turns the picture in swipes, the other holds the stick (eyes, go).  They answer when you wave, sneak when you sneak, and when Remainder comes they run with you.
+-- You can stand as near as you like.  After a minute or so it walks up to you, its light goes out, and it only stands there and looks at you (stare).
+-- Stand still and it goes on looking.  Walk or run away and it stops pretending that very moment (Tall): far too tall, and as fast as you.
 -- It gives up after a while, is your friend again, and walks away as if nothing had happened.  There is never more than one, and it never turns on you while Remainder is here (Main).
 local Storage = script.Parent.Parent:FindFirstChild("ReplicatedStorage") or game:GetService("ReplicatedStorage")
 local Shared = Storage:WaitForChild("Shared")
@@ -18,14 +20,17 @@ Familiar.FIRST = 300 -- seconds somebody has to have been here before it comes f
 Familiar.AGAIN = { 330, 560 } -- and from one visit to the next
 Familiar.PATIENCE = { 40, 90 } -- seconds near you until it has had enough
 local FROM, TO = 58, 118 -- how far from you it comes in, out of everybody's sight
-local GAP = { 6, 13 } -- how far behind you it stays
+local NEAR, LAG = { 4, 9 }, { 10, 21 } -- how near it comes when it goes along with you, and how far you get before it bothers to follow
 local ROOM = 3.1 -- two people can't stand in the same place
 local WORST, LESS = 2.3, 45 -- how bad your moment has to be (chance).  Every second it asks for less, and after so many of them it takes any
+local HOLDS = { 11, 19 } -- seconds it can stand and look at you, as long as you stay where you are
+local SEEN = 0.75 -- and so long at least, or you would never know what you did wrong
 local AFTER = 14 -- seconds after Remainder has gone before it may turn on you
 local CHASE = 25 -- seconds
 local KNOWS = 1.8 -- it still knows where you are, so long after it has lost sight of you
-local LOST = 6.5 -- and it gives up after that long without seeing you
+local LOST = 5.8 -- and it gives up after that long without seeing you
 local LOOKS = 0.62 -- radians off the middle of your picture: it is in it
+local DIM = 0.5 -- darker than this nobody walks about without a light
 local TWICE = 1.7 -- seconds: that often in that time, and it was meant for somebody
 local ALONE = 12 -- seconds you are somewhere it doesn't go, and it leaves
 -- it has nothing to do in these, and the pool rooms
@@ -48,10 +53,15 @@ function Familiar.new(random: any)
 		random = random, mode = "none", since = 0, count = 0, who = 0, x = 0, z = 0, yaw = 0, pitch = 0, speed = 0, low = false, torch = false, late = -math.huge, -- late: when the last one went
 		way = nil :: { { number } }?, step = 1, goal = 0, stuck = 0,
 		dir = 0, -- which way it goes; yaw is which way it looks
-		patience = 0, away = 0, met = nil :: number?, gap = 10, going = true, seen = 0,
-		role = "behind", part = 0, side = 1, glance = 0, glances = false, calm = 0, -- where it walks, until when, and what it looks at meanwhile
+		patience = 0, away = 0, met = nil :: number?, seen = 0, calm = 0,
+		-- what it is up to, since when, until when, and what it did before that
+		plan = "stay", from = 0, till = 0, last = "", going = false, near = 6, lag = 14, role = "behind", side = 1, glance = 0, glances = false, hurry = false,
+		swipe = nil :: any, rest = 0, -- the thumb that looks
+		wind = Pace.fresh(),
 		fled = nil :: number?, threat = nil :: Threat?, feared = -math.huge, scared = 0, cheer = 0,
-		gaze = 0, tip = 0, look = 0, stroll = 0, queue = {} :: { any }, hers = { low = false, torch = false, lows = {} :: { number }, torches = {} :: { number }, since = 0 }, dark = 0, lit = 1, gloom = 0,
+		gaze = 0, tip = 0, look = 0, you = false, stroll = 0, queue = {} :: { any }, hers = { low = false, torch = false, lows = {} :: { number }, torches = {} :: { number }, since = 0 },
+		dark = 0, lit = 1, gloom = 0, bulb = true, flip = 0, slow = 1, -- its light: does it want it on, and until when
+		close = 0, leaves = 0, holds = 15, -- while it stares
 		kx = 0, kz = 0, vx = nil :: number?, vz = 0, saw = 0, chases = 0, at = nil :: any, wears = 0, -- wears: whose body it has taken, 0 your friend's
 	}, Familiar)
 end
@@ -84,11 +94,17 @@ function Familiar:come(now: number, t: Person, people: { Person }): boolean
 		self.way, self.step, self.goal = way, 1, now + 2
 		self.who, self.yaw, self.pitch, self.speed = t.id, toward(way[1][1] - s[1], way[1][2] - s[2]), 0, 0
 		self.dir = self.yaw
-		self.low, self.torch, self.patience, self.away, self.met = false, false, self.random:NextNumber(Familiar.PATIENCE[1], Familiar.PATIENCE[2]), 0, nil
-		self.gap, self.going, self.seen, self.chases, self.wears = self.random:NextNumber(GAP[1], GAP[2]), true, 0, 0, 0
-		self.look, self.stroll, self.gloom, self.dark, self.stuck, self.at = 0, 0, 0, 0, 0, nil
-		self.role, self.part, self.glance, self.scared, self.cheer, self.calm, self.feared = "behind", 0, 0, 0, now + 30, 0, -math.huge
+		local r = self.random
+		self.low, self.patience, self.away, self.met = false, r:NextNumber(Familiar.PATIENCE[1], Familiar.PATIENCE[2]), 0, nil
+		self.seen, self.chases, self.wears, self.look, self.stroll, self.gloom, self.dark, self.stuck, self.at = 0, 0, 0, 0, 0, 0, 0, 0, nil
+		self.scared, self.cheer, self.calm, self.feared = 0, now + 30, 0, -math.huge
 		self.queue, self.hers = {}, { low = t.low, torch = t.torch, lows = {}, torches = {}, since = now }
+		self.swipe, self.rest, self.wind = nil, 0, Pace.fresh()
+		-- almost everybody has their light on in here
+		self.bulb, self.flip = true, now + r:NextNumber(20, 45)
+		self.torch = self.bulb
+		-- it has just come in and doesn't know where it is
+		self:set("stay", now, r:NextNumber(1, 2.6))
 		return true
 	end
 	return false
@@ -98,6 +114,65 @@ function Familiar:gone(now: number)
 	if self.mode == "none" then return end
 	self:enter("none", now)
 	self.late = now
+end
+
+-- THE THUMBS.  The picture turns in swipes: off quickly, out slowly, a bit too far or not far enough, and then the thumb comes back.  slack: how far off it may be
+function Familiar:eyes(now: number, yaw: number, pitch: number, slack: number)
+	local r, s = self.random, self.swipe
+	if s then
+		local u = math.clamp((now - s.at) / s.long, 0, 1)
+		local k = 1 - (1 - u) ^ 2.5
+		self.yaw, self.pitch = wrap(s.yaw + s.dy * k), s.pitch + s.dp * k
+		if u >= 1 then self.swipe, self.rest = nil, now + r:NextNumber(0.03, 0.3) end
+		return
+	end
+	local dy, dp = wrap(yaw - self.yaw), pitch - self.pitch
+	if now < self.rest or math.abs(dy) < slack and math.abs(dp) < slack * 1.5 then return end
+	dy = math.clamp(dy * r:NextNumber(0.86, 1.09), -2.1, 2.1)
+	self.swipe = { at = now, long = 0.13 + 0.15 * math.abs(dy) + r:NextNumber(0, 0.12), yaw = self.yaw, pitch = self.pitch, dy = dy, dp = dp * r:NextNumber(0.6, 1) }
+end
+-- and the stick is all the way over or not at all.  run: it wants to run.  look: what it looks at meanwhile, if not where it goes.  false: it is there
+function Familiar:go(now: number, dt: number, run: boolean, look: number?): boolean
+	local way = self.way
+	local p = way and way[self.step]
+	while p and self.step < #(way :: any) and (p[1] - self.x) ^ 2 + (p[2] - self.z) ^ 2 < 1.7 * 1.7 do
+		self.step += 1
+		p = (way :: any)[self.step]
+	end
+	if not p or (p[1] - self.x) ^ 2 + (p[2] - self.z) ^ 2 < 1 then
+		self:stand(dt)
+		return false
+	end
+	-- you look where you are about to go, not at the next corner of some plan
+	local left, lx, lz, i = 9, self.x, self.z, self.step
+	while i <= #(way :: any) do
+		local q = (way :: any)[i]
+		local d = math.sqrt((q[1] - lx) ^ 2 + (q[2] - lz) ^ 2)
+		if d >= left then
+			lx, lz = lx + (q[1] - lx) / d * left, lz + (q[2] - lz) / d * left
+			break
+		end
+		left, lx, lz, i = left - d, q[1], q[2], i + 1
+	end
+	if (lx - self.x) ^ 2 + (lz - self.z) ^ 2 < 9 then lx, lz = p[1], p[2] end
+	self:eyes(now, look or toward(lx - self.x, lz - self.z), look and 0 or -0.06, look and 0.16 or 0.2)
+	local want = toward(p[1] - self.x, p[2] - self.z) + 0.1 * math.sin(now * 2.3) * math.sin(now * 0.9 + 1)
+	local err = wrap(want - self.dir)
+	if self.speed < 1.5 then self.dir, err = self.dir + err, 0 end
+	self.dir = wrap(self.dir + math.clamp(err, -11 * dt, 11 * dt))
+	-- nobody runs sideways for long, and not without breath
+	run = run and not self.low and math.abs(wrap(self.dir - self.yaw)) < 1.2
+	local can = Pace.breathe(self.wind, dt, run, false)
+	local speed = self.low and Pace.crouch or run and (can and Pace.run or Pace.jog) or Pace.walk
+	self.speed += (speed * math.clamp(1.15 - math.abs(err) * 0.5, 0.35, 1) - self.speed) * (1 - math.exp(-dt * 13))
+	return self:move(dt)
+end
+-- what it is going to do next
+function Familiar:set(plan: string, now: number, long: number)
+	if plan ~= self.plan then self.last = self.plan end
+	self.plan, self.from, self.till = plan, now, now + long
+	self.way, self.goal, self.going, self.stroll, self.look = nil, 0, false, 0, 0
+	self.near, self.lag = self.random:NextNumber(NEAR[1], NEAR[2]), self.random:NextNumber(LAG[1], LAG[2])
 end
 
 -- a stretch of the way.  eyes: what it looks at meanwhile, if not where it goes.  false: it is there
@@ -121,6 +196,10 @@ function Familiar:walk(dt: number, speed: number, rate: number, eyes: number?): 
 	self.pitch += (-0.04 - self.pitch) * (1 - math.exp(-dt * 3))
 	local want = speed * math.clamp(math.cos(err) * 1.2, 0.15, 1)
 	self.speed += (want - self.speed) * (1 - math.exp(-dt * 7))
+	return self:move(dt)
+end
+-- as fast as it goes, the way it goes.  Doors open in front of it
+function Familiar:move(dt: number): boolean
 	local sx, sz = -math.sin(self.dir), -math.cos(self.dir)
 	local far = 2.6 + self.speed * 0.06
 	local b = Place.gate(self.x, self.z, self.x + sx * far, self.z + sz * far)
@@ -139,7 +218,7 @@ function Familiar:walk(dt: number, speed: number, rate: number, eyes: number?): 
 	return true
 end
 function Familiar:stand(dt: number)
-	self.speed = self.speed < 0.3 and 0 or self.speed * math.exp(-dt * 11)
+	self.speed = self.speed < 0.3 and 0 or self.speed * math.exp(-dt * 15)
 	if self.speed > 0 then
 		self.x, self.z = Place.dry(Place.push(self.x - math.sin(self.dir) * self.speed * dt, self.z - math.cos(self.dir) * self.speed * dt, Place.girth - 0.15))
 	end
@@ -209,8 +288,8 @@ function Familiar:answer(now: number, t: Person, sees: boolean)
 			table.clear(h.torches)
 			table.clear(self.queue)
 			self:wave(now + r:NextNumber(0.35, 0.8), "torch")
-		elseif sees and #self.queue == 0 then
-			table.insert(self.queue, { at = now + r:NextNumber(0.9, 1.9), torch = t.torch })
+		elseif sees and #self.queue == 0 and self.lit >= DIM and r:NextNumber(0, 1) < 0.5 then
+			self.bulb, self.flip = t.torch, now + r:NextNumber(12, 30)
 		end
 	end
 	-- you stay down: so does it
@@ -255,7 +334,10 @@ function Familiar:here(now: number, dt: number, people: { Person })
 		local hx, hz = he.x - self.x, he.z - self.z
 		local near = hx * hx + hz * hz < 75 * 75 and sight(self, he)
 		if near or he.after == t.id then
-			if self.scared == 0 then self.stroll, self.goal = 0, 0 end
+			if self.scared == 0 then
+				self:set("with", now, 30)
+				self.swipe = nil
+			end
 			self.scared, self.fled = self.scared + dt, now
 		elseif now - (self.fled or 0) > 2.5 then
 			self.scared = 0
@@ -272,15 +354,16 @@ function Familiar:here(now: number, dt: number, people: { Person })
 			-- and now and then a look over its shoulder
 			if now > self.glance then self.glance, self.glances = now + (self.glances and r:NextNumber(1.3, 2.6) or 0.45), not self.glances end
 			local eyes = self.glances and near and toward(hx, hz) or nil
-			local v = math.max(0.01, t.speed)
+			self.wind.left, self.wind.dry = math.max(self.wind.left, 0.2), false
 			if t.speed > 6 or he.after == t.id and d > 9 then
 				-- with you, half a step to the side
+				local v = math.max(0.01, t.speed)
 				local ux, uz = (t.vx or 0) / v, (t.vz or 0) / v
 				local x, z = t.x + ux * 5 - uz * 4 * self.side, t.z + uz * 5 + ux * 4 * self.side
 				if t.speed < 6 or not Place.walks(t.x, t.z, x, z) then x, z = t.x, t.z end
 				self.goal, self.stroll = math.min(self.goal, now + 0.25), 0
 				self:to(x, z, now, 0.25)
-				self:walk(dt, math.clamp(t.speed + (d - 5) * 0.7, Pace.walk, Pace.run + Pace.RUSH), 9, eyes)
+				self:walk(dt, math.clamp(t.speed + (d - 5) * 0.7, d > 9 and Pace.run or Pace.walk, Pace.run + Pace.RUSH), 9, eyes)
 			else
 				-- you just stand there: away from him, and it wants you to come
 				if now > self.stroll then
@@ -297,8 +380,8 @@ function Familiar:here(now: number, dt: number, people: { Person })
 						self:to(pick[1], pick[2], now, 99)
 					end
 				end
-				if not self:walk(dt, Pace.run, 9, eyes) then
-					self:face(dt, at, 0, 8)
+				if not self:go(now, dt, true, eyes) then
+					self:eyes(now, at, 0, 0.1)
 					if sees and now > self.cheer - 12 then self:wave(now, "torch") end
 					self:answer(now, t, sees)
 				end
@@ -309,30 +392,25 @@ function Familiar:here(now: number, dt: number, people: { Person })
 		self.scared = 0
 	end
 
-	if d < 62 then self.patience -= dt end
-	if not he and now - self.feared > AFTER and sees and d < 30 and self.patience < 0 and not off(t.x, t.z) and #self.queue == 0 then
-		if now > self.calm then
-			self.calm = now + 0.4
-			if self:chance(t, people, d) > WORST * (1 + self.patience / LESS) then self:turn(t, now) return end
+	if self.met and d < 80 then self.patience -= dt end
+	if self.patience < -120 then self:enter("leave", now) return end
+	-- it has had enough, and this is a bad moment for you: it comes up to you
+	if self.plan ~= "come" and not he and now - self.feared > AFTER and sees and d < 34 and self.patience < 0 and #self.queue == 0 and now > self.calm then
+		self.calm = now + 0.4
+		if self:chance(t, people, d) > WORST * (1 + self.patience / LESS) then
+			self:set("come", now, 15)
+			self.near = math.clamp(d * 0.6, 5, r:NextNumber(8, 12))
 		end
 	end
-	if self.patience < -120 then self:enter("leave", now) return end
 
 	self:answer(now, t, sees)
-	-- it can't see in the dark any better than you, or so it looks
-	if now > self.dark then self.dark, self.lit = now + 0.4, Power.level(self.x, self.z) end
-	self.gloom = (self.lit < 0.3) ~= self.torch and self.gloom + dt or 0
-	if #self.queue == 0 and self.gloom > (self.torch and 7 or 1.6) and not (self.torch and t.torch) then self.torch, self.gloom = not self.torch, 0 end
+	self:lamp(now, dt)
 
 	-- hello
 	if not self.met and sees and d < 22 then
-		self.met, self.going = now, false
-		self:wave(now + 0.6, "both")
-	end
-	if self.met and now - self.met < 2.6 then
-		self:stand(dt)
-		self:face(dt, at, 0, 8)
-		return
+		self.met = now
+		self:set("stay", now, r:NextNumber(2.4, 3.6))
+		self:wave(now + 0.5, "both")
 	end
 	-- two people can't stand in the same place: it makes room
 	if d < ROOM then
@@ -341,75 +419,242 @@ function Familiar:here(now: number, dt: number, people: { Person })
 		local k = math.min(1, 15 * dt / math.max(0.01, far))
 		self.x, self.z = self.x + (x - self.x) * k, self.z + (z - self.z) * k
 	end
+	if #self.queue > 0 then
+		-- this is for you
+		self:stand(dt)
+		self:eyes(now, at, 0, 0.1)
+		return
+	end
 
-	-- WHERE IT WALKS: behind you, next to you, or a little ahead, and after a while somewhere else
-	if now > self.part then
-		self.part = now + r:NextNumber(7, 18)
-		local n = r:NextNumber(0, 1)
-		self.role, self.side = n < 0.45 and "behind" or n < 0.8 and "beside" or "ahead", r:NextNumber(0, 1) < 0.5 and -1 or 1
-		self.gap = r:NextNumber(GAP[1], GAP[2])
+	local plan = self.plan
+	if plan == "come" then
+		-- up to you, and best of all so that you walk towards it: while you walk it gets ahead of you first.  Then its light goes out
+		local v = math.max(0.01, t.speed)
+		local ux, uz = (t.vx or 0) / v, (t.vz or 0) / v
+		local away = (ux * dx + uz * dz) / d * t.speed
+		local there = d <= self.near and sees
+		if not sees and now - self.from > 9 or now > self.till and not there then
+			self:set("with", now, 8)
+			self.calm = now + 6
+		elseif there and away < 1.5 and (self.seen > 0.3 or self.patience < -60) then
+			self.low, self.torch = false, false
+			self.close, self.leaves, self.holds = d, 0, r:NextNumber(HOLDS[1], HOLDS[2])
+			self.swipe = nil
+			self:enter("stare", now)
+		elseif t.speed > 3 and away > -2 then
+			-- past you, where there is room for it.  Until then it trots along
+			local far = Place.reach(t.x, t.z, ux, uz, 22) - 2.5
+			self.goal = math.min(self.goal, now + 0.3)
+			if far > 11 then
+				local x, z = t.x + ux * far - uz * 3.4 * self.side, t.z + uz * far + ux * 3.4 * self.side
+				if not Place.walks(t.x, t.z, x, z) then x, z = t.x + ux * far, t.z + uz * far end
+				self:to(x, z, now, 0.3)
+				self:go(now, dt, true)
+			elseif d < 6 then
+				self:stand(dt)
+				self:eyes(now, at, 0, 0.12)
+			else
+				self:to(t.x, t.z, now, 0.3)
+				self:go(now, dt, d > 15)
+			end
+		elseif there then
+			self:stand(dt)
+			self:eyes(now, at, 0, 0.06)
+		else
+			self.goal = math.min(self.goal, now + 0.3)
+			self:to(t.x, t.z, now, 0.3)
+			self:go(now, dt, d > 26, at)
+		end
+		return
 	end
-	if now > self.glance then
-		self.glances = not self.glances
-		self.glance = now + (self.glances and r:NextNumber(0.6, 1.7) or r:NextNumber(1.5, 5))
-	end
-	local v = math.max(0.01, t.speed)
 	local moving = t.speed > 3
-	local x, z, near = t.x, t.z, self.gap
+	if now > self.till or plan ~= "with" and (d > 75 or not self.met and plan ~= "stay") then
+		self:next(now, t, d, moving)
+		plan = self.plan
+	end
+	if plan == "with" then self:with(now, dt, t, d, at, sees, moving)
+	elseif plan == "stay" then self:stop(now, dt, t, at)
+	elseif not self:go(now, dt, self.hurry) then
+		-- it is where it wanted to be
+		if plan == "circle" then self.till = 0 return end
+		self:stop(now, dt, t, at)
+		if self.till > now + 20 then self.till = now + (plan == "look" and r:NextNumber(1.4, 3.6) or r:NextNumber(1.2, 5)) end
+	end
+end
+
+-- its light.  In the dark it has it on, like everybody; where there is light it can't make up its mind
+function Familiar:lamp(now: number, dt: number)
+	local r = self.random
+	if now > self.dark then self.dark, self.lit = now + 0.4, Power.level(self.x, self.z) end
+	if now > self.flip then
+		self.bulb = not self.bulb
+		self.flip = now + (self.bulb and r:NextNumber(18, 45) or r:NextNumber(5, 12))
+	end
+	if #self.queue > 0 then return end
+	local want = self.bulb or self.lit < DIM
+	if want == self.torch then
+		self.gloom, self.slow = 0, r:NextNumber(0.3, 1.3)
+	else
+		self.gloom += dt
+		if self.gloom > self.slow then self.torch = want end
+	end
+end
+
+-- WHAT NOW.  Nobody walks behind you all the time
+function Familiar:next(now: number, t: Person, d: number, moving: boolean)
+	local r = self.random
+	if not self.met or d > 48 or self.plan ~= "with" and moving and d > 26 then
+		self:set("with", now, r:NextNumber(7, 15))
+		return
+	end
+	local list = moving and { with = 3.4, roam = 2.4, look = 1.8, stay = 1.4, circle = 0 } or { with = 1, roam = 3, look = 2.4, stay = 2, circle = d < 15 and 0.9 or 0 }
+	list[self.plan] = 0
+	if self.last ~= "with" and list[self.last] then list[self.last] *= 0.4 end
+	local sum = 0
+	for _, n in { "with", "roam", "look", "stay", "circle" } do sum += list[n] end
+	local pick, n = "with", r:NextNumber(0, sum)
+	for _, k in { "with", "roam", "look", "stay", "circle" } do
+		n -= list[k]
+		if n <= 0 then pick = k break end
+	end
+	local way: { { number } }? = nil
+	if pick == "roam" then
+		-- off on its own, somewhere you can't see it best of all
+		local spots, best = Place.around(self.x, self.z, 20, 62), -math.huge
+		for _ = 1, 10 do
+			local s = spots[r:NextInteger(1, math.max(1, #spots))]
+			if not s or off(s[1], s[2]) then continue end
+			local far = math.sqrt((s[1] - t.x) ^ 2 + (s[2] - t.z) ^ 2)
+			if far > 70 then continue end
+			local score = (Place.clear(s[1], s[2], t.x, t.z) and 0 or 1.2) + r:NextNumber(0, 1)
+			if score > best then
+				local w, long = Place.way(self.x, self.z, s[1], s[2])
+				if w and long < 110 then best, way = score, w end
+			end
+		end
+	elseif pick == "look" then
+		-- a wall, a corner, whatever is there
+		for _ = 1, 9 do
+			local a = r:NextNumber(0, 2 * math.pi)
+			local far = Place.reach(self.x, self.z, math.sin(a), math.cos(a), 24)
+			local x, z = self.x + math.sin(a) * (far - 2.8), self.z + math.cos(a) * (far - 2.8)
+			if far > 7 and far < 23 and not off(x, z) and Place.walks(self.x, self.z, x, z) then
+				way, self.gaze, self.you = { { x, z } }, toward(math.sin(a), math.cos(a)), false
+				break
+			end
+		end
+	elseif pick == "circle" then
+		-- round you, because it can
+		local a0, radius, turn = math.atan2(self.x - t.x, self.z - t.z), r:NextNumber(4.6, 6.5), r:NextNumber(0, 1) < 0.5 and -1 or 1
+		local w, x, z = {}, self.x, self.z
+		for i = 1, r:NextInteger(7, 13) do
+			local a = a0 + turn * i * 0.75
+			local nx, nz = t.x + math.sin(a) * radius, t.z + math.cos(a) * radius
+			if off(nx, nz) or not Place.walks(x, z, nx, nz) then break end
+			table.insert(w, { nx, nz })
+			x, z = nx, nz
+		end
+		if #w > 5 then way = w end
+	end
+	if pick == "with" then
+		self:set("with", now, moving and r:NextNumber(6, 16) or r:NextNumber(3, 7))
+	elseif not way then
+		self:set("stay", now, r:NextNumber(1.6, moving and 4 or 7))
+	else
+		local gaze = self.gaze
+		self:set(pick, now, 32)
+		self.way, self.step, self.hurry = way, 1, pick == "circle" or r:NextNumber(0, 1) < 0.35
+		if pick == "look" then self.gaze, self.you, self.look, self.tip = gaze, false, now + 6, r:NextNumber(-0.2, 0.25) end
+	end
+end
+-- along with you: behind you, next to you or a little ahead.  It lets you get away a bit, and then it runs to catch up
+function Familiar:with(now: number, dt: number, t: Person, d: number, at: number, sees: boolean, moving: boolean)
+	local r = self.random
+	local v = math.max(0.01, t.speed)
+	local x, z, near = t.x, t.z, self.near
 	if moving and self.role ~= "behind" and sees then
 		local ux, uz = (t.vx or 0) / v, (t.vz or 0) / v
 		local a, b = 3, 5.2 * self.side
 		if self.role == "ahead" then a, b = 13, 1.5 * self.side end
 		local px, pz = t.x + ux * a - uz * b, t.z + uz * a + ux * b
-		if Place.walks(t.x, t.z, px, pz) then x, z, near = px, pz, 1.6 end
-	elseif not moving then
-		near = math.min(near, 8)
+		if Place.walks(t.x, t.z, px, pz) then x, z, near = px, pz, 2.2 end
 	end
 	local far = math.sqrt((x - self.x) ^ 2 + (z - self.z) ^ 2)
 	if self.going then
-		if far < near and (sees or near < 2) then
-			self.going, self.stroll, self.look = false, now + r:NextNumber(3, 8), 0
+		if far < near and (sees or near < 3) then
+			self.going = false
+			self.near, self.lag = r:NextNumber(NEAR[1], NEAR[2]), r:NextNumber(LAG[1], LAG[2])
+			local n = r:NextNumber(0, 1)
+			self.role, self.side = n < 0.45 and "behind" or n < 0.8 and "beside" or "ahead", r:NextNumber(0, 1) < 0.5 and -1 or 1
 		end
-	elseif not sees or far > near + (moving and 2 or 5) then
-		self.going, self.goal = true, 0
+	elseif not sees or d > (moving and self.lag or self.near + 6) then
+		self.going, self.goal, self.hurry = true, 0, false
 	end
-	if self.going then
-		self:to(x, z, now, moving and 0.35 or 0.7)
-		-- as fast as you, and a little faster until it has caught up
-		local speed = d > 45 and Pace.run or self.low and Pace.crouch or math.clamp(math.max(t.speed, Pace.walk) + (far - near) * 0.5, Pace.walk, Pace.run)
-		if speed < 17 and not self.low then speed = math.min(speed, 14) end
-		self:walk(dt, speed, 8, self.glances and sees and d < 30 and at or nil)
+	if not self.going then
+		self:stop(now, dt, t, at)
 		return
 	end
-	-- you have stopped.  Now and then it is glad to see you
-	if sees and d < 20 and now > self.cheer then self:wave(now, ({ "low", "torch", "both" })[r:NextInteger(1, 3)]) end
-	if #self.queue > 0 then
-		self:stand(dt)
-		self:face(dt, at, 0, 8)
+	if now > self.glance then
+		self.glances = not self.glances
+		self.glance = now + (self.glances and r:NextNumber(0.5, 1.3) or r:NextNumber(1.6, 5))
+	end
+	self:to(x, z, now, moving and 0.35 or 0.7)
+	-- running is quicker, and nobody who plays this walks when they can run
+	if far > 17 or t.speed > Pace.loud then self.hurry = true elseif far < near + 3 then self.hurry = false end
+	self:go(now, dt, self.hurry, self.glances and sees and d < 26 and at or nil)
+end
+-- it stands there: looks at you, at what you are looking at, at anything, and now and then a step or two
+function Familiar:stop(now: number, dt: number, t: Person, at: number)
+	local r = self.random
+	local dx, dz = t.x - self.x, t.z - self.z
+	if self.met and now > self.cheer and dx * dx + dz * dz < 20 * 20 and sight(self, t) then
+		self:wave(now, ({ "low", "torch", "both" })[r:NextInteger(1, 3)])
 		return
 	end
-	-- a few steps, and a look around
+	if now > self.look then
+		self.look = now + r:NextNumber(0.6, 2.7)
+		local n = r:NextNumber(0, 1)
+		self.you = n < 0.4
+		self.gaze = n < 0.6 and t.yaw or self.yaw + r:NextNumber(-2, 2)
+		self.tip = self.you and r:NextNumber(-0.05, 0.08) or r:NextNumber(-0.3, 0.3)
+	end
 	if self.stroll < 0 then
-		if not self:walk(dt, self.low and Pace.crouch or Pace.walk, 7) then self.stroll, self.look = now + r:NextNumber(3, 9), 0 end
+		if not self:go(now, dt, false, self.you and at or nil) then self.stroll, self.way = now + r:NextNumber(1.5, 6), nil end
 		return
 	end
-	if now > self.stroll then
-		-- anywhere round you, not always the same two places
-		local a, far_ = r:NextNumber(0, 2 * math.pi), r:NextNumber(4.5, 13)
-		local s = { t.x + math.sin(a) * far_, t.z + math.cos(a) * far_ }
-		self.stroll = now + 0.3
-		if not off(s[1], s[2]) and Place.walks(self.x, self.z, s[1], s[2]) and (s[1] - self.x) ^ 2 + (s[2] - self.z) ^ 2 > 9 then self.way, self.step, self.stroll = { s }, 1, -1 end
+	self:eyes(now, self.you and at or self.gaze, self.tip, 0.1)
+	if self.stroll == 0 then self.stroll = now + r:NextNumber(0.8, 4) end
+	if now > self.stroll and self.plan ~= "look" then
+		local a, far = r:NextNumber(0, 2 * math.pi), r:NextNumber(2, 7)
+		local s = { self.x + math.sin(a) * far, self.z + math.cos(a) * far }
+		self.stroll = now + 0.4
+		if not off(s[1], s[2]) and Place.walks(self.x, self.z, s[1], s[2]) and (s[1] - t.x) ^ 2 + (s[2] - t.z) ^ 2 > 16 then self.way, self.step, self.stroll = { s }, 1, -1 end
 		return
 	end
 	self:stand(dt)
-	if now > self.look then
-		self.look = now + r:NextNumber(0.7, 2.8)
-		local n = r:NextNumber(0, 1)
-		-- you, what you are looking at, or anything
-		self.gaze = n < 0.45 and at or n < 0.7 and t.yaw or self.yaw + r:NextNumber(-1.9, 1.9)
-		self.tip = r:NextNumber(-0.22, 0.12)
+end
+
+-- THE STARE.  It doesn't fidget any more, its light is out, and its face stays on you
+function Familiar:stare(now: number, dt: number, people: { Person })
+	local t = find(people, self.who)
+	if not t or off(t.x, t.z) then self:enter("leave", now) return end
+	self:stand(dt)
+	local dx, dz = t.x - self.x, t.z - self.z
+	local d = math.max(0.01, math.sqrt(dx * dx + dz * dz))
+	self:face(dt, toward(dx, dz), 0, 9)
+	if self.threat then
+		-- not with him about
+		self.feared, self.patience = now, 12
+		self:enter("here", now)
+		self:set("with", now, 10)
+		return
 	end
-	self:face(dt, self.seen > 0.5 and self.glances and at or self.gaze, self.tip, 6)
+	self.close = math.min(self.close, d)
+	local away = ((t.vx or 0) * dx + (t.vz or 0) * dz) / d
+	self.leaves = away > 2.5 and self.leaves + dt or 0
+	-- you walk away from it
+	local u = now - self.since
+	if u > SEEN and (self.leaves > 0.1 or d > self.close + 1.6 or not sight(self, t)) or u > self.holds then self:turn(t, now) end
 end
 
 function Familiar:chase(now: number, dt: number, people: { Person })
@@ -470,7 +715,12 @@ function Familiar:leave(now: number, dt: number, people: { Person })
 			self:to(pick[1], pick[2], now, 999)
 		end
 	end
-	if now > self.dark then self.dark, self.torch = now + 0.7, Power.level(self.x, self.z) < 0.3 end
+	if self.wears == 0 then
+		self:lamp(now, dt)
+		self:go(now, dt, u > 16)
+		return
+	end
+	if now > self.dark then self.dark, self.torch = now + 0.7, Power.level(self.x, self.z) < DIM end
 	self:walk(dt, u > 20 and Pace.run or Pace.walk, 7)
 end
 
@@ -479,6 +729,7 @@ function Familiar:update(now: number, dt: number, people: { Person }, he: Threat
 	self.threat = he
 	local m = self.mode
 	if m == "here" then self:here(now, dt, people)
+	elseif m == "stare" then self:stare(now, dt, people)
 	elseif m == "turn" then
 		self:stand(dt)
 		local t = find(people, self.who)

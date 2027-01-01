@@ -193,7 +193,7 @@ local friendHas = net:WaitForChild("FriendHas") :: any
 		Familiar.did(info)
 	end
 end)
-;(net:WaitForChild("News") :: any).OnClientEvent:Connect(function(name: string, here: boolean) Screen.news(name .. (here and " joined" or " left")) end)
+;(net:WaitForChild("News") :: any).OnClientEvent:Connect(Screen.joined)
 -- its clothes are here before it is
 ReplicatedStorage:WaitForChild("Looks").ChildAdded:Connect(function(m: Instance)
 	task.wait(1)
