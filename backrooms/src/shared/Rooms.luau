@@ -11,10 +11,14 @@ local Rooms = { cell = 12, height = 9.15, side = 12, piece = 144, pieces = 10, w
 local N, C, P = Rooms.side, Rooms.cell, Rooms.pieces
 local HALF, CAP = 0.3, 0.288 -- half a wall; ends stop just short of the face they meet, so two walls never fight over the same surface
 local OPEN, WALL, GAP, GATE, DOOR = 0, 1, 2, 3, 4 -- what can be between two squares.  A gate: the way into a pool room or onto the street.  A door: the one of the house
+-- ways only somebody on their knees gets through, and walls they can hide behind.  To him a hole like that is a wall
+local CRAWL, HALFWALL = 5, 6
+Rooms.hole, Rooms.half = 3.9, 3.7 -- how high the hole is, and the low wall
+local HOLE = { 3 + CAP, 9 - CAP } -- where in the 12 studs the hole is.  The wall over it goes on a bit on both sides, so the wallpaper has no break
 local SEED = 7
 
 export type Box = any -- x0, z0, x1, z1
--- low: what you have to walk round but can see over
+-- low: what you have to walk round but can see over, y1 high.  crawl: a wall with a hole at the bottom that you can crawl through
 export type Piece = { walls: { Box }, pillars: { Box }, low: { Box }?, lamps: { { number } }, V: { number }, H: { number }, style: string }
 
 -- whole numbers only, so every device gets exactly the same rooms
@@ -75,7 +79,7 @@ local function border(px: number, pz: number, kind: number): { number }
 end
 
 -- walls as boxes, long ones joined up
-local function line(r: () -> number, state: (number) -> number, put: (number, number) -> ())
+local function line(r: () -> number, state: (number) -> number, put: (number, number, string?) -> ())
 	local a: number? = nil
 	local b = 0
 	local function done()
@@ -92,6 +96,14 @@ local function line(r: () -> number, state: (number) -> number, put: (number, nu
 			a = a or k * C
 			b = k * C + 5.712
 			done()
+		elseif q == CRAWL then
+			a = a or k * C
+			put(a <= 0 and 0 or a - CAP, k * C + HOLE[1])
+			put(k * C + 3 - CAP, k * C + 9 + CAP, "crawl")
+			a, b = k * C + 9, (k + 1) * C
+		elseif q == HALFWALL then
+			done()
+			put(k * C + CAP, (k + 1) * C - CAP, "low")
 		elseif q == DOOR then
 			a = a or k * C
 			put(a <= 0 and 0 or a - CAP, k * C + Street.door[1])
@@ -334,19 +346,41 @@ local function make(px: number, pz: number): Piece
 		end
 	end
 
+	-- here and there a wall you can crawl through, and one you can look over
+	if not yard and not find then
+		local d = dice(px, pz, 32)
+		local function change(many: number, state: number)
+			for _ = 1, 60 do
+				if many < 1 then break end
+				local i, j = math.floor(d() * (N - 1)), math.floor(d() * (N - 1))
+				local k = i * N + j + 1
+				local B = d() < 0.5 and V or H
+				if B[k] == WALL then
+					B[k] = state
+					many -= 1
+				end
+			end
+		end
+		change(2 + math.floor(d() * 2), CRAWL)
+		change(1 + math.floor(d() * 2.5), HALFWALL)
+	end
+
 	-- walls as boxes
 	local x0, z0 = px * Rooms.piece, pz * Rooms.piece
+	local function box(what: string?, a: number, b: number, c: number, e: number): Box
+		return what == "low" and { a, b, c, e, low = true, y1 = Rooms.half, half = true } or what == "crawl" and { a, b, c, e, crawl = true } or { a, b, c, e }
+	end
 	local walls: { Box }, pillars: { Box }, lamps: { { number } } = {}, {}, {}
 	for i = 0, N - 1 do
 		if not (i == N - 1 and px == P - 1) then
 			local x = x0 + (i + 1) * C
-			line(r, function(j) return V[i * N + j + 1] end, function(a, b) table.insert(walls, { x - HALF, z0 + a, x + HALF, z0 + b }) end)
+			line(r, function(j) return V[i * N + j + 1] end, function(a, b, what) table.insert(walls, box(what, x - HALF, z0 + a, x + HALF, z0 + b)) end)
 		end
 	end
 	for j = 0, N - 1 do
 		if not (j == N - 1 and pz == P - 1) then
 			local z = z0 + (j + 1) * C
-			line(r, function(i) return H[i * N + j + 1] end, function(a, b) table.insert(walls, { x0 + a, z - HALF, x0 + b, z + HALF }) end)
+			line(r, function(i) return H[i * N + j + 1] end, function(a, b, what) table.insert(walls, box(what, x0 + a, z - HALF, x0 + b, z + HALF)) end)
 		end
 	end
 	-- the outside

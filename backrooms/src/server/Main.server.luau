@@ -28,6 +28,12 @@ local Boxes = require(script.Parent:WaitForChild("Boxes"))
 PhysicsService:RegisterCollisionGroup("Ghost")
 PhysicsService:CollisionGroupSetCollidable("Ghost", "Default", false)
 PhysicsService:CollisionGroupSetCollidable("Ghost", "Ghost", false)
+-- the wall over a crawl hole, and somebody on their knees (client Main): they don't touch
+PhysicsService:RegisterCollisionGroup("Hatch")
+PhysicsService:RegisterCollisionGroup("Low")
+PhysicsService:CollisionGroupSetCollidable("Hatch", "Low", false)
+PhysicsService:CollisionGroupSetCollidable("Ghost", "Low", false)
+PhysicsService:CollisionGroupSetCollidable("Ghost", "Hatch", false)
 
 local net = Instance.new("Folder")
 net.Name = "Net"
@@ -46,7 +52,7 @@ local note = remote("RemoteEvent", "Note") -- how the game runs on your device
 local print_ = remote("RemoteEvent", "Print") -- somebody left a wet footprint
 local go = remote("RemoteEvent", "Go") -- you are somewhere else all of a sudden.  And from the owner's test menu: to this place.  Nobody else is listened to
 
-local aim = remote("RemoteEvent", "Aim") -- your flashlight is on or off, how far up you look, how tired you are: for what the others see of you
+local aim = remote("RemoteEvent", "Aim") -- your flashlight is on or off, how far up you look, how tired you are, whether you are on your knees, how far you lean: for what the others see of you, and he
 
 local rooms = Instance.new("Folder")
 rooms.Name = "Rooms"
@@ -311,14 +317,16 @@ note.OnServerEvent:Connect(function(player: Player, text: unknown)
 	if type(text) == "string" then Tapes.write(player, string.sub(text, 1, 200)) end
 end)
 
-aim.OnServerEvent:Connect(function(player: Player, on: unknown, pitch: unknown, tired: unknown)
+aim.OnServerEvent:Connect(function(player: Player, on: unknown, pitch: unknown, tired: unknown, low: unknown, lean: unknown)
 	local body, t = player.Character, os.clock()
-	if not body or type(on) ~= "boolean" or type(pitch) ~= "number" or type(tired) ~= "number" or pitch ~= pitch or tired ~= tired then return end
-	if on == body:GetAttribute("Light") and t - (aimed[player] or 0) < 0.1 then return end
+	if not body or type(on) ~= "boolean" or type(pitch) ~= "number" or type(tired) ~= "number" or pitch ~= pitch or tired ~= tired or type(lean) ~= "number" or lean ~= lean then return end
+	if on == body:GetAttribute("Light") and (low == true) == body:GetAttribute("Low") and t - (aimed[player] or 0) < 0.1 then return end
 	aimed[player] = t
 	body:SetAttribute("Light", on)
 	body:SetAttribute("Pitch", math.clamp(pitch, -1.5, 1.5))
 	body:SetAttribute("Tired", math.clamp(tired, 0, 1))
+	body:SetAttribute("Low", low == true)
+	body:SetAttribute("Lean", math.clamp(lean, -1, 1))
 end)
 
 local count, sent, studied, powered = him.count, 0, false, Power.version
@@ -345,7 +353,7 @@ RunService.Heartbeat:Connect(function()
 		if life.awake and root and now - life.since > 4 then
 			local p, v = root.Position, root.AssemblyLinearVelocity
 			if now > life.looked then life.looked, life.lit = now + 0.2, Power.level(p.X, p.Z) end
-			table.insert(people, { lit = life.lit, torch = (player.Character :: Model):GetAttribute("Light") == true, id = player.UserId, x = p.X, z = p.Z, speed = math.sqrt(v.X * v.X + v.Z * v.Z), vx = v.X, vz = v.Z, wet = Place.wet(p.X, p.Z) })
+			table.insert(people, { lit = life.lit, torch = (player.Character :: Model):GetAttribute("Light") == true, low = (player.Character :: Model):GetAttribute("Low") == true, id = player.UserId, x = p.X, z = p.Z, speed = math.sqrt(v.X * v.X + v.Z * v.Z), vx = v.X, vz = v.Z, wet = Place.wet(p.X, p.Z) })
 			by[player.UserId] = player
 			life.far = math.sqrt((p.X - him.x) ^ 2 + (p.Z - him.z) ^ 2)
 		end

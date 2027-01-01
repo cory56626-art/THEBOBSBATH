@@ -82,6 +82,11 @@ local function hits(b, x0: number, z0: number, x1: number, z1: number, r: number
 	return true
 end
 
+-- somebody in a crawl hole, or right at it: then the hole is there for everybody, and he can reach in
+local IN = 1.1
+local function within(b, x: number, z: number): boolean
+	return x > b[1] - IN and x < b[3] + IN and z > b[2] - IN and z < b[4] + IN
+end
 -- without r it is a look: low things (Rooms, low) don't stop it.  With r it is a walk, and they do
 function Place.clear(x0: number, z0: number, x1: number, z1: number, r: number?): boolean
 	local fat = r or 0
@@ -94,8 +99,40 @@ function Place.clear(x0: number, z0: number, x1: number, z1: number, r: number?)
 		if list ~= last then
 			last = list
 			for _, b in list do
-				if (r or not b.low) and hits(b, x0, z0, x1, z1, fat) then return false end
+				if (r or not b.low) and hits(b, x0, z0, x1, z1, fat) and not (b.crawl and (within(b, x0, z0) or within(b, x1, z1))) then return false end
 			end
+		end
+	end
+	return true
+end
+-- is this under the wall with the hole?  Nobody can stand up there
+function Place.under(x: number, z: number): boolean
+	for _, b in near(x, z) do
+		if b.crawl then
+			local flat = b[3] - b[1] > b[4] - b[2]
+			local u, v = flat and 0.9 or -1.3, flat and -1.3 or 0.9
+			if x > b[1] + u and x < b[3] - u and z > b[2] + v and z < b[4] - v then return true end
+		end
+	end
+	return false
+end
+-- can somebody with their eyes at y0 see the top of somebody who is y1 high?  Low things are in the way too now, as far as they go up
+function Place.over(x0: number, z0: number, y0: number, x1: number, z1: number, y1: number): boolean
+	if not Place.clear(x0, z0, x1, z1) then return false end
+	local dx, dz = x1 - x0, z1 - z0
+	local n = math.max(1, math.ceil(math.max(math.abs(dx), math.abs(dz)) / 6))
+	local last = nil
+	for i = 0, n do
+		local list = near(x0 + dx * i / n, z0 + dz * i / n)
+		if list == last then continue end
+		last = list
+		for _, b in list do
+			if not b.low or not b.y1 or not hits(b, x0, z0, x1, z1, 0) then continue end
+			-- where the look leaves it again, that is where it is lowest
+			local out = 1
+			if math.abs(dx) > 1e-9 then out = math.min(out, math.max((b[1] - x0) / dx, (b[3] - x0) / dx)) end
+			if math.abs(dz) > 1e-9 then out = math.min(out, math.max((b[2] - z0) / dz, (b[4] - z0) / dz)) end
+			if y0 + (y1 - y0) * out < b.y1 then return false end
 		end
 	end
 	return true
@@ -140,7 +177,7 @@ function Place.reach(x: number, z: number, dx: number, dz: number, most: number)
 	while t < best do
 		local px, pz = x + dx * (t + 0.01), z + dz * (t + 0.01)
 		for _, b in near(px, pz) do
-			if b.low then continue end
+			if b.low or b.crawl then continue end -- through the hole you see the floor of the next room
 			local lo, hi = 0, best
 			if math.abs(dx) < 1e-9 then
 				if x <= b[1] or x >= b[3] then continue end

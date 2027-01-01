@@ -45,8 +45,8 @@ local function thump(mode: string, age: number, d: number, from: number?): numbe
 	return s * math.clamp(4 / math.max(1.4, d / M), 0, 1.6) * HARD[mode] * (d < 90 and 1 or 0)
 end
 
--- g: how you walk (Gait).  The camera goes down with your weight and over to the foot you stand on, so it always fits your feet
-function Eyes.after(cam: Camera, dt: number, now: number, speed: number, g: Gait.State, mode: string, age: number, hx: number, hz: number, from: number?)
+-- g: how you walk (Gait).  The camera goes down with your weight and over to the foot you stand on, so it always fits your feet.  out: how far you lean round a corner, in studs
+function Eyes.after(cam: Camera, dt: number, now: number, speed: number, g: Gait.State, mode: string, age: number, hx: number, hz: number, from: number?, out: number)
 	clean = cam.CFrame
 	local p = cam.CFrame.Position
 	local d = math.sqrt((hx - p.X) ^ 2 + (hz - p.Z) ^ 2)
@@ -55,6 +55,8 @@ function Eyes.after(cam: Camera, dt: number, now: number, speed: number, g: Gait
 	local up, side = -math.cos(2 * turn - 1.26) * 0.1 * much, math.cos(turn - 0.94) * 0.07 * much
 	-- out of breath your shoulders go up and down
 	local puff = math.sin(g.clock * 3.1) * g.tired * (1 - 0.6 * g.run)
+	local flat = math.clamp(out / 2.1, -1, 1)
+	cam.CFrame = (cam.CFrame.Rotation * CFrame.Angles(0, 0, -flat * 0.19)) + p + cam.CFrame.RightVector * out - Vector3.new(0, 0.3 * flat * flat, 0)
 	cam.CFrame = cam.CFrame
 		* CFrame.new(side, up + puff * 0.05 - j * 0.05, 0)
 		* CFrame.Angles(

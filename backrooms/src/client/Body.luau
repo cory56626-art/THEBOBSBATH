@@ -92,8 +92,8 @@ local function make(character: Model): You?
 end
 
 -- once a frame, after the game's own camera has moved and before your hands shake it.  g: how you walk.  light: where your right arm is while it holds the
--- flashlight, and how far it is up (Torch).  Says where your right arm is now
-function Body.step(now: number, dt: number, cam: Camera, character: Model?, g: Gait.State, light: CFrame?, up: number): CFrame?
+-- flashlight, and how far it is up (Torch).  sunk: how far your eyes have come down because you are on your knees.  Says where your right arm is now
+function Body.step(now: number, dt: number, cam: Camera, character: Model?, g: Gait.State, light: CFrame?, up: number, sunk: number): CFrame?
 	local you = Body.you
 	if you and (you.of ~= character or not you.of.Parent) then
 		Body.drop()
@@ -123,7 +123,7 @@ function Body.step(now: number, dt: number, cam: Camera, character: Model?, g: G
 	Body.room += (ss((Place.reach(eye.X, eye.Z, -math.sin(yaw), -math.cos(yaw), 4) - 1.1) / 1.6) - Body.room) * quick
 
 	local pose = Gait.pose(g)
-	local under = CFrame.new(eye.X, root.Position.Y, eye.Z) * CFrame.Angles(0, yaw, 0)
+	local under = CFrame.new(eye.X, root.Position.Y - sunk, eye.Z) * CFrame.Angles(0, yaw, 0)
 	-- your eyes are in your head, so the arms hang from where the head has gone
 	local gone = pose.Head.Position - Vector3.new(0, 1.5, 0)
 	local arms: { [string]: CFrame } = {}
@@ -142,11 +142,15 @@ function Body.step(now: number, dt: number, cam: Camera, character: Model?, g: G
 	-- picture from a normal look down (30 degrees) to your feet, and the further down you look, the further your legs come out from under it
 	local edge = math.clamp((EYE - 4 + SHORT) / math.tan(rad(math.clamp(down + 24, 40, 100))), -0.15, 0.72)
 	edge = -0.1 + (edge + 0.1) * Body.room
+	-- (bent over on your knees, your chest is as far under your eyes as it always is)
+	local up_ = pose.Torso.Y * (1 - g.low)
 	local base = under * CFrame.new(0, 1 - SHORT, 0.5 - edge) * CFrame.Angles(rad(20 * ss((down - 28) / 30) * Body.room), 0, 0) * CFrame.new(0, SHORT - 1, 0)
 	local _, twist = pose.Torso:ToOrientation()
-	local chest = base * CFrame.new(0, pose.Torso.Y - SHORT / 2, 0) * CFrame.Angles(0, twist * 0.6, 0)
+	-- (your knees come up in front of you then; a little lower and further back than they are, or there would be nothing else in the picture)
+	local legs = g.low > 0 and base * CFrame.new(0, sunk - 0.4 * g.low, 0.12 * g.low) or base
+	local chest = base * CFrame.new(0, up_ - SHORT / 2, 0) * CFrame.Angles(0, twist * 0.6, 0)
 	for i, b in you.bits do
-		you.at[i] = (arms[b.on] or b.on == "Torso" and chest or base * pose[b.on]) * b.rel
+		you.at[i] = (arms[b.on] or b.on == "Torso" and chest or legs * pose[b.on]) * b.rel
 	end
 	workspace:BulkMoveTo(you.parts, you.at, Enum.BulkMoveMode.FireCFrameChanged)
 	return arms["Right Arm"]

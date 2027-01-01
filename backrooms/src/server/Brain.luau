@@ -13,14 +13,16 @@ local Power = require(Shared:WaitForChild("Shared"):WaitForChild("Power"))
 local Ways = require(script.Parent:WaitForChild("Ways"))
 local Mind = require(script.Parent:WaitForChild("Mind"))
 
--- wet: in a pool room, where he doesn't look and doesn't go.  lit: how light it is where they are, 0 to 1 (Power).  torch: their flashlight is on, and he sees that from anywhere
-export type Person = { id: number, x: number, z: number, speed: number, vx: number?, vz: number?, wet: boolean?, lit: number?, torch: boolean? }
+-- wet: in a pool room, where he doesn't look and doesn't go.  lit: how light it is where they are, 0 to 1 (Power).  torch: their flashlight is on, and he sees that from anywhere.  low: on their knees
+export type Person = { id: number, x: number, z: number, speed: number, vx: number?, vz: number?, wet: boolean?, lit: number?, torch: boolean?, low: boolean? }
 
 local Brain = {}
 Brain.__index = Brain
 
 local SEES = 200 -- studs, down a long hallway
 local DARK, AFTER = 15, 27 -- and when you are somewhere pitch dark; and the same while he runs after you
+local SMALL = 0.6 -- on your knees in the dark you are only this much of that
+local EYES, KNEES = 8, 3 -- how high his eyes are, and how high you are on your knees: behind something that comes up further than that he can't see you
 local TOUCHES = 4 -- this close behind him you are against his back
 local KNOWS = 2 -- seconds he still knows where you are after you turn a corner: he saw which way you went.  About as long as it takes him to get to that corner
 local TRUSTS = 5.6 -- then he works out which way you must have gone, runs there, looks, and tries the next likeliest.  This long blind: he has lost you
@@ -83,8 +85,10 @@ function Brain:sees(p: Person, now: number): boolean
 	local dx, dz = p.x - self.x, p.z - self.z
 	local d = math.sqrt(dx * dx + dz * dz)
 	if d > SEES or p.wet then return false end
-	if d > DARK and not p.torch and p.lit and d > reach(p.lit, self.mode == "run" and p.id == self.who and AFTER or DARK) then return false end
+	local small = p.low and SMALL or 1
+	if d > DARK * small and not p.torch and p.lit and d > reach(p.lit, (self.mode == "run" and p.id == self.who and AFTER or DARK) * small) then return false end
 	if d > TOUCHES and self.mode ~= "run" and math.abs(wrap(toward(dx, dz) - self:faces(now))) > Look.SIDE then return false end
+	if p.low and d > TOUCHES then return Place.over(self.x, self.z, EYES, p.x, p.z, KNEES) end
 	return Place.clear(self.x, self.z, p.x, p.z)
 end
 

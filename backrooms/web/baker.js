@@ -9,8 +9,8 @@ const Baker = shapes => {
 	const learn = (px, pz) => {
 		const k = px * P + pz; if (px < 0 || pz < 0 || px >= P || pz >= P || known.has(k)) return; known.add(k)
 		const q = Rooms.$at(px, pz)
-		for (const b of [...list(q.$walls), ...list(q.$pillars)]) for (let i = Math.max(0, Math.floor(b[1] / B)); i <= Math.min(W - 1, Math.floor(b[3] / B)); i++) for (let j = Math.max(0, Math.floor(b[2] / B)); j <= Math.min(W - 1, Math.floor(b[4] / B)); j++) (bins[i * W + j] || (bins[i * W + j] = [])).push(b[1], b[2], b[3], b[4])
-		for (const b of q.$low ? list(q.$low) : []) for (let i = Math.floor(b[1] / B); i <= Math.floor(b[3] / B); i++) for (let j = Math.floor(b[2] / B); j <= Math.floor(b[4] / B); j++) (low[i * W + j] || (low[i * W + j] = [])).push(b[1], b[2], b[3], b[4], b.$y1)
+		for (const b of [...list(q.$walls), ...list(q.$pillars)].filter(b => !b.$low)) for (let i = Math.max(0, Math.floor(b[1] / B)); i <= Math.min(W - 1, Math.floor(b[3] / B)); i++) for (let j = Math.max(0, Math.floor(b[2] / B)); j <= Math.min(W - 1, Math.floor(b[4] / B)); j++) (bins[i * W + j] || (bins[i * W + j] = [])).push(b[1], b[2], b[3], b[4])
+		for (const b of [...(q.$low ? list(q.$low) : []), ...list(q.$walls).filter(b => b.$low)]) for (let i = Math.floor(b[1] / B); i <= Math.floor(b[3] / B); i++) for (let j = Math.floor(b[2] / B); j <= Math.floor(b[4] / B); j++) (low[i * W + j] || (low[i * W + j] = [])).push(b[1], b[2], b[3], b[4], b.$y1)
 		lampsAt.set(k, list(q.$lamps).filter(l => l[3] > 0).map(l => { const g = Glow(l); return { x: l[1], z: l[2], y: g.$y, f: l[3] === 2, power: g.$power, range: g.$range, c: [g.$color[1], g.$color[2], g.$color[3]].map(v => v ** 2.2), deep: g.$deep, round: g.$round, cone: g.$cone && [g.$cone[1], g.$cone[2]], wide: l.$post ? .7 : l.$lantern || l.$glow && !l.$w ? .2 : l.$w || l.$size || 3.4 } }))
 	}
 	const clear = (x0, z0, x1, z1) => {
@@ -128,6 +128,8 @@ const Baker = shapes => {
 				continue
 			}
 			if (b.$kind === 'guard') continue
+			if (b.$crawl) { const flatly = b[3] - b[1] > b[4] - b[2]; round('wall', b, Rooms.$hole, H, flatly ? 12 : 3, 3, H, 3, [Rooms.$hole, 6.9, 8.4, H]); tinted('p_wall', b, Rooms.$hole, Rooms.$hole + .001, 0, 3, H, [200, 180, 110]); flat('trim', b, Rooms.$hole, -1, 3, 3); continue }
+			if (b.$half) { const y = b.$y1, c = [0, b[1] - .07, b[2] - .07, b[3] + .07, b[4] + .07], t = [0, b[1] - .036, b[2] - .036, b[3] + .036, b[4] + .036]; round('wall', b, 0, y, 15, 3, y, 3, [0, 1.6, y]); round('trim', c, y - .04, y + .12, 15, 3, H, 6, [y - .04, y + .12]); flat('trim', c, y + .12, 1, 3, 3); round('trim', t, 0, .33, 15, 3, H, 6, [0, .33]); flat('trim', t, .33, 1, 3, 6); shade(b, .02); continue }
 			if (b.$kind === 'panel') { panel(b); if (b.$y0 === 0) shade(b, .02); continue }
 			if (b.$tint) { tinted('p_wall', b, 0, H, 15, 3, H, list(b.$tint)); const t = [0, b[1] - .036, b[2] - .036, b[3] + .036, b[4] + .036]; round('trim', t, 0, .33, 15, 3, H, 6, [0, .33]); flat('trim', t, .33, 1, 3, 6); shade(b, .02); continue }
 			round('wall', b, 0, H, 15, 3, H, 3, [0, 1.6, 4.2, 6.9, 8.4, H])

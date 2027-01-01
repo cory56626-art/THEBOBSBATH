@@ -2,10 +2,13 @@
 -- Walking or running?  Shift (held down), the Run button and a gamepad's left stick (a press, until you stand still) all end up here.
 -- Roblox also tells a button about a finger that only slides over it while you look around, and that used to switch the running on or off by
 -- itself.  A finger counts here only if it came down on the button.
+-- C, the Crouch button and a gamepad's right stick put you on your knees and up again.  Running gets you up too, unless there is a wall over your head.
 local UserInputService = game:GetService("UserInputService")
 local STILL = 0.35 -- seconds of standing still that end a run started with a press
-local Legs = { running = false }
+local Legs = { running = false, low = false }
 local shown: (boolean) -> () = function() end
+local knelt: (boolean) -> () = function() end
+local under = false -- there is a wall right over you
 local shift, press = false, false -- the two ways to run
 local still = 0
 local down: { [InputObject]: number } = {} -- since when each finger is on the screen
@@ -14,14 +17,22 @@ local ran, whole, most, clock = 0, 0, 0, 0
 local trail: { { at: number, x: number, z: number } } = {}
 
 local function settle()
-	local on = shift or press
+	local on = (shift or press) and not Legs.low
 	if on ~= Legs.running then
 		Legs.running = on
 		shown(on)
 	end
 end
 function Legs.stop()
+	under = false
 	shift, press, still = false, false, 0
+	settle()
+end
+function Legs.crouch(low: boolean)
+	if low == Legs.low or not low and under then return end
+	Legs.low = low
+	if low then press = false end
+	knelt(low)
 	settle()
 end
 
@@ -37,13 +48,17 @@ function Legs.pressed(i: InputObject): boolean
 	return true
 end
 
-function Legs.load(button: GuiButton?, show: (boolean) -> ())
-	shown = show
+function Legs.load(button: GuiButton?, show: (boolean) -> (), low: GuiButton?, showLow: (boolean) -> ())
+	shown, knelt = show, showLow
+	if low then
+		low.InputBegan:Connect(function(i) if Legs.pressed(i) then Legs.crouch(not Legs.low) end end)
+	end
 	if button then
 		button.InputBegan:Connect(function(i)
 			if not Legs.pressed(i) then return end
 			count.press += 1
 			press, shift, still = not Legs.running, false, 0
+			if press then Legs.crouch(false) end
 			settle()
 		end)
 	end
@@ -53,11 +68,15 @@ function Legs.load(button: GuiButton?, show: (boolean) -> ())
 		elseif not used and i.KeyCode == Enum.KeyCode.LeftShift then
 			count.shift += 1
 			shift = true
+			Legs.crouch(false)
 			settle()
 		elseif not used and i.KeyCode == Enum.KeyCode.ButtonL3 then
 			count.press += 1
 			press, still = true, 0
+			Legs.crouch(false)
 			settle()
+		elseif not used and (i.KeyCode == Enum.KeyCode.C or i.KeyCode == Enum.KeyCode.ButtonR3) then
+			Legs.crouch(not Legs.low)
 		end
 	end)
 	UserInputService.InputEnded:Connect(function(i)
@@ -73,7 +92,8 @@ function Legs.load(button: GuiButton?, show: (boolean) -> ())
 end
 
 -- once a frame.  going: you are pushing the stick or a key
-function Legs.step(dt: number, going: boolean, x: number, z: number)
+function Legs.step(dt: number, going: boolean, x: number, z: number, hole: boolean)
+	under = hole
 	still = going and 0 or still + dt
 	if press and still > STILL then
 		press = false

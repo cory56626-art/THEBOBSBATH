@@ -68,6 +68,8 @@ Every copy of a body is in the collision group Ghost, which the server sets up a
 
 Every piece of the building has its own electricity (`src/shared/Power.luau`). `src/server/Switch.luau` decides when it fails, `src/server/Boxes.luau` hangs up the breaker boxes. Where it is dark Remainder only sees you from 15 studs, unless your flashlight is on. Three of four times he brings a blackout with him, and it follows you. `tests/power.luau` and `tests/play/dark.luau` check all this, `tests/light.luau` how bright things come out.
 
+C or the Crouch button puts you on your knees: slower, quieter, and small enough for the crawl holes (`CRAWL` in `src/shared/Rooms.luau`), which are walls to Remainder. Behind a low wall he can't see you then until he is right at it (`Place.over`). Q and E or the Lean button look round a corner (`src/client/Lean.luau`) while your body stays hidden. `tests/play/low.luau`, `tests/stance.luau` and `tests/crawl.luau` check it.
+
 One clock drives your legs, arms, head and steps (`Gait.luau`), and everybody else sees the same walk on you (`Others.luau`, which takes over from Roblox's own animations). Your hands only come into the picture at the front of each swing.
 
 The flashlight (F, Y on a gamepad, or the button) has no battery. `Torch.luau` holds it in your right hand and tells the server, so others see yours. `tests/play/body.luau` checks how much of the picture your arms and the flashlight fill.

@@ -74,13 +74,15 @@ function Others.step(dt: number, ear: Vector3)
 		g.light += ((on and 1 or 0) - g.light) * (1 - math.exp(-dt * 10))
 		g.pitch += (number_(q.of, "Pitch") - g.pitch) * (1 - math.exp(-dt * 12))
 		g.tired += (number_(q.of, "Tired") - g.tired) * (1 - math.exp(-dt * 2))
+		g.low += ((c and c:GetAttribute("Low") == true and 1 or 0) - g.low) * (1 - math.exp(-dt * 9))
+		g.lean += (number_(q.of, "Lean") - g.lean) * (1 - math.exp(-dt * 9))
 		local foot = Gait.step(g, dt, v.X * look.X + v.Z * look.Z, v.X * right.X + v.Z * right.Z, math.atan2(-look.X, -look.Z))
 		local pose = Gait.pose(g)
 		Others.put(q, pose, true)
 		if d < HEARD then
 			if not q.shoes then q.shoes = Feet.new(q.root, HEARD) end
 			local shoes = q.shoes :: Feet.Shoes
-			if foot ~= 0 then Feet.down(shoes, foot, g.run > 0.5, at.X, at.Z, Place.clear(ear.X, ear.Z, at.X, at.Z) and 1 or 0.3) end
+			if foot ~= 0 then Feet.down(shoes, foot, g.run > 0.5, at.X, at.Z, (Place.clear(ear.X, ear.Z, at.X, at.Z) and 1 or 0.3) * (1 - 0.6 * g.low)) end
 			Feet.step(shoes)
 		end
 		Torch.other(q, on, q.root.CFrame * pose["Right Arm"], d)

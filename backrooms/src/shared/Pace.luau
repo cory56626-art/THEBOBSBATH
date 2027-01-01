@@ -3,6 +3,7 @@
 local Pace = {
 	walk = 12,
 	run = 23,
+	crouch = 6.2, -- on your knees
 	jog = 16.5, -- all you have left when you have run yourself empty
 	SPRINT = 12, -- seconds you can run flat out
 	REST = 0.8, -- seconds until you begin to get it back

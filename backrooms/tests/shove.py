@@ -38,7 +38,7 @@ while t < 9 do
 		b.root.CFrame = CFrame.new(p) * CFrame.Angles(0, -math.pi / 2, 0)
 		-- Roblox holds the camera half a stud behind your eyes, along the way you look
 		given.Gait.step(b.g, dt, w[2] * 23, w[3] * 23, -math.pi / 2)
-		if b.Body then b.Body.step(os.clock(), dt, { CFrame = CFrame.new(p.X, 4.55, p.Z) * CFrame.Angles(0, -math.pi / 2, 0) * CFrame.Angles(-math.rad(w[1]), 0, 0) * CFrame.new(0, 0, 0.5) }, b.c, b.g, nil, 0) end
+		if b.Body then b.Body.step(os.clock(), dt, { CFrame = CFrame.new(p.X, 4.55, p.Z) * CFrame.Angles(0, -math.pi / 2, 0) * CFrame.Angles(-math.rad(w[1]), 0, 0) * CFrame.new(0, 0, 0.5) }, b.c, b.g, nil, 0, 0) end
 		table.insert(b.trail, { t, p })
 		while t - b.trail[1][1] > 0.3 do table.remove(b.trail, 1) end
 		local v = ((p - b.trail[1][2]) * Vector3.new(1, 0, 1)).Magnitude / math.max(0.15, t - b.trail[1][1])

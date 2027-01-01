@@ -35,6 +35,7 @@ local Prints = require(Client:WaitForChild("Prints"))
 local Feet = require(Client:WaitForChild("Feet"))
 local Torch = require(Client:WaitForChild("Torch"))
 local Others = require(Client:WaitForChild("Others"))
+local Lean = require(Client:WaitForChild("Lean"))
 local Power = require(Shared:WaitForChild("Power"))
 local net = ReplicatedStorage:WaitForChild("Net")
 
@@ -55,8 +56,9 @@ local where, mode, touchHim, woke, hello, note, print_ = net:WaitForChild("Where
 local aim = net:WaitForChild("Aim") :: any
 local TOUCH = 3.4
 
-Legs.load(Screen.button, Screen.running)
-local click = Torch.load(Screen.light, Screen.lighting, Legs.pressed, function(on: boolean, pitch: number, tired: number) aim:FireServer(on, pitch, tired) end)
+Legs.load(Screen.button, Screen.running, Screen.low, Screen.kneeling)
+Lean.load(Screen.lean, Screen.leaning, Legs.pressed)
+local click = Torch.load(Screen.light, Screen.lighting, Legs.pressed, function(on: boolean, pitch: number, tired: number, low: boolean, lean: number) aim:FireServer(on, pitch, tired, low, lean) end)
 
 -- which pieces have electricity
 local function wired() Power.read(net:GetAttribute("Power") or "", os.clock()) end
@@ -97,6 +99,8 @@ local wind = Pace.fresh() -- and your breath
 local gait = Gait.new()
 local pulse = 0 -- how hard your heart goes
 local shoes: Feet.Shoes? = nil
+local sunk = 0 -- how far your eyes have come down: you are on your knees
+local groups = false -- and whether the wall over a crawl hole knows it
 local self_: Others.Person? = nil -- your real body.  You never see it, but the lamps do: it is your shadow
 local function wakeUp(tape: number)
 	fear, wind, gait, pulse = Pace.calm(), Pace.fresh(), Gait.new(), 0
@@ -110,6 +114,9 @@ local function wakeUp(tape: number)
 	end
 	Eyes.forget()
 	Legs.stop()
+	Legs.crouch(false)
+	Lean.stop()
+	Lean.now, sunk = 0, 0
 	local cam = workspace.CurrentCamera
 	cam.CameraType = Enum.CameraType.Custom
 	Screen.blue(false)
@@ -204,13 +211,20 @@ RunService:BindToRenderStep("Tape", Enum.RenderPriority.Camera.Value + 1, functi
 	if root and human then
 		local v = root.AssemblyLinearVelocity
 		speed = math.sqrt(v.X * v.X + v.Z * v.Z)
-		Legs.step(dt, human.MoveDirection.Magnitude > 0.1, root.Position.X, root.Position.Z)
+		Legs.step(dt, human.MoveDirection.Magnitude > 0.1, root.Position.X, root.Position.Z, Place.under(root.Position.X, root.Position.Z))
 		local rush = Pace.fear(fear, serverNow, Him.now.mode == "run" and Him.now.who == me.UserId)
 		local can = Pace.breathe(wind, dt, Legs.running and speed > 3 and not held, rush > 0)
-		local want = (Legs.running and (can and Pace.run + rush or Pace.jog) or Pace.walk) * Ears.drag(root.Position.X, root.Position.Z)
+		local want = (Legs.running and (can and Pace.run + rush or Pace.jog) or Legs.low and Pace.crouch or Pace.walk) * (1 - 0.35 * math.abs(Lean.now)) * Ears.drag(root.Position.X, root.Position.Z)
 		human.WalkSpeed += (want - human.WalkSpeed) * (1 - math.exp(-dt * 7))
 		-- the camera is held 1.5 metres up.  Without this it is where the middle of your head is
-		human.CameraOffset = Vector3.new(0, 4.55 - 4.5, 0)
+		sunk += ((Legs.low and 1.72 or 0) - sunk) * (1 - math.exp(-dt * 8))
+		human.CameraOffset = Vector3.new(0, 4.55 - 4.5 - sunk, 0)
+		if Legs.low ~= groups and character then
+			groups = Legs.low
+			for _, d in character:GetDescendants() do
+				if d:IsA("BasePart") then d.CollisionGroup = groups and "Low" or "Default" end
+			end
+		end
 		Screen.breath(dt, wind.left, wind.dry)
 	end
 
@@ -301,19 +315,20 @@ RunService:BindToRenderStep("Tape", Enum.RenderPriority.Camera.Value + 1, functi
 			local my = shoes :: Feet.Shoes
 			local pitch, yaw = cam.CFrame:ToOrientation()
 			local v, sin, cos = root.AssemblyLinearVelocity, math.sin(yaw), math.cos(yaw)
-			gait.tired, gait.light, gait.pitch = wind.tired, Torch.held, pitch
+			gait.tired, gait.light, gait.pitch, gait.low, gait.lean = wind.tired, Torch.held, pitch, sunk / 1.72, Lean.now
 			local foot = Gait.step(gait, dt, -v.X * sin - v.Z * cos, v.X * cos - v.Z * sin, yaw)
-			if foot ~= 0 then Feet.down(my, foot, speed > Pace.loud * Ears.drag(eye.X, eye.Z), eye.X, eye.Z) end
+			if foot ~= 0 then Feet.down(my, foot, speed > Pace.loud * Ears.drag(eye.X, eye.Z), eye.X, eye.Z, 1 - 0.6 * gait.low) end
 			Feet.step(my)
 			-- your heart: he is after you, or you have nothing left.  It calms down slowly
 			local hard = math.max(n.mode == "run" and n.who == me.UserId and 1 or 0, wind.tired * 0.85)
 			pulse += (hard - pulse) * (1 - math.exp(-dt * (hard > pulse and 1.4 or 0.16)))
 			Feet.heart(pulse)
 			if self_ then Others.put(self_, Gait.pose(gait), false) end
-			local arm = Body.step(os.clock(), dt, cam, character, gait, Torch.arm(cam.CFrame, Vector3.new(math.cos(2 * math.pi * gait.phase) * 0.05, math.cos(4 * math.pi * gait.phase) * 0.06, 0) * (gait.run + 0.4 * gait.walk)), Torch.held)
-			Torch.step(os.clock(), dt, cam.CFrame, arm, wind.tired, character)
+			local arm = Body.step(os.clock(), dt, cam, character, gait, Torch.arm(cam.CFrame, Vector3.new(math.cos(2 * math.pi * gait.phase) * 0.05, math.cos(4 * math.pi * gait.phase) * 0.06, 0) * (gait.run + 0.4 * gait.walk)), Torch.held, sunk)
+			Torch.step(os.clock(), dt, cam.CFrame, arm, wind.tired, character, Legs.low, Lean.now)
 		end
-		Eyes.after(cam, dt, serverNow % 1000, speed, gait, Him.playing, Him.age, at.X, at.Z, Him.from)
+		local _, turned = cam.CFrame:ToOrientation()
+		Eyes.after(cam, dt, serverNow % 1000, speed, gait, Him.playing, Him.age, at.X, at.Z, Him.from, Lean.step(dt, eye.X, eye.Z, turned, speed < Pace.loud))
 		-- black while a tape begins, and the further you fall
 		Screen.dim(math.max(1 - math.clamp((os.clock() - fresh - 0.15) / 0.7, 0, 1), root and math.clamp((-3 - root.Position.Y) / 9, 0, 1) or 0))
 		Screen.clock(serverNow - began)

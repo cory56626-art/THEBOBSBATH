@@ -12,10 +12,11 @@ type Lamp = { body: BasePart, glass: BasePart, beam: BasePart, core: SpotLight, 
 local Torch = { on = false, held = 0 } -- held: 0 your arm hangs, 1 it is up
 local mine: Lamp? = nil
 local clicks: { [string]: Sound } = {}
-local tell: (boolean, number, number) -> () = function() end
+local tell: (boolean, number, number, boolean, number) -> () = function() end
 local shown: (boolean) -> () = function() end
 local aim: CFrame? = nil
 local sentOn, sentPitch, sentTired, sentAt = false, 0, 0, 0
+local sentLow, sentLean = false, 0
 local nearest, nearestWas = math.huge, math.huge -- of all the others', only the nearest throws shadows
 
 local function light(range: number, angle: number, bright: number, shadows: boolean, parent: Instance): SpotLight
@@ -59,7 +60,7 @@ function Torch.set(on: boolean)
 	if s then s:Play() end
 end
 -- send: tells the server.  pressed: is this finger a real press (Legs)
-function Torch.load(button: GuiButton?, show: (boolean) -> (), pressed: (InputObject) -> boolean, send: (boolean, number, number) -> ()): { Instance }
+function Torch.load(button: GuiButton?, show: (boolean) -> (), pressed: (InputObject) -> boolean, send: (boolean, number, number, boolean, number) -> ()): { Instance }
 	shown, tell = show, send
 	if button then
 		button.InputBegan:Connect(function(i) if pressed(i) then Torch.set(not Torch.on) end end)
@@ -92,7 +93,7 @@ function Torch.arm(eye: CFrame, rock: Vector3): CFrame
 	return CFrame.fromMatrix(hand + up, (a.RightVector - up * a.RightVector:Dot(up)).Unit, up)
 end
 -- once a frame.  hand: your right arm.  tired: 0 to 1.  nil when you have no hands to hold it with
-function Torch.step(now: number, dt: number, eye: CFrame, hand: CFrame?, tired: number, character: Model?)
+function Torch.step(now: number, dt: number, eye: CFrame, hand: CFrame?, tired: number, character: Model?, low: boolean, lean: number)
 	aim = aim and (aim :: CFrame).Rotation:Lerp(eye.Rotation, 1 - math.exp(-dt * 17)) or eye.Rotation
 	Torch.held = math.clamp(Torch.held + (Torch.on and dt / 0.22 or -dt / 0.3), 0, 1)
 	local l = mine
@@ -115,9 +116,11 @@ function Torch.step(now: number, dt: number, eye: CFrame, hand: CFrame?, tired: 
 	-- the others only need to know now and then
 	local pitch = math.round(math.asin(math.clamp(eye.LookVector.Y, -1, 1)) / 0.08) * 0.08
 	tired = math.round(tired * 4) / 4
-	if (Torch.on ~= sentOn or math.abs(pitch - sentPitch) > 0.05 or tired ~= sentTired) and now - sentAt > (Torch.on ~= sentOn and 0.05 or 0.17) then
-		sentOn, sentPitch, sentTired, sentAt = Torch.on, pitch, tired, now
-		tell(sentOn, sentPitch, sentTired)
+	lean = math.round(lean * 2) / 2
+	local quick = Torch.on ~= sentOn or low ~= sentLow
+	if (quick or math.abs(pitch - sentPitch) > 0.05 or tired ~= sentTired or lean ~= sentLean) and now - sentAt > (quick and 0.05 or 0.17) then
+		sentOn, sentPitch, sentTired, sentAt, sentLow, sentLean = Torch.on, pitch, tired, now, low, lean
+		tell(sentOn, sentPitch, sentTired, low, lean)
 	end
 	nearestWas, nearest = nearest, math.huge
 end

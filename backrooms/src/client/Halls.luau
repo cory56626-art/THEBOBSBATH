@@ -90,9 +90,14 @@ function Halls.wall(b: any): Model
 		local t = paper(w, f[1] :: Enum.NormalId, "wall", 3, 3, 1)
 		if b.tint then t.Color3 = rgb(b.tint) end
 		if f[2] :: number > 1.2 then paper(w, f[1] :: Enum.NormalId, "grime", 12, high, 2) end
-		if b.y1 then paper(w, f[1] :: Enum.NormalId, "gloom", 12, high, 3) end
+		if b.y1 and not b.half then paper(w, f[1] :: Enum.NormalId, "gloom", 12, high, 3) end
 	end
 	w.Parent = m
+	if b.half then
+		local c = part("Cap", Vector3.new(sx + 0.14, 0.16, sz + 0.14), Vector3.new(cx, high + 0.04, cz), TRIM)
+		c.CanQuery, c.CanTouch = false, false
+		c.Parent = m
+	end
 	local s = part("Skirting", Vector3.new(sx + 0.072, 0.33, sz + 0.072), Vector3.new(cx, 0.165, cz), TRIM)
 	s.CanCollide, s.CanQuery, s.CanTouch, s.CastShadow = false, false, false, false
 	s.Parent = m
@@ -324,8 +329,19 @@ MAKE.shine = function(b)
 	e.Parent = p
 	return p
 end
+-- the wall over a crawl hole.  Somebody on their knees goes through under it (client Main)
+local function hatch(b: any): Instance
+	local low, sx, sz = Rooms.hole, b[3] - b[1], b[4] - b[2]
+	local p = part("Hatch", Vector3.new(sx, H - low, sz), Vector3.new((b[1] + b[3]) / 2, (H + low) / 2, (b[2] + b[4]) / 2), YELLOW)
+	p.CollisionGroup = "Hatch"
+	for _, n in sx > sz and { Enum.NormalId.Front, Enum.NormalId.Back } or { Enum.NormalId.Left, Enum.NormalId.Right } do
+		paper(p, n, "wall", 3, 3, 1)
+		paper(p, n, "grime", 12, H, 2)
+	end
+	return p
+end
 local function put(b: any): Instance
-	local make = b.kind and MAKE[b.kind] or Halls.wall
+	local make = b.kind and MAKE[b.kind] or b.crawl and hatch or Halls.wall
 	return make(b)
 end
 -- one of each, to have the pictures here before they are needed

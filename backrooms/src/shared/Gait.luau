@@ -6,11 +6,12 @@
 -- All of it is relative to the HumanoidRootPart.  Turning a limb by +x swings it forward.
 local Gait = {}
 local rad, sin, cos, pi = math.rad, math.sin, math.cos, math.pi
+Gait.CREEP = 3.4 -- on your knees
 Gait.WALK, Gait.RUN = 5, 6.6 -- studs to a step.  The clock (phase, 0 to 1) is two of them: at 0 the right foot comes down, at 0.5 the left
 
 export type State = {
 	phase: number, run: number, walk: number, dir: number, roll: number, push: number, tired: number, light: number, pitch: number,
-	clock: number, yaw: number?, still: number, foot: number, speed: number,
+	clock: number, yaw: number?, still: number, foot: number, speed: number, low: number, lean: number,
 }
 export type Pose = { [string]: CFrame }
 
@@ -57,7 +58,7 @@ local WALK_KNEE = curve({ { 0, 0 }, { 0.48, 0 }, { 0.6, 0.06 }, { 0.71, 0.2 }, {
 local WALK_ARM = curve({ { 0.04, -19 }, { 0.28, 1 }, { 0.54, 24 }, { 0.79, 4 } })
 
 function Gait.new(): State
-	return { phase = 0.3, run = 0, walk = 0, dir = 0, roll = 0, push = 0, tired = 0, light = 0, pitch = 0, clock = math.random() * 20, yaw = nil, still = 9, foot = -1, speed = 0 }
+	return { phase = 0.3, run = 0, walk = 0, dir = 0, roll = 0, push = 0, tired = 0, light = 0, pitch = 0, clock = math.random() * 20, yaw = nil, still = 9, foot = -1, speed = 0, low = 0, lean = 0 }
 end
 
 -- once a frame.  ahead, side: how fast you go, forward and to the right, in studs a second.  yaw: which way you look.
@@ -88,7 +89,7 @@ function Gait.step(s: State, dt: number, ahead: number, side: number, yaw: numbe
 	if s.still > 0.25 then s.phase = s.foot == 1 and 0.28 or 0.78 end -- off again with the other foot, and soon
 	s.still = 0
 	local before = s.phase
-	s.phase += math.min(speed * dt / (2 * (Gait.WALK + (Gait.RUN - Gait.WALK) * s.run)), 0.45)
+	s.phase += math.min(speed * dt / (2 * (Gait.WALK + (Gait.RUN - Gait.WALK) * s.run + (Gait.CREEP - Gait.WALK) * s.low)), 0.45)
 	local down = 0
 	if before < 0.5 and s.phase >= 0.5 then down = -1 end
 	if s.phase >= 1 then
@@ -110,6 +111,8 @@ function Gait.pose(s: State): Pose
 	local breath = sin(s.clock * 1.7) * (1 + 3.4 * s.tired)
 	local sway = math.noise(s.clock * 0.17, 3.7) * idle
 	local torchy = s.light
+	local low = ss(s.low)
+	local going = math.min(1, walk + run)
 
 	-- THE BODY.  Low as the weight comes down on a foot, high between the steps; walking it is the other way round
 	local high = run * (-0.13 - 0.13 * cos(2 * turn - 1.3)) + walk * (-0.05 - 0.045 * cos(2 * turn)) + idle * (-0.02 + 0.012 * breath) - 0.1 * s.tired * (1 - run)
@@ -117,8 +120,11 @@ function Gait.pose(s: State): Pose
 	if ahead < 0 then lean *= 1 + 0.5 * ahead end
 	local twist = -(run * 27 * cos(turn - 0.35) + walk * 7 * cos(turn - 0.25)) * (0.35 + 0.65 * math.abs(ahead)) * (1 - 0.45 * torchy)
 	twist -= 14 * sin(2 * s.dir) * (run + walk) -- going at an angle your hips go with your legs
+	-- ON YOUR KNEES: one foot in front of you and one behind, bent forward over them, and a little up and down as they change places
+	high += (-0.93 - 0.04 * going * cos(2 * turn) - high) * low
+	lean += (41 + 1.2 * breath + 2 * going * cos(2 * turn) - lean) * low
 	local over = sin(turn + 0.6) -- over the foot you stand on
-	local tip = -(run * 3.6 + walk * 1.6) * over + 2.2 * sway
+	local tip = -(run * 3.6 + walk * 1.6) * over + 2.2 * sway - 17 * s.lean
 	local chest = CFrame.new((run * 0.07 + walk * 0.05) * over + 0.12 * sway, high, 0.1 * run)
 		* CFrame.new(0, -1, 0)
 		* CFrame.Angles(0, 0, rad(tip) + s.roll)
@@ -139,11 +145,17 @@ function Gait.pose(s: State): Pose
 		local knee = run * read(RUN_KNEE, at) + walk * read(WALK_KNEE, at)
 		local hip = chest * Vector3.new(0.5 * side, -1, 0)
 		local leg = CFrame.Angles(0, -s.dir, 0) * CFrame.Angles(rad(swing), 0, 0) * CFrame.Angles(0, s.dir + rad(twist) * 0.35, 0)
-		if idle > 0 then
+		if low > 0 then
+			-- the same legs, further apart and slower.  Standing still, the right one is in front
+			local wide = going * (38 * cos(2 * pi * at) - 4) + (1 - going) * (side == 1 and 44 or -47)
+			leg = leg:Lerp(CFrame.Angles(0, -s.dir, 0) * CFrame.Angles(rad(wide), 0, 0) * CFrame.Angles(0, s.dir, 0) * CFrame.Angles(0, 0, rad(4 * side)), low)
+			knee = knee * (1 - low) + low * going * (sin(2 * pi * at) < 0 and 0.35 * -sin(2 * pi * at) or 0)
+		end
+		if idle * (1 - low) > 0 then
 			-- standing, each foot stays where it is on the floor and the leg goes from there to the hip
 			local foot = Vector3.new(0.56 * side, FLOOR, side == 1 and 0.1 or -0.1)
 			local d = hip - foot
-			leg = leg:Lerp(CFrame.Angles(math.atan2(d.Z, d.Y), rad(-5 * side), 0) * CFrame.Angles(0, 0, -math.atan2(d.X, d.Y)), idle)
+			leg = leg:Lerp(CFrame.Angles(math.atan2(d.Z, d.Y), rad(-5 * side), 0) * CFrame.Angles(0, 0, -math.atan2(d.X, d.Y)), idle * (1 - low))
 		end
 		-- a foot never goes through the floor: the knee gives instead
 		local under = math.huge
@@ -159,6 +171,8 @@ function Gait.pose(s: State): Pose
 		local fore = ss((s_ + 10) / 90)
 		local inward = run * (-7 + 34 * fore) + walk * 5 * fore
 		local out = 3 + 3.5 * run + 1.5 * s.tired + (idle + 0.4 * walk) * (1 + 0.8 * breath)
+		-- bent over, your hands hang in front of your knees
+		s_ += (16 + 9 * going * cos(2 * pi * at + pi) - s_) * low
 		local arm = CFrame.Angles(0, rad(inward) * side, 0) * CFrame.Angles(rad(s_ + 5 * idle + 7 * s.tired * idle + lean * 0.5), 0, 0) * CFrame.Angles(0, 0, rad(out) * side)
 		local whole = chest * CFrame.new(1.5 * side, 0.5, 0) * arm * CFrame.new(0, -0.5, 0)
 		if side == 1 and torchy > 0 then

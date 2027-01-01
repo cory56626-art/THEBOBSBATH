@@ -27,7 +27,7 @@ const start = async () => {
 	const cam = { $CFrame: CFrame.$new(), $FieldOfView: 66, $CameraType: G.$Enum.$CameraType.$Custom }; workspace.$CurrentCamera = cam
 	const Him = load('client/Him'), Eyes = load('client/Eyes'), Ears = load('client/Ears'), Body = load('client/Body'), Limp = load('client/Limp'), Wet = load('shared/Wet'), Gait = load('shared/Gait')
 	{ const t = new Inst('MeshPart'); t.$Name = 'Torch'; t.$CFrame = ONE; R.stock.Torch = t }
-	const Feet = load('client/Feet'), Torch = load('client/Torch')
+	const Feet = load('client/Feet'), Torch = load('client/Torch'), Lean = load('client/Lean')
 	const cf = a => new CF(...a), model = new Inst('Model'), rootPart = new Inst('Part'); rootPart.$Name = 'RootPart'; rootPart.$CFrame = ONE; rootPart.$Parent = model
 	{ const made = {}; const make = n => { if (n === 'RootPart') return rootPart; if (made[n]) return made[n]; const b = new Inst('Bone'); b.$Name = n; b.$CFrame = cf(bones[n].cf); b.$Transform = ONE; b.$Parent = make(bones[n].parent); return made[n] = b }; for (const n in bones) make(n) }
 	Him.$load(model); draw.skin(skin); Ears.$load(rootPart); Feet.$load(); Torch.$load(undefined, on => $('#torch').classList.toggle('on', on), () => true, () => { })
@@ -116,7 +116,7 @@ const start = async () => {
 	addEventListener('pointerup', lift); addEventListener('pointercancel', lift)
 	$('#run').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); me.press = !(me.press || me.shift); me.shift = false; me.still = 0; legs(me.press) })
 	$('#torch').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); Torch.$set(!Torch.$on) })
-	addEventListener('keydown', e => { if (e.metaKey || e.ctrlKey) return; keys.add(e.code); if (e.code === 'ShiftLeft') { me.shift = true; legs(true) } if (e.code === 'KeyF' && !e.repeat) Torch.$set(!Torch.$on); if (/^(Arrow|Space)/.test(e.code)) e.preventDefault() })
+	addEventListener('keydown', e => { if (e.metaKey || e.ctrlKey) return; keys.add(e.code); if (e.code === 'ShiftLeft') { me.shift = true; me.low = false; legs(true) } if (e.code === 'KeyC' && !e.repeat) me.low = !me.low; if (e.code === 'KeyF' && !e.repeat) Torch.$set(!Torch.$on); if (/^(Arrow|Space)/.test(e.code)) e.preventDefault() })
 	addEventListener('keyup', e => { keys.delete(e.code); if (e.code === 'ShiftLeft') { me.shift = false; legs(me.press) } })
 	addEventListener('blur', () => { keys.clear(); me.shift = me.press = false; legs(false) })
 	document.addEventListener('visibilitychange', () => { if (document.hidden) Sounds.ctx.suspend(); else Sounds.ctx.resume() })
@@ -134,7 +134,7 @@ const start = async () => {
 		if (me.bot) [x, z] = me.bot(dt)
 		const m = Math.hypot(x, z); if (m > 1) { x /= m; z /= m }
 		const going = m > .1; me.still = going ? 0 : me.still + dt; if (me.press && me.still > .35) { me.press = false; legs(me.shift) }
-		rush = R.one(Pace.$fear(fear, now(), Him.$now.$mode === 'run' && Him.$now.$who === 1)); const quick = me.press || me.shift, can = R.one(Pace.$breathe(wind, dt, quick && last > 3, rush > 0)), want = (quick ? can ? Pace.$run + rush : Pace.$jog : Pace.$walk) * Ears.$drag(me.x, me.z); me.speed += (want - me.speed) * (1 - Math.exp(-dt * 7))
+		rush = R.one(Pace.$fear(fear, now(), Him.$now.$mode === 'run' && Him.$now.$who === 1)); const quick = me.press || me.shift, can = R.one(Pace.$breathe(wind, dt, quick && last > 3, rush > 0)), want = (quick ? can ? Pace.$run + rush : Pace.$jog : me.low ? Pace.$crouch : Pace.$walk) * Ears.$drag(me.x, me.z); me.speed += (want - me.speed) * (1 - Math.exp(-dt * 7))
 		const c = Math.cos(me.yaw), s = Math.sin(me.yaw), gx = (x * c + z * s) * me.speed, gz = (-x * s + z * c) * me.speed, k = 1 - Math.exp(-dt * 14)
 		// over one of the holes there is nothing to stand on
 		const hole = Finds.$pits.$pits.slice(1).find(b => me.x > b[1] + .3 && me.x < b[3] - .3 && me.z > b[2] + .3 && me.z < b[4] - .3)
@@ -151,17 +151,18 @@ const start = async () => {
 	}
 	const near = () => { let d = Infinity; for (const w of Pools.$ways.slice(1)) d = Math.min(d, Math.hypot(w[1] - me.x, w[2] - me.z)); return Math.max(0, 1 - d / 70) }
 	const lin = v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4, mixc = (a, b, t, k = 1) => a.map((v, i) => (lin(v) + (lin(b[i]) - lin(v)) * t) * k)
-	let wet = 0, wide = 0, odd = 0, own = null, at = clock(), said = 0, last = 0, looked = 0, busy = 0, beats = 0, low = 0, frames = 0
+	let sunk = 0, wet = 0, wide = 0, odd = 0, own = null, at = clock(), said = 0, last = 0, looked = 0, busy = 0, beats = 0, low = 0, frames = 0
 	const frame = () => {
 		requestAnimationFrame(frame)
 		const t = clock(), dt = Math.min(.1, t - at), serverNow = now(); at = t; if (!alive || dt <= 0 || debug.still) return
 		let speed = 0
 		if (!held) { speed = move(dt); stand() }
+		sunk += ((me.low ? 1.72 : 0) - sunk) * (1 - Math.exp(-dt * 8)); me.out = R.one(Lean.$step(dt, me.x, me.z, me.yaw, last < Pace.$loud))
 		Feet.$tick(dt)
 		last += (speed - last) * (1 - Math.exp(-dt * 18))
 		if (t - said > .05) { said = t; tell() }
 		if (t - looked > .4) { looked = t; around(me.x, me.z) }
-		if (!held) cam.$CFrame = CFrame.$new(me.x, me.y + 4.55, me.z).mul(CFrame.$Angles(0, me.yaw, 0)).mul(CFrame.$Angles(me.pitch, 0, 0))
+		if (!held) cam.$CFrame = CFrame.$new(me.x, me.y + 4.55 - sunk, me.z).mul(CFrame.$Angles(0, me.yaw, 0)).mul(CFrame.$Angles(me.pitch, 0, 0))
 		const plainView = cam.$CFrame
 		let target; const n0 = Him.$now; if (n0.$who === 1) target = cam.$CFrame.$Position
 		Him.$step(serverNow, dt, target)
@@ -186,19 +187,19 @@ const start = async () => {
 				const yaw = Him.$root.$ToOrientation(Him.$root).v[1], [x, z, y] = all(Place.$face(me.x, me.z, p.$X, p.$Z, yaw))
 				tell(); server.post({ t: 'touch', x, z, yaw: y }); reached({ x, z, yaw: y }, Him.$time, false); return
 			}
-			gait.$tired = wind.$tired; gait.$light = Torch.$held; gait.$pitch = me.pitch
+			gait.$tired = wind.$tired; gait.$light = Torch.$held; gait.$pitch = me.pitch; gait.$low = sunk / 1.72; gait.$lean = Lean.$now
 			{ const s = Math.sin(me.yaw), c = Math.cos(me.yaw), k = Math.min(1, last / Math.max(.01, Math.hypot(me.vx, me.vz))), foot = R.one(Gait.$step(gait, dt, (-me.vx * s - me.vz * c) * k, (me.vx * c - me.vz * s) * k, me.yaw)); if (foot) Feet.$down(shoes, foot, last > Pace.$loud * Ears.$drag(me.x, me.z), me.x, me.z) }
 			Feet.$step(shoes)
 			const hard = Math.max(n.$mode === 'run' && n.$who === 1 ? 1 : 0, wind.$tired * .85); pulse += (hard - pulse) * (1 - Math.exp(-dt * (hard > pulse ? 1.4 : .16))); Feet.$heart(pulse)
 			{ const w = $('#wind'); w.style.opacity = wind.$left < .995 ? 1 : 0; w.firstChild.style.width = wind.$left * 100 + '%'; w.classList.toggle('dry', wind.$dry) }
-			const k = gait.$run + .4 * gait.$walk, ph = 2 * Math.PI * gait.$phase, arm = R.one(Body.$step(t, dt, cam, person, gait, Torch.$arm(cam.$CFrame, v3(Math.cos(ph) * .05 * k, Math.cos(2 * ph) * .06 * k, 0)), Torch.$held))
-			Torch.$step(t, dt, cam.$CFrame, arm, wind.$tired, person)
-			Eyes.$after(cam, dt, serverNow % 1000, last, gait, Him.$playing, Him.$age, p.$X, p.$Z, Him.$from)
+			const k = gait.$run + .4 * gait.$walk, ph = 2 * Math.PI * gait.$phase, arm = R.one(Body.$step(t, dt, cam, person, gait, Torch.$arm(cam.$CFrame, v3(Math.cos(ph) * .05 * k, Math.cos(2 * ph) * .06 * k, 0)), Torch.$held, sunk))
+			Torch.$step(t, dt, cam.$CFrame, arm, wind.$tired, person, !!me.low, Lean.$now)
+			Eyes.$after(cam, dt, serverNow % 1000, last, gait, Him.$playing, Him.$age, p.$X, p.$Z, Him.$from, me.out)
 			dim(Math.max(Math.min(1, Math.max(0, -me.y / 9)) * (Finds.$at(me.x, me.z) ? 1 : 0), 1 - Math.min(1, Math.max(0, (t - fresh - .15) / .7)) * (closeBy() ? 1 : 0))); if (!closeBy()) fresh = Math.max(fresh, t - .15)
 			const s = Math.floor(serverNow - began); if (s !== told) { told = s; $('#clock').textContent = long(s); $('#dot').style.opacity = s % 2 ? .25 : 1 }
 		}
 		const e = cam.$CFrame.$Position, inside = Pools.$wet(e.$X, e.$Z); wet = jumped ? +inside : Math.min(1, Math.max(0, wet + (inside ? dt : -dt) / 1.3)); const out = Street.$inside(e.$X, e.$Z); wide = jumped ? +out : Math.min(1, Math.max(0, wide + (out ? dt : -dt) / 1.6)); const found = Finds.$at(e.$X, e.$Z), mood = found && found.$mood; if (mood) own = mood; odd = jumped ? +!!mood : Math.min(1, Math.max(0, odd + (mood ? dt : -dt) / 1.6)); jumped = false
-		const w = wet * wet * (3 - 2 * wet), U = draw.U; Ears.$away(Math.max(wet, own ? own.$hush * odd : 0)); if (!(h && h.off)) Sounds.pools(w, inside ? 1 : near() ** 1.6 * .8)
+		const w = wet * wet * (3 - 2 * wet), U = draw.U; Ears.$away(Math.max(wet, own ? own.$hush * odd : 0), 1); if (!(h && h.off)) Sounds.pools(w, inside ? 1 : near() ** 1.6 * .8)
 		const o = wide * wide * (3 - 2 * wide), f = odd * odd * (3 - 2 * odd), mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k), to = (a, b, c) => { const v = mix(a, b, o); return own ? mix(v, c.slice(1), f) : v } // the light of the street and of the places to find (Mood)
 		U.amb.value.setRGB(...mixc(to([.63, .6, .51], [.58, .53, .385], own && own.$ambient), [.51, .57, .57], w, 1.22)); U.fog.value.setRGB(...mixc(to([.37, .335, .235], [.17, .145, .07], own && own.$fog), [.3, .37, .37], w)); { let g = 330 + 130 * o; if (own) g += (own.$gone - g) * f; U.gone.value = g + (520 - g) * w } U.over.value = 2 ** (.1 - .1 * w); U.time.value = t % 10000; U.lamps.value = lamps
 		while (marks.length && (marks.length > 120 || Wet.$shows(lua(marks[0]), serverNow) <= 0)) marks.shift()
@@ -210,7 +211,7 @@ const start = async () => {
 		// too much for this screen?  Then a little less sharp
 		busy += dt; beats++; frames++; if (busy > 2.5) { const f = beats / busy; if (f < 48 && q > .7 && t > 8) { q = Math.max(.7, q * .85); fit() } else if (f > 58 && q < Math.min(devicePixelRatio || 1, 1.6) && ++low > 6) { low = 0; q *= 1.06; fit() } debug.fps = f; busy = beats = 0 }
 	}
-	const debug = window.game = { Torch, Body, get gait() { return gait }, me, Him, cam, draw, server, why, get held() { return held }, get fps() { return this.f }, set fps(v) { this.f = v }, get frames() { return frames }, put, load, get q() { return q }, limp: () => limp, dim, poseHim, Beat: load('shared/Beat') }
+	const debug = window.game = { Torch, Lean, Body, get gait() { return gait }, me, Him, cam, draw, server, why, get held() { return held }, get fps() { return this.f }, set fps(v) { this.f = v }, get frames() { return frames }, put, load, get q() { return q }, limp: () => limp, dim, poseHim, Beat: load('shared/Beat') }
 
 	say.textContent = 'Tap to wake up'; document.body.classList.add('ready')
 	const go = () => {

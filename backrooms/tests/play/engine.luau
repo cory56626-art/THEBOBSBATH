@@ -393,7 +393,7 @@ function Engine.open(placeFile: string, options: any)
 	-- how things that the file format doesn't hold behave
 	GET.BasePart = {
 		Position = function(i) return i.CFrame.Position end, Orientation = function(i) local x, y, z = i.CFrame:ToOrientation() return V3.new(math.deg(x), math.deg(y), math.deg(z)) end,
-		AssemblyLinearVelocity = function(i) return store(i).vel or V3.zero end, AssemblyAngularVelocity = function(i) return store(i).ang or V3.zero end, AssemblyMass = function(i) return i.Size.X * i.Size.Y * i.Size.Z * 0.7 end, HasSkinnedMesh = function(i) return i:FindFirstChildWhichIsA("Bone", true) ~= nil end, LocalTransparencyModifier = function(i) return store(i).ltm or 0 end,
+		AssemblyLinearVelocity = function(i) return store(i).vel or V3.zero end, AssemblyAngularVelocity = function(i) return store(i).ang or V3.zero end, AssemblyMass = function(i) return i.Size.X * i.Size.Y * i.Size.Z * 0.7 end, HasSkinnedMesh = function(i) return i:FindFirstChildWhichIsA("Bone", true) ~= nil end, LocalTransparencyModifier = function(i) return store(i).ltm or 0 end, CollisionGroup = function(i) return store(i).group or "Default" end,
 	}
 	SET.BasePart = {
 		Position = function(i, v) i.CFrame = CF.new(v) * i.CFrame.Rotation place(i) e.dirty[i] = true end, Orientation = function(i, v) i.CFrame = CF.new(i.CFrame.Position) * CF.fromOrientation(math.rad(v.X), math.rad(v.Y), math.rad(v.Z)) place(i) e.dirty[i] = true end,
