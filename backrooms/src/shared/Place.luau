@@ -23,7 +23,7 @@ local function sort(px: number, pz: number): { [number]: { Rooms.Box } }?
 	local out = sorted[k]
 	if out then return out end
 	out = {}
-	for _, list in { piece.walls, piece.pillars, piece.low or {} } do
+	for _, list in { piece.walls, piece.pillars, piece.low or {}, piece.nooks or {} } do
 		for _, b in list do
 			for bx = math.max(0, math.floor((b[1] - 2) / BIG)), math.min(BX - 1, math.floor((b[3] + 2) / BIG)) do
 				for bz = math.max(0, math.floor((b[2] - 2) / BIG)), math.min(BZ - 1, math.floor((b[4] + 2) / BIG)) do
@@ -87,6 +87,26 @@ local IN = 1.1
 local function within(b, x: number, z: number): boolean
 	return x > b[1] - IN and x < b[3] + IN and z > b[2] - IN and z < b[4] + IN
 end
+-- A CRAWL SPACE (Nooks).  It is in the way like a pillar for everything that walks upright.  Whoever is in there looks out through the hole, and nowhere else.
+-- is this in the box?
+local function inside(b, x: number, z: number): boolean return x > b[1] and x < b[3] and z > b[2] and z < b[4] end
+-- does a look from in there (x0, z0) to out there (or the other way round) go through the hole?
+local function through(b, x0: number, z0: number, x1: number, z1: number): boolean
+	local a, c = inside(b, x0, z0), inside(b, x1, z1)
+	if a and c then return true elseif not a and not c then return false end
+	local flat = b.door_[3] ~= 0
+	local u0, u1, v0, v1 = flat and x0 or z0, flat and x1 or z1, flat and z0 or x0, flat and z1 or x1
+	if math.abs(u1 - u0) < 1e-6 then return false end
+	local t = (b.edge - u0) / (u1 - u0)
+	if t < 0 or t > 1 then return false end
+	local v = v0 + (v1 - v0) * t
+	return v > b.from and v < b.to
+end
+-- the one somebody at x, z is in, if they are in one.  The moment the middle of you is under the wall you are in
+function Place.nook(x: number, z: number): any
+	for _, b in near(x, z) do if b.nook and inside(b, x, z) then return b end end
+	return nil
+end
 -- without r it is a look: low things (Rooms, low) don't stop it, and a door does while it is shut (Doors).  With r it is a walk, and it is the other way round.
 -- shut: as if every door were shut
 function Place.clear(x0: number, z0: number, x1: number, z1: number, r: number?, shut: boolean?): boolean
@@ -101,6 +121,7 @@ function Place.clear(x0: number, z0: number, x1: number, z1: number, r: number?,
 			last = list
 			for _, b in list do
 				if b.door and (r or b.state ~= 0 and not shut) then continue end
+				if b.nook and not r and through(b, x0, z0, x1, z1) then continue end
 				if (r or not b.low) and hits(b, x0, z0, x1, z1, fat) and not (b.crawl and (within(b, x0, z0) or within(b, x1, z1))) then return false end
 			end
 		end
@@ -119,7 +140,10 @@ end
 -- is this under the wall with the hole?  Nobody can stand up there
 function Place.under(x: number, z: number): boolean
 	for _, b in near(x, z) do
-		if b.crawl then
+		if b.nook then
+			local d = b.door_
+			if inside(b, x, z) or inside(b, x - d[3] * 1.3, z - d[4] * 1.3) then return true end
+		elseif b.crawl then
 			local flat = b[3] - b[1] > b[4] - b[2]
 			local u, v = flat and 0.9 or -1.3, flat and -1.3 or 0.9
 			if x > b[1] + u and x < b[3] - u and z > b[2] + v and z < b[4] - v then return true end
@@ -189,6 +213,13 @@ function Place.reach(x: number, z: number, dx: number, dz: number, most: number)
 		local px, pz = x + dx * (t + 0.01), z + dz * (t + 0.01)
 		for _, b in near(px, pz) do
 			if b.low or b.crawl or b.door and b.state ~= 0 then continue end -- through the hole you see the floor of the next room
+			if b.nook and inside(b, x, z) then
+				-- out of it there is only the one way
+				local a, c = dx > 1e-9 and (b[3] - x) / dx or dx < -1e-9 and (b[1] - x) / dx or math.huge, dz > 1e-9 and (b[4] - z) / dz or dz < -1e-9 and (b[2] - z) / dz or math.huge
+				local t_ = math.min(a, c)
+				if not through(b, x, z, x + dx * (t_ + 0.01), z + dz * (t_ + 0.01)) then best = math.min(best, t_) end
+				continue
+			end
 			local lo, hi = 0, best
 			if math.abs(dx) < 1e-9 then
 				if x <= b[1] or x >= b[3] then continue end
@@ -416,10 +447,14 @@ function Place.face(px: number, pz: number, hx: number, hz: number, hyaw: number
 	local dx, dz = px - hx, pz - hz
 	local yaw = dx * dx + dz * dz > 0.6 and math.atan2(-dx, -dz) or hyaw
 	-- if a wall is in the way of where he should stand, turn until there is room
-	for i = 0, 24 do
-		local a = yaw + (i % 2 == 0 and 1 or -1) * math.ceil(i / 2) * math.rad(15)
-		local x, z = px + math.sin(a) * Place.FACE, pz + math.cos(a) * Place.FACE
-		if Place.clear(px, pz, x, z, 0.9) and x > 1 and z > 1 and x < W - 1 and z < D - 1 and not Rooms.wet(x, z) then return x, z, a end
+	-- (in between furniture, with hardly any: closer, and if need be over the edge of something)
+	for _, how in { { 1, 0.9 }, { 0.8, 0.6 }, { 1, 0.6 }, { 0.55, 0.6 }, { 1.3, 0.6 } } do
+		local far = Place.FACE * how[1]
+		for i = 0, 24 do
+			local a = yaw + (i % 2 == 0 and 1 or -1) * math.ceil(i / 2) * math.rad(15)
+			local x, z = px + math.sin(a) * far, pz + math.cos(a) * far
+			if Place.clear(px, pz, x, z, how[2]) and x > 1 and z > 1 and x < W - 1 and z < D - 1 and not Rooms.wet(x, z) then return x, z, a end
+		end
 	end
 	return px + math.sin(yaw) * 2.5, pz + math.cos(yaw) * 2.5, yaw
 end

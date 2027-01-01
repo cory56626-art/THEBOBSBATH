@@ -100,7 +100,7 @@ local list = {} for k, v in kinds do table.insert(list, k .. " " .. v) end print
 for px = Office.px, Office.px + 1 do for pz = Office.pz, Office.pz + 1 do local b = Power.box(px * Rooms.pieces + pz + 1) check(b ~= nil, "a breaker box at %s", b and string.format("%.0f %.0f, in the %s", b.x - A[1], b.z - A[2], Office.room(b.x + b.nx, b.z + b.nz)) or "nowhere") end end
 local s, c = 0, 0
 for x = A[1] + 6, A[3], 12 do for z = A[2] + 6, A[4], 12 do s += Power.level(x, z) c += 1 end end
-check(s / c > 0.2 and s / c < 0.7, "how light it is: %.2f", s / c)
+check(s / c > 0.1 and s / c < 0.35, "dim, but not black: %.2f", s / c) -- (the user: "very dim lit not too bright")
 check(Place.wet(A[1] + 20, 20) and not Place.wet(A[1] - 3, 20) and not Place.wet(A[1] + 20, A[4] + 3), "Remainder stays out of it")
 if process.args[1] then
 	local q = 3 -- pixels to a stud

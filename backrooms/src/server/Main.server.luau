@@ -28,6 +28,7 @@ local Doors = require(Shared:WaitForChild("Doors"))
 local Keeper = require(script.Parent:WaitForChild("Keeper"))
 local Bottles = require(script.Parent:WaitForChild("Bottles"))
 local Scenes = require(Shared:WaitForChild("Scenes"))
+local Nooks = require(Shared:WaitForChild("Nooks"))
 local Tall = require(Shared:WaitForChild("Tall"))
 local Familiar = require(script.Parent:WaitForChild("Familiar"))
 
@@ -79,7 +80,7 @@ rooms.Parent = workspace
 net:SetAttribute("Power", Power.text()) -- which pieces have electricity
 net.Parent = ReplicatedStorage
 
-type Life = { tape: number, awake: boolean, since: number, far: number, feet: Wet.Feet, ended: Vector3, moved: number, door: number, lit: number, looked: number, odd: number, came: number }
+type Life = { tape: number, awake: boolean, since: number, far: number, feet: Wet.Feet, ended: Vector3, moved: number, door: number, lit: number, looked: number, odd: number, came: number, holes: { [any]: boolean }, nook: number? }
 local prints: { Wet.Print } = {} -- the ones that haven't dried, oldest first
 local lives: { [Player]: Life } = {}
 local random = Random.new()
@@ -232,7 +233,7 @@ end
 
 local function joined(player: Player)
 	if lives[player] then return end
-	lives[player] = { tape = 0, awake = false, since = 0, far = 0, feet = Wet.new(), ended = Vector3.zero, moved = 0, door = 0, lit = 1, looked = 0, odd = 0, came = workspace:GetServerTimeNow() }
+	lives[player] = { tape = 0, awake = false, since = 0, far = 0, feet = Wet.new(), ended = Vector3.zero, moved = 0, door = 0, lit = 1, looked = 0, odd = 0, came = workspace:GetServerTimeNow(), holes = {} }
 	Tapes.open(player)
 	Best.open(player)
 	wake(player)
@@ -388,6 +389,7 @@ friendHas.OnServerEvent:Connect(function(player: Player, x: unknown, z: unknown,
 	local life, root = lives[player], rootOf(player)
 	if not life or not life.awake or not root or familiar.mode ~= "chase" or familiar.who ~= player.UserId then return end
 	local p = root.Position
+	if Place.nook(p.X, p.Z) then return end -- it can't get in there
 	if (p.X - familiar.x) ^ 2 + (p.Z - familiar.z) ^ 2 > 11 * 11 then return end
 	local fx, fz, fyaw = Tall.spot(p.X, p.Z, familiar.x, familiar.z)
 	if type(x) == "number" and type(z) == "number" and type(yaw) == "number" then
@@ -440,7 +442,7 @@ local function friends(now: number, dt: number, people: { any }, by: { [number]:
 		-- a screen that says nothing
 		local t = familiar.mode == "chase" and by[familiar.who]
 		local root = t and rootOf(t)
-		local close = root and (root.Position.X - familiar.x) ^ 2 + (root.Position.Z - familiar.z) ^ 2 < 2.4 * 2.4
+		local close = root and (root.Position.X - familiar.x) ^ 2 + (root.Position.Z - familiar.z) ^ 2 < 2.4 * 2.4 and not Place.nook(root.Position.X, root.Position.Z)
 		guest.near = close and guest.near + dt or 0
 		if t and guest.near > 0.45 and lives[t].awake then
 			local p = (root :: BasePart).Position
@@ -457,6 +459,12 @@ local function friends(now: number, dt: number, people: { any }, by: { [number]:
 			-- some peace after that
 			roam:spare(familiar.who, math.max(roam.due[familiar.who] or 0, now + random:NextNumber(Roam.NOTHING[1], Roam.NOTHING[2])))
 		elseif familiar.mode == "none" then
+			if familiar.shut then
+				-- it isn't outside your crawl space any more
+				familiar.shut = nil
+				Tapes.all(string.format("the Familiar is gone, %.0f s after somebody crawled in", familiar.hid))
+				roam:spare(familiar.who, math.max(roam.due[familiar.who] or 0, now + random:NextNumber(Roam.AFTER[1], Roam.AFTER[2])))
+			end
 			guest.name, guest.due = nil, now + random:NextNumber(Familiar.AGAIN[1], Familiar.AGAIN[2])
 		end
 	end
@@ -477,7 +485,7 @@ touch.OnServerEvent:Connect(function(player: Player, x: unknown, z: unknown, yaw
 	if not life or not life.awake or not root or him.mode ~= "run" then return end
 	local p = root.Position
 	-- believe the screen, within reason
-	if Place.wet(p.X, p.Z) then return end
+	if Place.wet(p.X, p.Z) or Place.nook(p.X, p.Z) then return end
 	if (p.X - him.x) ^ 2 + (p.Z - him.z) ^ 2 > 11 * 11 then return end
 	local fx, fz, fyaw = Place.face(p.X, p.Z, him.x, him.z, him.yaw)
 	if type(x) == "number" and type(z) == "number" and type(yaw) == "number" then
@@ -564,6 +572,19 @@ go.OnServerEvent:Connect(function(player: Player, which: unknown)
 		end
 		return
 	end
+	if spot.nook then
+		-- the nearest one you haven't been sent to yet
+		local p, best, pick = (rootOf(player) :: BasePart).Position, math.huge, nil
+		for _, b in Nooks.all do
+			local d = (b.door_[1] - p.X) ^ 2 + (b.door_[2] - p.Z) ^ 2
+			if d < best and d > 20 * 20 and not life.holes[b] then best, pick = d, b end
+		end
+		if not pick then table.clear(life.holes) return end
+		life.holes[pick] = true
+		local d = pick.door_
+		send(player, life, Vector3.new(d[1] + d[3] * 9, 3.2, d[2] + d[4] * 9), math.atan2(d[3], d[4]))
+		return
+	end
 	if spot.friend then
 		local now = workspace:GetServerTimeNow()
 		if spot.turns and familiar.mode == "here" and familiar.who == player.UserId then
@@ -630,7 +651,15 @@ RunService.Heartbeat:Connect(function()
 		if life.awake and root and now - life.since > 4 then
 			local p, v = root.Position, root.AssemblyLinearVelocity
 			if now > life.looked then life.looked, life.lit = now + 0.2, Power.level(p.X, p.Z) end
-			table.insert(people, { lit = life.lit, torch = (player.Character :: Model):GetAttribute("Light") == true, low = (player.Character :: Model):GetAttribute("Low") == true, id = player.UserId, x = p.X, z = p.Z, speed = math.sqrt(v.X * v.X + v.Z * v.Z), vx = v.X, vz = v.Z, wet = Place.wet(p.X, p.Z), office = Office.inside(p.X, p.Z), yaw = math.atan2(-root.CFrame.LookVector.X, -root.CFrame.LookVector.Z), tired = (player.Character :: Model):GetAttribute("Tired") or 0 })
+			local nook = Place.nook(p.X, p.Z)
+			if nook and not life.nook then
+				life.nook = now
+				Tapes.write(player, "crawled into a crawl space")
+			elseif not nook and life.nook then
+				Tapes.write(player, string.format("out of it again after %.0f s", now - life.nook))
+				life.nook = nil
+			end
+			table.insert(people, { lit = life.lit, torch = (player.Character :: Model):GetAttribute("Light") == true, low = (player.Character :: Model):GetAttribute("Low") == true, id = player.UserId, x = p.X, z = p.Z, speed = math.sqrt(v.X * v.X + v.Z * v.Z), vx = v.X, vz = v.Z, wet = Place.wet(p.X, p.Z), nook = nook, office = Office.inside(p.X, p.Z), yaw = math.atan2(-root.CFrame.LookVector.X, -root.CFrame.LookVector.Z), tired = (player.Character :: Model):GetAttribute("Tired") or 0 })
 			by[player.UserId] = player
 			life.far = math.sqrt((p.X - him.x) ^ 2 + (p.Z - him.z) ^ 2)
 		end

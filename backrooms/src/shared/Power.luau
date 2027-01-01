@@ -63,7 +63,7 @@ local function learn(px: number, pz: number)
 	local m = Rooms.at(px, pz)
 	if not m then return end
 	for _, l in m.lamps do
-		if l[3] <= 0 then continue end
+		if l[3] <= 0 or l.battery then continue end -- (the little lantern in a crawl space lights only that)
 		local how = Glow(l)
 		-- a big lamp high up reaches further; one of the yellow rooms counts as 1
 		local s = math.clamp(how.power * how.range / Power.USUAL, 0.3, 2) * (l[3] == 2 and 0.7 or 1)

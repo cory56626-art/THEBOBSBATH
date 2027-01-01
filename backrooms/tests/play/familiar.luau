@@ -1,4 +1,4 @@
--- PLACE=game.rbxl PART=1 lune run tests/play/familiar.luau (1: your friend, 2: not your friend, 3: you run, 4: somebody else, 5: its hands, and you die) : the Familiar from beginning to end on a real screen: somebody you know joins, comes along, stops pretending, and has you.
+-- PLACE=game.rbxl PART=1 lune run tests/play/familiar.luau (1: your friend, 2: not your friend, 3: you run, 4: somebody else, 5: its hands, and you die, 6: you crawl into a crawl space) : the Familiar from beginning to end on a real screen: somebody you know joins, comes along, stops pretending, and has you.
 -- In between Remainder comes, and it runs with you
 local process, roblox = require("@lune/process"), require("@lune/roblox")
 local V, CF = roblox.Vector3, roblox.CFrame
@@ -22,8 +22,8 @@ local wrap = function(t) return t end
 e.METHODS.Players.GetFriendsAsync = function()
 	return wrap({ IsFinished = true, GetCurrentPage = function() return { { Id = 77, Username = "old_friend", DisplayName = "Old friend" } } end, AdvanceToNextPageAsync = function() end })
 end
-local fam_
-do local new = Fam.update Fam.update = function(self, ...) fam_ = self return new(self, ...) end end
+local fam_, clock_
+do local new = Fam.update Fam.update = function(self, now, ...) fam_, clock_ = self, now return new(self, now, ...) end end
 local news = {}
 local say = Screen.joined
 Screen.joined = function(name, id) table.insert(news, name .. " " .. id) say(name, id) end
@@ -205,6 +205,79 @@ run(95)
 check(left.Parent == nil, "and after a while you don't")
 check(#news == 1, "gone, and not a word about it")
 done()
+end
+if PART == 6 then
+	-- it is after you, and you crash into a crawl space
+	local Nooks, Legs = e:require(Shared.Nooks, "client"), e:require(e.client.Legs, "client")
+	local Rooms = e:require(Shared.Rooms, "client")
+	for px = 2, 7 do Rooms.at(px, 3) end
+	local b
+	for _, q in Nooks.all do
+		local d = q.door_
+		if not b and Place.walks(d[1] + d[3] * 30, d[2] + d[4] * 30, d[1] + d[3] * 3, d[2] + d[4] * 3) and not Fam.off(d[1], d[2]) then b = q end
+	end
+	-- the test menu goes to one after the other
+	local been = {}
+	for i, s in Spots.list do if s.nook then for _ = 1, 3 do
+		press(i) run(1)
+		local p = root().CFrame.Position
+		for _, q in Nooks.all do if (q.door_[1] - p.X) ^ 2 + (q.door_[2] - p.Z) ^ 2 < 10 * 10 then been[q] = true end end
+	end end end
+	local n = 0 for _ in been do n += 1 end
+	check(n == 3, "test menu: three times, and you stood in front of %d different ones", n)
+	local d = b.door_
+	put(d[1] + d[3] * 14, d[2] + d[4] * 14) run(1)
+	press(pick) run(10)
+	t = 0 while (Show.mode ~= "here" or not fam_.met) and t < 40 do run(0.5, function() look(Show.x, Show.z) end) t += 0.5 end
+	put(d[1] + d[3] * 9, d[2] + d[4] * 9)
+	fam_.x, fam_.z = d[1] + d[3] * 30, d[2] + d[4] * 30
+	fam_:enter("turn", clock_)
+	e.me.yaw = math.atan2(d[3], d[4])
+	t = 0 while Show.mode ~= "chase" and t < 8 do run(0.1) t += 0.1 end
+	check(Show.mode == "chase", "it is after you (%s)", Show.mode)
+	-- in you go: run, down on your knees in front of the hole, and on
+	e.me.move = V.new(-d[3], 0, -d[4])
+	e:key("LeftShift", true)
+	t = 0 while (root().CFrame.Position.X - d[1]) * d[3] + (root().CFrame.Position.Z - d[2]) * d[4] > 2.2 and t < 3 do run(1 / 60) t += 1 / 60 end
+	e:key("LeftShift", false) e:key("C", true)
+	t = 0 while ((root().CFrame.Position.X - b.back[1]) ^ 2 + (root().CFrame.Position.Z - b.back[2]) ^ 2) > 1 and t < 6 do run(1 / 60) t += 1 / 60 end
+	e.me.move = V.new(0, 0, 0)
+	check(Legs.low and Place.nook(root().CFrame.Position.X, root().CFrame.Position.Z) ~= nil and Show.mode == "chase", "you are in there after %.1f s, and alive (%s)", t, Show.mode)
+	e.me.yaw = math.atan2(-d[3], -d[4])
+	local flat, near, hand, seen, gone = false, 99, 99, 0, nil
+	t = 0
+	while t < 32 and not gone do
+		run(1 / 30) t += 1 / 30
+		if Show.mode == "none" then gone = t break end
+		if Show.mode ~= "chase" then break end
+		local m = body()
+		if m then
+			local head, eye = Show.head, e.camera.CFrame.Position
+			if head.Y < 3.9 then
+				seen += 1
+				near = math.min(near, (head - eye).Magnitude)
+				-- (motors don't move anything here: work it out)
+				local arm = m["Right Arm"]
+				local function at(n)
+					for _, j in m:GetDescendants() do if j:IsA("Motor6D") and j.Part1 and j.Part1.Name == n then
+						return (n == "Torso" and m.HumanoidRootPart.CFrame or at("Torso")) * j.C0 * j.Transform * j.C1:Inverse()
+					end end
+					return nil
+				end
+				local w = at("Right Arm") or arm.CFrame
+				hand = math.min(hand, (w * CF.new(0, -arm.Size.Y / 2, 0)).Position.Magnitude > 0 and ((w * CF.new(0, -arm.Size.Y / 2, 0)).Position - eye).Magnitude or 99)
+			end
+		end
+	end
+	check(seen > 30, "it lies in front of the hole and looks in for %.1f s", seen / 30)
+	check(near > 3.5 and near < 12, "its head stays %.1f studs off", near)
+	check(hand > 0.9 and hand < 4, "its hand gets as near as %.1f studs, and no further", hand)
+	check(gone ~= nil and gone > 11 and gone < 27, "and after %.0f s it isn't there any more (%s)", gone or -1, Show.mode)
+	check(body() == nil and tostring(e.camera.CameraType):find("Custom") ~= nil, "nothing left of it, and you are alive")
+	-- and Remainder doesn't come round the corner straight away
+	run(5)
+	check(Him.now.mode ~= "run" and Him.now.mode ~= "catch", "and some peace after it")
+	done()
 end
 if PART == 5 then
 	-- what it does with its hands, and you die while it is with you

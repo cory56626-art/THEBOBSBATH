@@ -463,6 +463,20 @@ MAKE.bright = function(b)
 	return p
 end
 
+-- A CRAWL SPACE (Nooks).  What the wall has been boxed in with, and everything over the hole: the ceiling in there is the bottom of it
+MAKE.partition = function(b) return Halls.wall({ b[1], b[2], b[3], b[4] }) end
+MAKE.lid = function(b)
+	local p = block(b, YELLOW)
+	p.Name, p.CollisionGroup = "Hatch", "Hatch"
+	side(p, b.oz == 1 and Enum.NormalId.Back or b.oz == -1 and Enum.NormalId.Front or b.ox == 1 and Enum.NormalId.Right or Enum.NormalId.Left, H)
+	local under = part("Bit", Vector3.new(b[3] - b[1], 0.1, b[4] - b[2]), Vector3.new((b[1] + b[3]) / 2, b.y0 - 0.02, (b[2] + b[4]) / 2), Color3.fromRGB(84, 68, 44))
+	paper(under, Enum.NormalId.Bottom, "boards", 4.4, 4.4, 1).Color3 = Color3.fromRGB(150, 118, 78)
+	for _, n in { Enum.NormalId.Front, Enum.NormalId.Back, Enum.NormalId.Left, Enum.NormalId.Right } do paper(under, n, "boards", 4.4, 4.4, 1).Color3 = Color3.fromRGB(170, 138, 94) end
+	ghost(under)
+	under.Parent = p
+	return p
+end
+
 -- the wall over a crawl hole.  Somebody on their knees goes through under it (client Main)
 local function hatch(b: any): Instance
 	local low, sx, sz = Rooms.hole, b[3] - b[1], b[4] - b[2]
@@ -542,6 +556,21 @@ end
 -- a lamp of one of the places to find, or only its light
 local function findLamp(l: any): Part
 	local how = Glow(l)
+	if l.battery then
+		-- the lantern in a crawl space (Nooks): it shines out of the hole
+		local p = part("Lit", Vector3.new(0.1, 0.1, 0.1), Vector3.zero, YELLOW)
+		p.CFrame = CFrame.lookAt(Vector3.new(l[1], l.y, l[2]), Vector3.new(l[1] + l.ox, l.y - 0.12, l[2] + l.oz))
+		p.Transparency = 1
+		ghost(p)
+		local g = Instance.new("SpotLight")
+		g.Name, g.Face, g.Angle = "Glow", Enum.NormalId.Front, 130
+		g.Color, g.Range, g.Brightness = Color3.new(how.color[1], how.color[2], how.color[3]), how.range, how.power
+		g.Enabled, g.Shadows = false, false
+		g.Parent = p
+		p:SetAttribute("Far", how.far)
+		p:SetAttribute("Battery", true)
+		return p
+	end
 	local p = part("Lit", Vector3.new(l.w or 0.1, 0.12, l.d or 0.1), Vector3.new(l[1], l.y - (l.w and 0.05 or 0), l[2]), Color3.fromRGB(255, 252, 226))
 	ghost(p)
 	local g: any

@@ -151,7 +151,7 @@ local Eyes = require(C.Eyes)
 local cam = Instance.new("Camera")
 cam.Parent = workspace
 local gait = require(RS.Shared.Gait).new()
-Eyes.before(cam) Eyes.after(cam, 1 / 60, 5, 17, gait, "run", 1.5, 60, 60, nil, 0) Eyes.after(cam, 1 / 60, 5, 17, gait, "prowl", 1.5, 60, 60, 0.3, 0)
+Eyes.before(cam) Eyes.after(cam, 1 / 60, 5, 17, gait, "run", 1.5, 60, 60, nil, 0, 1) Eyes.after(cam, 1 / 60, 5, 17, gait, "prowl", 1.5, 60, 60, 0.3, 0, 1)
 -- both ends, from the touch until nothing moves any more, with a real avatar
 local Kill, Tall = require(RS.Shared.Kill), require(RS.Shared.Tall)
 local Remains, Ends, Limp = require(C.Remains), require(C.Ends), require(C.Limp)

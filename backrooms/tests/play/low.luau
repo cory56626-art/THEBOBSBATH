@@ -112,12 +112,12 @@ end
 -- what he sees of somebody behind a low wall
 local seen, hid, near_ = 0, 0, 0
 for px = 0, 9 do for pz = 0, 9 do for _, b in Rooms.at(px, pz).walls do
-	if not b.half or b.y1 and b.y1 > 4.8 then continue end -- (the cubicles in the office are as high as your eyes, and he never comes there)
+	if not b.half or b.y1 and (b.y1 > 4.8 or b.y1 < 3) then continue end -- (the cubicles in the office are as high as your eyes, the counter there is lower than your knees hide, and he never comes there)
 	local flat = b[3] - b[1] > b[4] - b[2]
 	local x, z, nx, nz = (b[1] + b[3]) / 2, (b[2] + b[4]) / 2, flat and 0 or 1, flat and 1 or 0
 	if not Place.clear(x + nx * 22, z + nz * 22, x - nx * 1.5, z - nz * 1.5) then continue end
 	if Place.over(x + nx * 22, z + nz * 22, 8, x - nx * 1.5, z - nz * 1.5, 4.8) then seen += 1 end
-	if not Place.over(x + nx * 22, z + nz * 22, 8, x - nx * 1.5, z - nz * 1.5, 3) then hid += 1 else print('   ', b[1], b[2], b[3], b[4], b.y1, x + nx * 22, z + nz * 22) end
+	if not Place.over(x + nx * 22, z + nz * 22, 8, x - nx * 1.5, z - nz * 1.5, 3) then hid += 1 end
 	if Place.over(x + nx * 3, z + nz * 3, 8, x - nx * 1.5, z - nz * 1.5, 3) then near_ += 1 end
 end end end
 check(seen > 20 and hid == seen and near_ == seen, "behind %d low walls: he sees you standing, not on your knees (%d), and again once he is right at it (%d)", seen, hid, near_)

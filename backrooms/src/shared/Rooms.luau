@@ -9,6 +9,7 @@ local Street = require(script.Parent.Street)
 local Finds = require(script.Parent.Finds)
 local Scenes = require(script.Parent.Scenes)
 local Office = require(script.Parent.Office)
+local Nooks = require(script.Parent.Nooks)
 local Rooms = { cell = 12, height = 9.15, side = 12, piece = 144, pieces = 10, width = 1440, depth = 1440 }
 local N, C, P = Rooms.side, Rooms.cell, Rooms.pieces
 local HALF, CAP = 0.3, 0.288 -- half a wall; ends stop just short of the face they meet, so two walls never fight over the same surface
@@ -30,8 +31,8 @@ local HOLE = { 3 + CAP, 9 - CAP } -- where in the 12 studs the hole is.  The wal
 local SEED = 7
 
 export type Box = any -- x0, z0, x1, z1
--- low: what you have to walk round but can see over, y1 high.  crawl: a wall with a hole at the bottom that you can crawl through
-export type Piece = { walls: { Box }, pillars: { Box }, low: { Box }?, lamps: { { number } }, V: { number }, H: { number }, style: string, solids: { any }? }
+-- low: what you have to walk round but can see over, y1 high.  crawl: a wall with a hole at the bottom that you can crawl through.  nooks: the crawl spaces (Nooks)
+export type Piece = { walls: { Box }, pillars: { Box }, low: { Box }?, nooks: { Box }?, lamps: { { number } }, V: { number }, H: { number }, style: string, solids: { any }? }
 
 -- whole numbers only, so every device gets exactly the same rooms
 local function mul(a: number, b: number): number
@@ -435,8 +436,51 @@ local function make(px: number, pz: number): Piece
 			local one, two, three, four = side[turn], side[(turn + 3) % 4], side[(turn + 1) % 4], side[(turn + 2) % 4]
 			if one == WALL and two == WALL and (three == OPEN or three == GAP or three == WALL) and (four == OPEN or four == GAP or four == WALL) and (three == OPEN or four == OPEN) then
 				set = Scenes.build((px * 7 + pz * 3) % #Scenes.list + 1, px * Rooms.piece + i * C, pz * Rooms.piece + j * C, turn)
+				set.i, set.j = i, j
 				break
 			end
+		end
+	end
+
+	-- the crawl spaces: where two walls meet, not in a hallway, with the hole facing somewhere open, and best of all where you can see it from far
+	local nooks: { Box }, hidden: { any }, glows: { any } = {}, {}, {}
+	local boxed: { [number]: boolean } = {}
+	if not yard and not find then
+		local d = dice(px, pz, 36)
+		local spots: { { number } } = {}
+		for i = 1, N - 2 do
+			for j = 1, N - 2 do
+				if va and i == va or ha and j == ha or set and set.i == i and set.j == j then continue end
+				local k = i * N + j + 1
+				local side = { [0] = H[k - 1], V[k], H[k], V[k - N] } -- north, east, south, west
+				for turn = 0, 3 do
+					if side[turn] ~= WALL or side[(turn + 3) % 4] ~= WALL then continue end
+					for flip = 0, 1 do
+						local out = flip == 0 and (turn + 2) % 4 or (turn + 1) % 4
+						if side[out] ~= OPEN then continue end
+						-- how far you can go straight on from the hole
+						local di, dj = out == 1 and 1 or out == 3 and -1 or 0, out == 2 and 1 or out == 0 and -1 or 0
+						local ai, aj, far = i, j, 0
+						while far < 5 and ai > 0 and aj > 0 and ai < N - 1 and aj < N - 1 do
+							local q = ai * N + aj + 1
+							local way = di == 1 and V[q] or di == -1 and V[q - N] or dj == 1 and H[q] or H[q - 1]
+							if way ~= OPEN then break end
+							ai, aj, far = ai + di, aj + dj, far + 1
+							if set and set.i == ai and set.j == aj then far = -9 break end
+						end
+						if far > 0 then table.insert(spots, { i, j, turn, flip, far + d() * 3.5 }) end
+					end
+				end
+			end
+		end
+		table.sort(spots, function(a, b) return a[5] > b[5] end)
+		-- one in a piece, no more: coming across one is luck, and knowing where one is is worth something
+		local q = spots[1]
+		if q then
+			local n = Nooks.build(px * Rooms.piece + q[1] * C, pz * Rooms.piece + q[2] * C, q[3], q[4] == 1, math.floor(d() * 60))
+			boxed[q[1] * N + q[2] + 1] = true
+			table.insert(nooks, n.box)
+			hidden, glows = n.solids, n.lamps
 		end
 	end
 
@@ -504,7 +548,8 @@ local function make(px: number, pz: number): Piece
 			local x, z = x0 + (i + 0.5) * C, z0 + (j + 0.5) * C
 			local here = within(i, j) and (find :: any).lit(i - (find :: any).i0, j - (find :: any).j0)
 			if here == -1 then continue end -- no lamp there at all
-			table.insert(lamps, { (math.floor(x / 3.6) + 0.5) * 3.6, (math.floor(z / 1.8) + 0.5) * 1.8, here or gone(i, j) and 0 or q < (k and 0.34 or 0.24) and (yard and j < Street.rows and 1 or 0) or q < (k and 0.41 or 0.31) and 2 or 1 })
+			local l = { (math.floor(x / 3.6) + 0.5) * 3.6, (math.floor(z / 1.8) + 0.5) * 1.8, here or gone(i, j) and 0 or q < (k and 0.34 or 0.24) and (yard and j < Street.rows and 1 or 0) or q < (k and 0.41 or 0.31) and 2 or 1 }
+			if not boxed[i * N + j + 1] then table.insert(lamps, l) end -- there is a crawl space where it would hang
 		end
 	end
 	if yard then for _, l in Street.lamps(pz) do table.insert(lamps, l) end end
@@ -514,7 +559,13 @@ local function make(px: number, pz: number): Piece
 		for _, l in find.lamps do table.insert(lamps, l) end
 	end
 	if set then for _, l in set.lamps do table.insert(lamps, l) end end
-	return { walls = walls, pillars = pillars, low = find and find.lows or set and set.lows or Street.low(px, pz), lamps = lamps, V = V, H = H, style = style, solids = set and set.solids }
+	for _, l in glows do table.insert(lamps, l) end
+	local solids = set and set.solids
+	if #hidden > 0 then
+		solids = solids or {}
+		for _, b in hidden do table.insert(solids, b) end
+	end
+	return { walls = walls, pillars = pillars, nooks = not yard and not find and nooks or nil, low = find and find.lows or set and set.lows or Street.low(px, pz), lamps = lamps, V = V, H = H, style = style, solids = solids }
 end
 
 -- is this in the pool rooms, in the room with the pits, or in the office?  He never goes there: he stops in the doorway.  (The office belongs to somebody else)

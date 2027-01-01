@@ -35,11 +35,12 @@ end
 -- where he stands while he is away from somebody at me.x, me.z (Main, hide)
 local function away(me: { x: number, z: number }): { number }
 	local Place = load("shared/Place")
-	local i, j, di, dj = me.x < 720 and Place.squares - 14 or 13, me.z < 720 and Place.squares - 14 or 13, 0, 0
+	local i, j, di, dj, round = me.x < 720 and Place.squares - 14 or 13, me.z < 720 and Place.squares - 14 or 13, 0, 0, 9
 	while true do
-		local s = Place.spot(i + di, j + dj)
+		local s = Place.spot(math.clamp(i + di, 0, Place.squares - 1), math.clamp(j + dj, 0, Place.squares - 1))
 		if not Place.wet(s[1], s[2]) then return s end
-		di, dj = math.random(-9, 9), math.random(-9, 9)
+		di, dj = math.random(-round, round), math.random(-round, round)
+		round += 1 -- (one corner is the office: further and further round it)
 	end
 end
 -- somebody at me.x, me.z goes that way (dx, dz: one stud long) and pushes open the door in front of them.  Smashed ones are whole again after a while, as in the game (Keeper)

@@ -357,7 +357,7 @@ RunService:BindToRenderStep("Tape", Enum.RenderPriority.Camera.Value + 1, functi
 		Ears.step(dt, eye, at.X, at.Z, Him.playing, Him.age, Him.from)
 		if n.mode == "run" and age > 0.2 and root then
 			local p = root.Position
-			if (p.X - at.X) ^ 2 + (p.Z - at.Z) ^ 2 < TOUCH * TOUCH and not Place.wet(p.X, p.Z) and Place.clear(p.X, p.Z, at.X, at.Z) then
+			if (p.X - at.X) ^ 2 + (p.Z - at.Z) ^ 2 < TOUCH * TOUCH and not Place.wet(p.X, p.Z) and not Place.nook(p.X, p.Z) and Place.clear(p.X, p.Z, at.X, at.Z) then
 				local _, yaw = Him.root:ToOrientation()
 				local x, z, y = Place.face(p.X, p.Z, at.X, at.Z, yaw)
 				touchHim:FireServer(x, z, y)
@@ -367,7 +367,7 @@ RunService:BindToRenderStep("Tape", Enum.RenderPriority.Camera.Value + 1, functi
 		end
 		if root and Familiar.mode == "chase" and serverNow - Familiar.since > 0.2 then
 			local p, x, z = root.Position, Familiar.x, Familiar.z
-			if (p.X - x) ^ 2 + (p.Z - z) ^ 2 < TOUCH * TOUCH and Place.clear(p.X, p.Z, x, z) then
+			if (p.X - x) ^ 2 + (p.Z - z) ^ 2 < TOUCH * TOUCH and not Place.nook(p.X, p.Z) and Place.clear(p.X, p.Z, x, z) then
 				local sx, sz, yaw = Tall.spot(p.X, p.Z, x, z)
 				friendHas:FireServer(sx, sz, yaw)
 				kept({ px = p.X, pz = p.Z, x = sx, z = sz, yaw = yaw }, serverNow, false)

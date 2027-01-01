@@ -245,9 +245,9 @@ local function rings(far: number): { { number } }
 end
 type Warm = { ring: { { number } }, wide: { { number } }, centre: number, upTo: number, linked: number }
 local function around(far: number): Warm return { ring = rings(far), wide = rings(far + R + 1), centre = 0, upTo = 1, linked = 1 } end
-local his, yours = around(9), around(3) -- squares: around him, and around whoever he is after
-function Ways.warm(x: number, z: number, time: number, you: boolean?): boolean
-	local w = you and yours or his
+local his, yours, its = around(9), around(3), around(8) -- squares: around him, around whoever he is after, and around whoever the Familiar is after
+function Ways.warm(x: number, z: number, time: number, you: boolean?, it: boolean?): boolean
+	local w = it and its or you and yours or his
 	local a = at(x, z)
 	if a ~= w.centre then w.centre, w.upTo, w.linked = a, 1, 1 end
 	if w.upTo > #w.ring then return true end

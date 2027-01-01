@@ -10,7 +10,7 @@ while os.clock() - t0 < 20 do
 	local px, pz = Place.push(a[1] + math.random() * 14 - 7, a[2] + math.random() * 14 - 7, 1)
 	local t = math.random() * 6.28
 	local hx, hz = px + math.cos(t) * 6, pz + math.sin(t) * 6
-	if Place.wet(px, pz) or not Place.clear(px, pz, px, pz, 1) or not Place.clear(px, pz, hx, hz) then continue end
+	if Place.wet(px, pz) or Place.nook(px, pz) or not Place.clear(px, pz, px, pz, 1) or not Place.clear(px, pz, hx, hz) then continue end
 	local x, z, yaw = Place.face(px, pz, hx, hz, 0)
 	b = b or Brain.new(x, z, yaw, 0, R)
 	local now = n * 20
@@ -21,7 +21,7 @@ while os.clock() - t0 < 20 do
 		b:update(now + t, {})
 		if t < Kill.OVER then assert(b.mode == "catch" and b.x == x and b.z == z, "he walks off in the middle of it") continue end
 		assert(b.mode == "done" and b.x == x and b.z == z, "it never ends")
-		assert(Place.clear(b.x, b.z, b.x, b.z, 0.6), string.format("stands in a wall at %.2f %.2f", b.x, b.z))
+		assert(Place.clear(b.x, b.z, b.x, b.z, 0.6), string.format("stands in a wall at %.2f %.2f, you %.2f %.2f, he came from %.2f %.2f%s", b.x, b.z, px, pz, hx, hz, Place.nook(b.x, b.z) and ", in a crawl space" or ""))
 	end
 	b:update(now + Kill.OVER + 14, {})
 	assert(b.mode ~= "done" and b.mode ~= "catch", "he stands there for ever")

@@ -45,6 +45,7 @@ local tall = Tall.new()
 local was: { at: number, x: number, z: number }? = nil
 local vx, vz = 0, 0
 local tipped, shrunk = 0, -99
+local folded, groped, down = 0, 0, false -- it is on the floor in front of the crawl space you are in
 
 -- a body of its own, held up by nothing but us
 local function take(from: Model): Body?
@@ -165,6 +166,7 @@ local function draw(dt: number, serverNow: number, ear: Vector3)
 			table.clear(trail)
 		elseif now_.mode == "here" then
 			Familiar.grown = 0
+			folded, groped, down = 0, 0, false
 			tall = Tall.new()
 			local from = Looks:FindFirstChild(now_.look) or Looks:WaitForChild(now_.look, 5)
 			show(from)
@@ -224,6 +226,16 @@ local function draw(dt: number, serverNow: number, ear: Vector3)
 	local target = Players:GetPlayerByUserId(now_.who)
 	local who = target and target.Character and target.Character:FindFirstChild("Head") :: BasePart?
 	local eye = now_.who == (Players.LocalPlayer :: Player).UserId and ear or who and who.Position or ear
+	-- you are in a crawl space and it doesn't fit: it folds itself up in front of the hole, and one arm comes in after you
+	local flat_ = now_.mode == "chase" and low
+	if flat_ ~= down then
+		down = flat_
+		if d < 60 then Stretch.play(os.clock(), 0.4) end
+	end
+	folded = math.clamp(folded + (flat_ and dt / 0.55 or -dt / 0.3), 0, 1)
+	local fold = Tall.hitch(folded, 3)
+	-- it feels about: in, and out a bit, and in again
+	groped += ((folded >= 1 and math.clamp(0.8 + 0.6 * math.noise(t * 0.8, 5.3) + 0.15 * math.noise(t * 4, 1.7), 0.15, 1) or 0) - groped) * (1 - math.exp(-dt * (folded >= 1 and 3 or 14)))
 	-- at your head before you know it; then it lets go, and looks at what lies there
 	local has = now_.mode == "catch" and ss((u + 0.03) / 0.09) or 0
 	local hands = has * (1 - ss((u - Tall.LET) / 0.4))
@@ -231,11 +243,12 @@ local function draw(dt: number, serverNow: number, ear: Vector3)
 	local close = now_.mode == "chase" and ss((15 - d) / 9) * 0.55 or 0
 	local head = b.p.root.CFrame:PointToObjectSpace(eye)
 	local hy = (b.m:FindFirstChild("Head") :: BasePart).Position.Y - 3
-	local want = now_.mode == "catch" and 0.34 + 1.1 * Tall.hitch((u - 0.6) / 1.1, 3) or now_.mode == "chase" and 0.34 or 0.2 * grown
+	local want = fold > 0 and 0.34 + 0.75 * fold or now_.mode == "catch" and 0.34 + 1.1 * Tall.hitch((u - 0.6) / 1.1, 3) or now_.mode == "chase" and 0.34 or 0.2 * grown
 	tipped += (want - tipped) * (1 - math.exp(-dt * 14))
 	local flat = math.sqrt(head.X ^ 2 + head.Z ^ 2)
 	local pose = shaped(b, {
-		grown = grown, bow = bow, reach = math.max(hands, close), tilt = tipped,
+		grown = grown, bow = bow, reach = math.max(hands, close) * (1 - fold), tilt = tipped, fold = fold,
+		grope = groped,
 		yaw = math.clamp(math.atan2(-head.X, -head.Z), -1.2, 1.2), pitch = math.clamp(math.atan2(head.Y - hy, math.max(0.5, flat)), -1, 0.6), aim = head,
 	})
 	Familiar.head = (b.p.root.CFrame * pose.Head).Position

@@ -159,6 +159,30 @@ function Mind:best(h: number, now: number?): (number, number)
 	return pick, sure
 end
 
+-- the middle of all the places you could be in
+function Mind:middle(): (number, number)
+	local x, z = 0, 0
+	for i = 1, N do x += X[self.at[i]] z += Z[self.at[i]] end
+	return x / N, z / N
+end
+-- somewhere you will come past, and don't see him before you are there
+function Mind:trap(h: number): number?
+	local r = self.random
+	local best, pick = 4, nil
+	for _ = 1, 16 do
+		local c = self.goal[r:NextInteger(1, N)]
+		if c == h or Ways.about(h, c) > 95 then continue end
+		local come, seen = 0, 0
+		for q = 1, N, 3 do
+			if self.goal[q] == c or Ways.about(c, self.goal[q]) < 26 then come += 1 end
+			if self.at[q] ~= c and Ways.about(c, self.at[q]) < 60 and Ways.sees(c, self.at[q]) then seen += 1 end
+		end
+		local v = come - 0.6 * seen - Ways.about(h, c) * 0.06
+		if v > best then best, pick = v, c end
+	end
+	return pick
+end
+
 -- somebody was here: people do the same things again
 function Mind:learn(x: number, z: number)
 	local m = Ways.at(x, z)

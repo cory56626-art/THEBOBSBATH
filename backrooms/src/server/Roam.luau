@@ -93,7 +93,7 @@ function Roam:step(him: any, now: number, people: { any }, time: number): boolea
 		local done = him.mode == "done" and now - him.since > 0.6 -- the one he had sees nothing but blue
 		if not done and not QUIET[him.mode] then self.alone, self.to = nil, nil return false end
 		local calm = now - him.clue
-		if (next(self.hunted) and calm > HUNTS or now > self.till and calm > HUNTS) and (hidden(him.x, him.z, people, 58) or calm > GIVESUP and hidden(him.x, him.z, people, 30)) then
+		if now > (him.hides or 0) and (next(self.hunted) and calm > HUNTS or now > self.till and calm > HUNTS) and (hidden(him.x, him.z, people, 58) or calm > GIVESUP and hidden(him.x, him.z, people, 30)) then
 			self:over(now)
 			return true
 		end
