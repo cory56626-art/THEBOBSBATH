@@ -107,9 +107,9 @@ do
 	-- the little motor of the lens: you hear it while it moves, and only then
 	local function lens() for _, s in e.unwrap(e.game:GetService("SoundService")):GetDescendants() do if s.Name == "Lens" then return s end end end
 	local l, most, after = lens(), 0, 0
-	tapped() for _ = 1, 60 do e:frame(1 / 60) most = math.max(most, l.Volume) end run(1.5) after = l.Volume local in_ = l.PlaybackSpeed
+	tapped() for _ = 1, 60 do e:frame(1 / 60) most = math.max(most, l.Volume) end run(1.5) after = l.Volume local in_ = e.wrap(l).PlaybackSpeed
 	local still = not e.wrap(l).IsPlaying
-	tapped() run(0.2) local out_ = l.PlaybackSpeed run(1.5)
+	tapped() run(0.2) local out_ = e.wrap(l).PlaybackSpeed run(1.5)
 	check(most > 0.7 and after == 0 and still and out_ > in_ and l.Volume == 0, "the lens has a motor: %.2f loud while it moves, %.2f once it is there, a little higher on its way out (%.2f, %.2f)", most, after, in_, out_)
 end
 do
