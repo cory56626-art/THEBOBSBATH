@@ -144,7 +144,11 @@ local function switches(m: Instance)
 	local out = on.CFrame.LookVector * (m.Name == "Bottle" and 0 or 0.7)
 	local x, z = on.Position.X + out.X, on.Position.Z + out.Z
 	Ask.add(on:WaitForChild("ProximityPrompt") :: ProximityPrompt, function() return x, z end)
-	if m.Name == "Breaker" then (on:WaitForChild("Clunk") :: Sound).SoundGroup = Mix.all end
+	if m.Name == "Breaker" then
+		local function group(s: Instance) if s:IsA("Sound") then s.SoundGroup = Mix.all end end
+		for _, s in on:GetChildren() do group(s) end
+		on.ChildAdded:Connect(group)
+	end
 end
 for _, m in rooms:GetChildren() do task.spawn(switches, m) end
 rooms.ChildAdded:Connect(switches)
@@ -543,6 +547,7 @@ RunService:BindToRenderStep("Tape", Enum.RenderPriority.Camera.Value + 1, functi
 	local over = h ~= nil and h.off
 	Vhs.step(os.clock(), dt, Mood.lit, over, Lamps.ease > 2)
 	Motor.step(dt, not over)
+	Motor.lens(dt, over and 0 or Zoom.go)
 	Options.step(os.clock())
 	Ears.away(Mood.hush, Mood.hum)
 	Prints.step(serverNow)

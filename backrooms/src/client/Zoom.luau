@@ -3,7 +3,7 @@
 -- The further in it is the slower you look around, or you could never keep it on anything.  Running takes it out again.
 local UserInputService = game:GetService("UserInputService")
 local Keys = require(script.Parent:WaitForChild("Keys"))
-local Zoom = { on = false, now = 0 } -- now: 0 all the way out, 1 all the way in
+local Zoom = { on = false, now = 0, go = 0 } -- now: 0 all the way out, 1 all the way in.  go: how fast the lens is moving just now, and out is less than 0 (you hear it: Motor)
 Zoom.most = 3 -- times bigger.  It was 4.2, and too much
 local IN, OUT = 1.15, 0.55 -- seconds from one end to the other
 local shown: (boolean) -> () = function() end
@@ -17,7 +17,7 @@ end
 -- out at once: a new tape, or the end of this one
 function Zoom.stop()
 	Zoom.set(false)
-	Zoom.now, go = 0, 0
+	Zoom.now, Zoom.go, go = 0, 0, 0
 end
 function Zoom.load(button: GuiButton?, show: (boolean) -> (), pressed: (InputObject) -> boolean)
 	shown = show
@@ -39,6 +39,7 @@ function Zoom.step(dt: number, can: boolean): number
 	go += (speed - go) * (1 - math.exp(-dt * 14))
 	Zoom.now = math.clamp(Zoom.now + go * dt, 0, 1)
 	if not Zoom.on and Zoom.now < 0.002 then Zoom.now, go = 0, 0 end
+	Zoom.go = Zoom.now > 0 and Zoom.now < 1 and go or 0
 	return Zoom.most ^ Zoom.now
 end
 return Zoom

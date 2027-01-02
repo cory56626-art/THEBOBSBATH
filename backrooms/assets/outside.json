@@ -460,5 +460,33 @@
   "owner": "1",
   "from": "Roblox itself, one of its own fonts: letters, and nothing that can hold a script",
   "user_said_yes": "2027-01-01"
+ },
+ "9113808218": {
+  "name": "Circuit Breaker 2 (SFX)",
+  "kind": "Audio",
+  "owner": "7462895450",
+  "from": "Pro Sound Effects, Roblox's own sound library",
+  "user_said_yes": "2027-01-02"
+ },
+ "9125660253": {
+  "name": "Metal Access Panel Circuit Breaker Metal Cre (SFX)",
+  "kind": "Audio",
+  "owner": "7462895450",
+  "from": "Pro Sound Effects, Roblox's own sound library",
+  "user_said_yes": "2027-01-02"
+ },
+ "9117885418": {
+  "name": "Power Up Sweeteners 15 (SFX)",
+  "kind": "Audio",
+  "owner": "7462895450",
+  "from": "Pro Sound Effects, Roblox's own sound library",
+  "user_said_yes": "2027-01-02"
+ },
+ "9119275750": {
+  "name": "Small Servo Soft Light Motor 18 (SFX)",
+  "kind": "Audio",
+  "owner": "7462895450",
+  "from": "Pro Sound Effects, Roblox's own sound library",
+  "user_said_yes": "2027-01-02"
  }
 }

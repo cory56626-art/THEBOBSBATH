@@ -12,35 +12,22 @@ Films.LEAD, Films.TAIL = 1.6, 1 -- seconds of snow before it begins, and after i
 Films.SLACK = 3 -- so many seconds of it you may miss: somebody has to look over their shoulder now and then
 
 -- mark: what you would write on the tape yourself, before you know what it is
-export type Facts = { name: string, mark: string, does: { string }, helps: { string } }
+export type Facts = { name: string, mark: string, does: { string } }
 Films.facts = {
 	him = { name = "Remainder", mark = "Tall guy", does = {
 		"It can't hear you. It can't smell you. It only sees.",
 		"It walks, stops, and turns its head. Once it has seen you, it runs.",
 		"It runs a little faster than you. In a straight hallway it always wins.",
-	}, helps = {
-		"Get out of its sight: round a corner, and round another one.",
-		"A shut door doesn't stop it. It goes straight through.",
-		"Lights out and your flashlight off: it can walk right past you.",
-		"It is too big for a crawl space.",
 	} },
 	still = { name = "Still Life", mark = "Office guy", does = {
 		"It lives in the abandoned office, and it never leaves it.",
 		"It stands at the far end of a room and smiles. It can stand there for a very long time.",
 		"Zoom in on it and it knows. It starts out walking, and three seconds later it is a little faster than you.",
-	}, helps = {
-		"Don't zoom in on it.",
-		"Once it comes, get out of the office. It stops in the doorway.",
-		"Too far to the door? Get out of its sight. It looks for you, and then it gives up.",
 	} },
 	friend = { name = "The Familiar", mark = "Fake friend", does = {
 		"It looks like a friend of yours. It walks like them, and it has a flashlight like theirs.",
 		"It wants you to trust it: it crouches, it flicks its light, it runs when you run.",
 		"When it has had enough, it turns its light off and stares at you.",
-	}, helps = {
-		"Say something to your friend. It never answers.",
-		"When it stares at you, don't walk away. That is when it turns.",
-		"It is too tall for a crawl space. Stay in there until it is gone.",
 	} },
 } :: { [string]: Facts }
 

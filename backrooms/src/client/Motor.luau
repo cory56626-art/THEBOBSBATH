@@ -6,6 +6,10 @@ local Mix = require(script.Parent:WaitForChild("Mix"))
 local Motor = { on = true, much = 0 }
 -- recording, the steady part of it (from, to, in seconds), how loud, and under 400 / up to 4000 / above that in dB
 local TAKES = { { 9117868129, 20, 33.5, 1.8, { -3, 3, 0 } }, { 9126097384, 3, 17, 0.05, { -16, -2, 2 } } }
+-- the motor of the lens ("zoom_1", picked by the owner too): a small soft one, and a little higher on its way out.  recording, from, to, how fast, how fast going out, how loud
+local LENS = { 9119275750, 0.35, 2.9, 0.8, 0.864, 0.9 }
+local lens: Sound
+local turning = 0
 local voices: { { s: Sound, t: { any } } } = {}
 
 function Motor.load(): { Instance }
@@ -27,7 +31,23 @@ function Motor.load(): { Instance }
 			if i == 1 then table.insert(out, s) end
 		end
 	end
+	lens = Instance.new("Sound")
+	local id = LENS[1]
+	lens.Name, lens.SoundId = "Lens", "rbxassetid://" .. id
+	lens.Looped, lens.Volume, lens.PlaybackRegionsEnabled = true, 0, true
+	lens.PlaybackRegion, lens.LoopRegion = NumberRange.new(LENS[2], LENS[3]), NumberRange.new(LENS[2], LENS[3])
+	lens.SoundGroup = Mix.all -- (the slider for the buzz is not for this one)
+	lens.Parent = SoundService
+	table.insert(out, lens)
 	return out
+end
+-- once a frame.  go: how fast the lens is moving (Zoom)
+function Motor.lens(dt: number, go: number)
+	local on = math.abs(go) > 0.06
+	turning = math.clamp(turning + (on and dt / 0.05 or -dt / 0.09), 0, 1)
+	if on then lens.PlaybackSpeed = go > 0 and LENS[4] or LENS[5] end
+	lens.Volume = LENS[6] * turning
+	if turning > 0 and not lens.IsPlaying then lens:Play() elseif turning <= 0 and lens.IsPlaying then lens:Stop() end
 end
 -- once a frame.  running: there is a tape in it
 function Motor.step(dt: number, running: boolean)

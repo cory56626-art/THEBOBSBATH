@@ -4,9 +4,11 @@
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Power = require(Shared:WaitForChild("Power"))
 local Rooms = require(Shared:WaitForChild("Rooms"))
-local Assets = require(Shared:WaitForChild("Assets"))
 local Boxes = {}
-type One = { on: boolean, lever: BasePart, up: CFrame, down: CFrame, eye: BasePart, glow: PointLight, prompt: ProximityPrompt, clunk: Sound }
+type One = { on: boolean, lever: BasePart, up: CFrame, down: CFrame, eye: BasePart, glow: PointLight, prompt: ProximityPrompt, clunk: { Sound } }
+-- what the lever sounds like ("breaker_2", picked by the owner of the game), out of the sound library Roblox gives every game: a big breaker, the steel box round it, and the power coming on.
+-- recording, from, to (seconds), how fast, how loud, seconds after the beginning
+local CLUNK: { { number } } = { { 9113808218, 0, 1, 0.62, 1.62, 0 }, { 9125660253, 0.64, 1.25, 0.9, 1, 0.01 }, { 9117885418, 0.9, 1.6, 0.75, 0.6, 0.4 } }
 local all: { [number]: One } = {}
 local HIGH = 4.7 -- the middle of it, over the floor
 
@@ -48,11 +50,17 @@ function Boxes.build(parent: Instance, thrown: (Player, number) -> ())
 		prompt.ActionText, prompt.ObjectText = "Power back on", ""
 		prompt.HoldDuration, prompt.MaxActivationDistance, prompt.RequiresLineOfSight, prompt.Enabled = 3, 9, false, false
 		prompt.Parent = case
-		local clunk = Instance.new("Sound")
-		clunk.Name, clunk.SoundId = "Clunk", "rbxassetid://" .. Assets.drop
-		clunk.Volume, clunk.PlaybackSpeed = 1.3, 1.55
-		clunk.RollOffMode, clunk.RollOffMinDistance, clunk.RollOffMaxDistance = Enum.RollOffMode.InverseTapered, 9, 170
-		clunk.Parent = case
+		local clunk: { Sound } = {}
+		for i, c in CLUNK do
+			local s = Instance.new("Sound")
+			local id = c[1]
+			s.Name, s.SoundId = "Clunk", "rbxassetid://" .. id
+			s.PlaybackRegionsEnabled, s.PlaybackRegion = true, NumberRange.new(c[2], c[3])
+			s.PlaybackSpeed, s.Volume = c[4], c[5]
+			s.RollOffMode, s.RollOffMinDistance, s.RollOffMaxDistance = Enum.RollOffMode.InverseTapered, 9, 170
+			s.Parent = case
+			clunk[i] = s
+		end
 		prompt.Triggered:Connect(function(player: Player) thrown(player, k) end)
 		m.Parent = parent
 		all[k] = { on = true, lever = lever, up = up, down = down, eye = eye, glow = glow, prompt = prompt, clunk = clunk }
@@ -67,7 +75,7 @@ function Boxes.show()
 		b.lever.CFrame = on and b.up or b.down
 		b.eye.Color, b.eye.Material = on and Color3.fromRGB(34, 62, 36) or Color3.fromRGB(255, 44, 28), on and Enum.Material.SmoothPlastic or Enum.Material.Neon
 		b.glow.Enabled, b.prompt.Enabled = not on, not on
-		b.clunk:Play()
+		for i, s in b.clunk do task.delay(CLUNK[i][6], function() s:Play() end) end
 	end
 end
 return Boxes
