@@ -10,9 +10,13 @@ local StarterGui = game:GetService("StarterGui")
 
 local me = Players.LocalPlayer
 local Client = script.Parent
+local Look = require(Client:WaitForChild("Look"))
+local Deck = require(Client:WaitForChild("Deck"))
 local Screen = require(Client:WaitForChild("Screen"))
 local touch = UserInputService.TouchEnabled
+Look.load()
 Screen.load(touch)
+Deck.load()
 Screen.play(false)
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -55,6 +59,9 @@ local Options = require(Client:WaitForChild("Options"))
 local Vhs = require(Client:WaitForChild("Vhs"))
 local Motor = require(Client:WaitForChild("Motor"))
 local Mix = require(Client:WaitForChild("Mix"))
+local Telly = require(Client:WaitForChild("Telly"))
+local Shelf = require(Client:WaitForChild("Shelf"))
+local Seat = require(Shared:WaitForChild("Telly"))
 local Doors = require(Shared:WaitForChild("Doors"))
 local Power = require(Shared:WaitForChild("Power"))
 local net = ReplicatedStorage:WaitForChild("Net")
@@ -79,7 +86,8 @@ local aim = net:WaitForChild("Aim") :: any
 local TOUCH = 3.4
 
 Legs.load(Screen.button, Screen.running, Screen.low, Screen.kneeling)
-Lean.load(Screen.leans, Screen.leaning, Legs.pressed)
+-- (in the middle of running a thumb that lands on it by mistake must not stop you)
+Lean.load(Screen.lean, Screen.leaning, function(i: InputObject): boolean return not Legs.running and Legs.pressed(i) end)
 Zoom.load(Screen.zoom, Screen.zooming, Legs.pressed)
 -- your settings: what each of them does
 local tape_ = Vhs.load()
@@ -89,6 +97,8 @@ Options.load(function(w: any)
 	Motor.on = w.buzz > 0 and w.loud > 0
 	Mix.set(w)
 	Eyes.sway, Eyes.turn = w.sway, w.turn
+	Look.resize(w.ui)
+	Look.fade(w.see)
 	Screen.size(w.size)
 	Legs.hold, Legs.kneel = w.hold, w.kneel
 	Keys.set(w.keys)
@@ -97,12 +107,28 @@ task.spawn(function() Options.take(kept:InvokeServer()) end)
 -- the pointer: a warm little light, so faint that you mostly don't see it.  A ring round it where there is something to open, and only in the settings it is solid
 local faint, reach, solid = "rbxassetid://" .. Assets.faint, "rbxassetid://" .. Assets.reach, "rbxassetid://" .. Assets.dot
 local function pointer()
-	Screen.aside(Options.open or Menu.open)
-	UserInputService.MouseIcon = if Options.open or Menu.open then solid elseif Ask.shown > 0 then reach else faint
+	Screen.aside(Deck.open)
+	UserInputService.MouseIcon = if Deck.open then solid elseif Ask.shown > 0 then reach else faint
 end
-Ask.changed, Options.changed, Menu.changed = pointer, pointer, pointer
-pointer()
+Ask.changed, Deck.changed = pointer, pointer
 local click = Torch.load(Screen.light, Screen.lighting, Legs.pressed, function(on: boolean, pitch: number, tired: number, low: boolean, lean: number) aim:FireServer(on, pitch, tired, low, lean) end)
+
+-- your tapes, and the television you play them on
+local films, sit = net:WaitForChild("Films") :: any, net:WaitForChild("Sit") :: any
+local shelf = Telly.load(function() Deck.show(true, "tapes") end, function() films:FireServer("stop") end, function(k: number) sit:FireServer(k) end)
+Shelf.load(function(kind: string)
+	films:FireServer("play", kind)
+	Deck.show(false)
+end, function() films:FireServer("look") end)
+pointer()
+films.OnClientEvent:Connect(function(book: any, full: string?, known: boolean?)
+	Shelf.take(book)
+	if full then Shelf.tell("New tape", "Play it on the TV in the abandoned office.", full) end
+	if known then Shelf.tell("You know it now", "Read about it in the menu, under Entities.", Telly.last) end
+end)
+local function film() Telly.read(net:GetAttribute("Film") or "") end
+net:GetAttributeChangedSignal("Film"):Connect(film)
+film()
 
 -- the doors, the switches on the walls, and the bottles
 local door = net:WaitForChild("Door") :: any
@@ -131,11 +157,12 @@ Power.read(net:GetAttribute("Power") or "", -99)
 -- everything he needs is on your device before you wake up, so he never shows up half loaded
 do
 	local need: { Instance } = { body, still, rooms:WaitForChild("Carpet"), rooms:WaitForChild("Ceiling") }
-	for _, list in { heard, Halls.samples(), Mood.load(), Feet.load(), Creaks.load(), Sips.load(), Stretch.load(), Ends.load(), howls, click, tape_, Motor.load() } do
+	for _, list in { heard, Halls.samples(), Mood.load(), Feet.load(), Creaks.load(), Sips.load(), Stretch.load(), Ends.load(), howls, click, tape_, Motor.load(), shelf } do
 		for _, s in list do table.insert(need, s) end
 	end
 	local ready = false
 	task.spawn(function()
+		pcall(function() ContentProvider:PreloadAsync(Look.need) end)
 		pcall(function() ContentProvider:PreloadAsync(need) end)
 		ready = true
 	end)
@@ -175,7 +202,8 @@ end)
 local gait = Gait.new()
 local pulse = 0 -- how hard your heart goes
 local shoes: Feet.Shoes? = nil
-local sunk = 0 -- how far your eyes have come down: you are on your knees
+local sunk, sat = 0, 0 -- how far your eyes have come down: you are on your knees, or on a chair
+local rested = false -- you have let go of the stick since you sat down
 local groups = false -- and whether the wall over a crawl hole knows it
 local self_: Others.Person? = nil -- your real body.  You never see it, but the lamps do: it is your shadow
 local function wakeUp(tape: number)
@@ -192,13 +220,13 @@ local function wakeUp(tape: number)
 	Legs.crouch(false)
 	Lean.stop()
 	Zoom.stop()
-	Lean.now, sunk = 0, 0
+	Lean.now, sunk, sat = 0, 0, 0
 	local cam = workspace.CurrentCamera
 	cam.CameraType = Enum.CameraType.Custom
 	Screen.blue(false)
 	Screen.play(true)
-	Menu.play(true)
-	Options.play(true)
+	Deck.play(true)
+	Shelf.play(true)
 	Vhs.jolt()
 	Screen.tape(tape)
 	Ears.quiet(false)
@@ -218,8 +246,8 @@ local function reached(at: any, since: number, sure: boolean)
 	Him.take({ since = since, x = at.x, z = at.z, yaw = at.yaw })
 	Ears.taken()
 	Screen.play(false)
-	Menu.play(false)
-	Options.play(false)
+	Deck.play(false)
+	Shelf.play(false)
 	cam.CameraType = Enum.CameraType.Scriptable
 end
 
@@ -234,8 +262,8 @@ local function kept(at: any, since: number, sure: boolean, how: string)
 	Feet.hush()
 	if how == "slam" then Still.take(at, since) else Familiar.take(at, since) end
 	Screen.play(false)
-	Menu.play(false)
-	Options.play(false)
+	Deck.play(false)
+	Shelf.play(false)
 	cam.CameraType = Enum.CameraType.Scriptable
 end
 local friendHas = net:WaitForChild("FriendHas") :: any
@@ -297,7 +325,7 @@ if places then
 	Options.testers()
 	Menu.load(places, kinds or {}, function(i: number | Player)
 		if held then return end
-		if type(i) ~= "number" or not places[i]:find(", now$") and not places[i]:find("^Blackout") then fresh = os.clock() end -- black, and it comes back up when you are there
+		if type(i) ~= "number" or not places[i]:find(", now$") and not places[i]:find("^Blackout") and not places[i]:find("^Give") then fresh = os.clock() end -- black, and it comes back up when you are there
 		go:FireServer(i)
 	end, function(name: string)
 		Lamps.turned = name == "Darker" and 0.55 or name == "Brighter" and 1.7 or 1
@@ -348,10 +376,22 @@ RunService:BindToRenderStep("Tape", Enum.RenderPriority.Camera.Value + 1, functi
 		local rush = Pace.fear(fear, serverNow, Him.now.mode == "run" and Him.now.who == me.UserId or Familiar.after(me.UserId) or Still.after(me.UserId))
 		local can = Pace.breathe(wind, dt, Legs.running and speed > 3 and not held, rush > 0)
 		local want = (Legs.running and (can and Pace.run + rush or Pace.jog) or Legs.low and Pace.crouch or Pace.walk) * (1 - 0.35 * math.abs(Lean.now)) * Ears.drag(root.Position.X, root.Position.Z)
-		human.WalkSpeed += (want - human.WalkSpeed) * (1 - math.exp(-dt * 7))
+		-- (the stick is for leaning while that button is down: your feet stay where they are)
+		if Lean.held then want = 0 end
+		human.WalkSpeed += (want - human.WalkSpeed) * (1 - math.exp(-dt * (Lean.held and 24 or 7)))
 		-- the camera is held 1.5 metres up.  Without this it is where the middle of your head is
+		if Telly.seat then
+			-- walk, and you get up
+			if Legs.low then Legs.crouch(false) end
+			local walks = human.MoveDirection.Magnitude
+			if walks < 0.1 then rested = true elseif rested and walks > 0.45 and not held then
+				rested = false
+				sit:FireServer(0)
+			end
+		else rested = false end
 		sunk += ((Legs.low and 1.72 or 0) - sunk) * (1 - math.exp(-dt * 8))
-		human.CameraOffset = Vector3.new(0, 4.55 - 4.5 - sunk, 0)
+		sat += ((Telly.seat and Seat.LOW or 0) - sat) * (1 - math.exp(-dt * 6))
+		human.CameraOffset = Vector3.new(0, 4.55 - 4.5 - sunk - sat, 0)
 		if Legs.low ~= groups and character then
 			groups = Legs.low
 			for _, d in character:GetDescendants() do
@@ -465,7 +505,7 @@ RunService:BindToRenderStep("Tape", Enum.RenderPriority.Camera.Value + 1, functi
 			local my = shoes :: Feet.Shoes
 			local pitch, yaw = cam.CFrame:ToOrientation()
 			local v, sin, cos = root.AssemblyLinearVelocity, math.sin(yaw), math.cos(yaw)
-			gait.tired, gait.light, gait.pitch, gait.low, gait.lean = wind.tired, Torch.held, pitch, sunk / 1.72, Lean.now
+			gait.tired, gait.light, gait.pitch, gait.low, gait.lean, gait.sit = wind.tired, Torch.held, pitch, sunk / 1.72, Lean.now, sat / Seat.LOW
 			local foot = Gait.step(gait, dt, -v.X * sin - v.Z * cos, v.X * cos - v.Z * sin, yaw)
 			if foot ~= 0 then Feet.down(my, foot, speed > Pace.loud * Ears.drag(eye.X, eye.Z), eye.X, eye.Z, 1 - 0.6 * gait.low) end
 			Feet.step(my)
@@ -479,7 +519,10 @@ RunService:BindToRenderStep("Tape", Enum.RenderPriority.Camera.Value + 1, functi
 			Torch.step(os.clock(), dt, cam.CFrame, arm, wind.tired, character, Legs.low, Lean.now)
 		end
 		local _, turned = cam.CFrame:ToOrientation()
-		Eyes.after(cam, dt, serverNow % 1000, speed, gait, Him.playing, Him.age, at.X, at.Z, Him.from, Lean.step(dt, eye.X, eye.Z, turned, speed < Pace.loud), Zoom.step(dt, speed < Pace.loud))
+		if human then Lean.stick(human.MoveDirection, turned) end
+		local close = Zoom.step(dt, speed < Pace.loud)
+		Screen.lens(Zoom.now, close)
+		Eyes.after(cam, dt, serverNow % 1000, speed, gait, Him.playing, Him.age, at.X, at.Z, Him.from, Lean.step(dt, eye.X, eye.Z, turned, speed < Pace.loud), math.max(close, Telly.big), function(at: CFrame): CFrame return Telly.watch(dt, at) end)
 		-- black while a tape begins, and the further you fall
 		Screen.dim(math.max(1 - math.clamp((os.clock() - fresh - 0.15) / 0.7, 0, 1), root and math.clamp((-3 - root.Position.Y) / 9, 0, 1) or 0))
 		Screen.clock(serverNow - began)
@@ -490,6 +533,9 @@ RunService:BindToRenderStep("Tape", Enum.RenderPriority.Camera.Value + 1, functi
 	local going = root and root.AssemblyLinearVelocity or Vector3.zero
 	if root and human and not held then Hinges.step(root.Position.X, root.Position.Z, human.MoveDirection.X, human.MoveDirection.Z, speed > 14) end
 	Ask.step(os.clock(), eyeWas)
+	Telly.step(serverNow, os.clock(), eyeWas)
+	Shelf.near(Telly.seat ~= nil or (eyeWas.X - Seat.slot.Position.X) ^ 2 + (eyeWas.Z - Seat.slot.Position.Z) ^ 2 < Seat.NEAR * Seat.NEAR)
+	Shelf.step(os.clock(), dt, held ~= nil or Him.now.mode == "run" and Him.now.who == me.UserId or Familiar.after(me.UserId) or Still.after(me.UserId))
 	Halls.step(os.clock(), eyeWas.X, eyeWas.Z, going.X, going.Z, jump)
 	Lamps.step(os.clock(), dt, eyeWas, jump)
 	Mood.step(os.clock(), dt, eyeWas, jump, h ~= nil and h.off)

@@ -5,51 +5,34 @@ local Players = game:GetService("Players")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Place = require(Shared:WaitForChild("Place"))
 local Keys = require(script.Parent:WaitForChild("Keys"))
+local Look = require(script.Parent:WaitForChild("Look"))
 local Ask = { shown = 0, changed = function() end } -- how many there are on the screen: while there is one, E belongs to it (Lean)
-local WHITE, BLACK = Color3.new(1, 1, 1), Color3.new(0, 0, 0)
 
 local function show(prompt: ProximityPrompt, how: Enum.ProximityPromptInputType): () -> ()
 	local touch = how == Enum.ProximityPromptInputType.Touch
 	local long = prompt.HoldDuration > 0
+	local px = Look.px
 	local gui = Instance.new("BillboardGui")
 	gui.Name, gui.AlwaysOnTop, gui.Active, gui.ResetOnSpawn = "Ask", true, true, false
 	gui.LightInfluence = 0
-	gui.Size = UDim2.fromOffset(150, 110)
+	gui.Size = UDim2.fromOffset(px(200), px(120))
 	gui.Adornee = prompt.Parent
-	local b = Instance.new("TextButton")
-	b.AnchorPoint, b.Position = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.42)
-	b.Size = touch and UDim2.fromOffset(68, 68) or UDim2.fromOffset(34, 34)
-	b.BackgroundColor3, b.BackgroundTransparency = BLACK, 0.5
-	b.Font, b.TextColor3, b.TextTransparency = Enum.Font.GothamMedium, WHITE, 0.1
-	b.TextSize, b.TextWrapped = touch and 15 or 17, true
-	b.Text = touch and prompt.ActionText or how == Enum.ProximityPromptInputType.Gamepad and "X" or Keys.word("use")
-	b.AutoButtonColor = false
-	local c = Instance.new("UICorner")
-	c.CornerRadius = UDim.new(1, 0)
-	c.Parent = b
-	local s = Instance.new("UIStroke")
-	s.ApplyStrokeMode, s.Color, s.Transparency, s.Thickness = Enum.ApplyStrokeMode.Border, WHITE, 0.45, 2
-	s.Parent = b
-	b.Parent = gui
-	local word: TextLabel? = nil
-	if not touch then
-		local w = Instance.new("TextLabel")
-		w.BackgroundTransparency, w.Font, w.TextSize, w.TextColor3 = 1, Enum.Font.GothamMedium, 14, WHITE
-		w.TextStrokeTransparency = 0.6
-		w.AnchorPoint, w.Position, w.Size = Vector2.new(0.5, 0), UDim2.new(0.5, 0, 0.42, 22), UDim2.fromOffset(150, 18)
-		w.Text = prompt.ActionText
-		w.Parent = gui
-		word = w
+	local b: GuiButton, word: TextLabel
+	if touch then
+		-- a round button with the word on it
+		local r = Look.round(gui, "Press", px(78), nil, prompt.ActionText, px(19))
+		b, word = r.press, r.word
+		b.Position = UDim2.fromScale(0.5, 0.42)
+	else
+		-- the key, and the word under it
+		b = Look.plate(gui, "Press", how == Enum.ProximityPromptInputType.Gamepad and "X" or Keys.word("use"), px(22), { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.42), Size = UDim2.fromOffset(px(36), px(36)),
+			AutomaticSize = Enum.AutomaticSize.X, AutoButtonColor = false, BackgroundColor3 = Look.DARK, BackgroundTransparency = 0.35 })
+		Look.make("UIPadding", b, { PaddingLeft = UDim.new(0, px(8)), PaddingRight = UDim.new(0, px(8)) })
+		Look.make("UIStroke", b, { ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Color = Look.INK, Transparency = 0.35, Thickness = 2, LineJoinMode = Enum.LineJoinMode.Miter })
+		word = Look.over(gui, prompt.ActionText, px(20), { Name = "Word", TextXAlignment = Enum.TextXAlignment.Center, TextYAlignment = Enum.TextYAlignment.Top, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.42, px(24)), Size = UDim2.fromOffset(px(200), px(44)) })
 	end
 	-- held down: a line that fills up
-	local line = Instance.new("Frame")
-	line.AnchorPoint, line.Position, line.Size = Vector2.new(0.5, 1), UDim2.fromScale(0.5, 0.98), UDim2.fromOffset(90, 5)
-	line.BackgroundColor3, line.BackgroundTransparency, line.BorderSizePixel = BLACK, 0.5, 0
-	line.Visible = false
-	local full = Instance.new("Frame")
-	full.BackgroundColor3, full.BorderSizePixel, full.Size = WHITE, 0, UDim2.fromScale(0, 1)
-	full.Parent = line
-	line.Parent = gui
+	local line, fill = Look.bar(gui, 12, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromScale(0.5, 0.98), Size = UDim2.fromOffset(px(110), px(9)), Visible = false })
 	local links: { RBXScriptConnection } = {}
 	local function on(signal: RBXScriptSignal, what: (...any) -> ()) table.insert(links, signal:Connect(what)) end
 	on(b.InputBegan, function(i: InputObject)
@@ -58,15 +41,22 @@ local function show(prompt: ProximityPrompt, how: Enum.ProximityPromptInputType)
 	on(b.InputEnded, function(i: InputObject)
 		if i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseButton1 then prompt:InputHoldEnd() end
 	end)
-	on(prompt:GetPropertyChangedSignal("ActionText"), function()
-		if word then word.Text = prompt.ActionText else b.Text = prompt.ActionText end
-	end)
+	on(prompt:GetPropertyChangedSignal("ActionText"), function() word.Text = prompt.ActionText end)
+	local turn = 0
 	if long then
 		on(prompt.PromptButtonHoldBegan, function()
-			line.Visible, full.Size = true, UDim2.fromScale(0, 1)
-			full:TweenSize(UDim2.fromScale(1, 1), Enum.EasingDirection.In, Enum.EasingStyle.Linear, prompt.HoldDuration, true)
+			turn += 1
+			local mine, since = turn, os.clock()
+			line.Visible = true
+			while turn == mine and gui.Parent do
+				fill((os.clock() - since) / prompt.HoldDuration, Look.WARM)
+				task.wait()
+			end
 		end)
-		on(prompt.PromptButtonHoldEnded, function() line.Visible = false end)
+		on(prompt.PromptButtonHoldEnded, function()
+			turn += 1
+			line.Visible = false
+		end)
 	end
 	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 	return function()

@@ -14,7 +14,7 @@ for n in ('office', 'finds', 'street', 'doors'):
         if isinstance(v, dict) and 'p' in v: SHAPES.setdefault(k, v)
 SIDES = dict(Right=((1, 1, 1), (0, 0, -2), (0, -2, 0)), Left=((-1, 1, -1), (0, 0, 2), (0, -2, 0)), Top=((-1, 1, -1), (2, 0, 0), (0, 0, 2)), Bottom=((-1, -1, 1), (2, 0, 0), (0, 0, -2)), Back=((-1, 1, 1), (2, 0, 0), (0, -2, 0)), Front=((1, 1, -1), (-2, 0, 0), (0, -2, 0)))
 FACE = dict(Right=(1, 0, 0), Left=(-1, 0, 0), Top=(0, 1, 0), Bottom=(0, -1, 0), Back=(0, 0, 1), Front=(0, 0, -1))
-def draw(n, shot):
+def build(shot):
     bpy.ops.wm.read_factory_settings(use_empty=True); sc = bpy.context.scene; R = sc.render; R.engine = 'CYCLES'; cy = sc.cycles; cy.samples = spp; cy.use_denoising = True; cy.device = 'CPU'; cy.max_bounces = 3; cy.diffuse_bounces = 1; cy.glossy_bounces = 1; cy.transparent_max_bounces = 8; cy.use_light_tree = True; cy.caustics_reflective = cy.caustics_refractive = False; cy.sample_clamp_indirect = 3
     R.resolution_x, R.resolution_y = w, h; R.threads_mode = 'FIXED'; R.threads = int(os.environ.get('THREADS', '2')); R.image_settings.file_format = 'JPEG'; R.image_settings.quality = 93; sc.view_settings.view_transform = 'Standard'; sc.view_settings.exposure = float(os.environ.get('EXPOSE', '0')) + shot['over']
     mats = {}
@@ -48,28 +48,30 @@ def draw(n, shot):
             me = bpy.data.meshes.new(r['name']); P = np.array(s['p']).reshape(-1, 3); I = np.array(s['i']).reshape(-1, 3); me.from_pydata(P.tolist(), [], I.tolist()); T = np.array(s['t']).reshape(-1, 2); uv = me.uv_layers.new(); k = np.zeros(len(me.loops), int); me.loops.foreach_get('vertex_index', k); q = T[k]; uv.data.foreach_set('uv', np.c_[q[:, 0], 1 - q[:, 1]].astype(np.float32).ravel())
             pc = s.get('pic') or ''; p = f'{TEX}/{pc}.jpg'; me.materials.append(mat(('mesh', r['name']), [c / 255 for c in s.get('color', [255 * q for q in r['color']])], p if pc and os.path.exists(p) else None)); me.normals_split_custom_set_from_vertices(np.array(s['n']).reshape(-1, 3).tolist()); meshes[r['name']] = me
         o = bpy.data.objects.new(r['name'], meshes[r['name']]); sc.collection.objects.link(o); z = r['size']; return o, Matrix.Diagonal((z[0] / s['size'][0], z[1] / s['size'][1], z[2] / s['size'][2], 1))
+    made = []
     for r in shot['rooms']:
-        M = C @ cf(r['cf'])
+        M = C @ cf(r['cf']); one = dict(o=None, fix=None, l=None); made.append(one)
         if r['class'] == 'MeshPart' and not r['tex']:
             q = mesh(r)
-            if q: q[0].matrix_world = M @ q[1]
+            if q: q[0].matrix_world = M @ q[1]; one['o'], one['fix'] = q
         elif r['clear'] < 1 or r['tex']:
             s = {}
             for t in sorted(r['tex'] or [], key=lambda t: -t['z']):
                 p = f"{TEX}/{t['name']}.jpg"
                 if os.path.exists(p): s[t['face']] = (mat((t['name'], tuple(t['color'])), t['color'], p), t['u'], t['v'])
-            lit = r['glow']; o = box(r['name'], r['size'], s, mat(('glow', tuple(r['color'])), r['color'], glow=2.2) if lit else mat(('plain', tuple(r['color']), r['clear']), r['color'], alpha=1 - r['clear']), r['clear'] >= 1); o.matrix_world = M
+            lit = r['glow']; o = box(r['name'], r['size'], s, mat(('glow', tuple(r['color'])), r['color'], glow=2.2) if lit else mat(('plain', tuple(r['color']), r['clear']), r['color'], alpha=1 - r['clear']), r['clear'] >= 1); o.matrix_world = M; one['o'] = o
             if lit: o.visible_shadow = o.visible_diffuse = False
         l = r.get('light')
         if l:
             k = l['kind']; L = bpy.data.lights.new('l', 'POINT' if k == 'PointLight' else 'SPOT' if k == 'SpotLight' else 'AREA'); E = l['bright'] * l['range'] ** 1.5 * float(os.environ.get('LAMP', '9.5')); L.color = l['color']; L.energy = E
             q = bpy.data.objects.new('l', L); n_ = Vector(FACE.get(l['face'], (0, -1, 0)))
+            one['l'], one['at'], one['much'] = q, Matrix(), E / max(1e-6, l['bright'])
             if k == 'PointLight': L.shadow_soft_size = .3; q.matrix_world = M
             else:
                 z = r['size']; u = Vector((0, 1, 0)) if abs(n_.y) < .5 else Vector((1, 0, 0)); x = u.cross(-n_).normalized(); y = (-n_).cross(x); m = Matrix((x, y, -n_)).transposed().to_4x4()
                 if k == 'SurfaceLight': L.shape = 'RECTANGLE'; L.size = max(.2, abs(x.dot(Vector(z)))); L.size_y = max(.2, abs(y.dot(Vector(z)))); L.spread = math.radians(160)
-                else: L.spot_size = math.radians(60)
-                off = max(abs(n_.x) * z[0], abs(n_.y) * z[1], abs(n_.z) * z[2]) / 2 + .06; q.matrix_world = M @ Matrix.Translation(n_ * off) @ m
+                else: L.spot_size = math.radians(l.get('angle') or 60); L.spot_blend = .6
+                off = max(abs(n_.x) * z[0], abs(n_.y) * z[1], abs(n_.z) * z[2]) / 2 + .06; one['at'] = Matrix.Translation(n_ * off) @ m; q.matrix_world = M @ one['at']
             sc.collection.objects.link(q)
     A = shot['ambient']; sc.world = bpy.data.worlds.new('w'); sc.world.use_nodes = True; B = sc.world.node_tree.nodes['Background']; B.inputs[0].default_value = (*A, 1); B.inputs[1].default_value = 0
     # the light from nowhere: on everything, whatever is in the way
@@ -81,6 +83,7 @@ def draw(n, shot):
             else: x.inputs[6].default_value = b.inputs['Base Color'].default_value
             t.links.new(x.outputs[2], b.inputs['Emission Color']); b.inputs['Emission Strength'].default_value = float(os.environ.get('NOWHERE', '1'))
     cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); sc.collection.objects.link(cam); sc.camera = cam; cam.data.sensor_fit = 'VERTICAL'; cam.data.clip_start = .1; cam.data.clip_end = 500; cam.matrix_world = C @ cf(shot['cam']); cam.data.angle = math.radians(shot['fov'])
-    R.filepath = f'{out}/{n}.jpg'; bpy.ops.render.render(write_still=True)
-for n, s in enumerate(d):
-    if only is None or n == only: draw(n, s)
+    return sc, cam, made, mat, box
+if __name__ == '__main__':
+    for n, s in enumerate(d):
+        if only is None or n == only: build(s)[0].render.filepath = f'{out}/{n}.jpg'; bpy.ops.render.render(write_still=True)

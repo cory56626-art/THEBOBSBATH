@@ -172,7 +172,7 @@ local function shimmer(p: BasePart, b: any, face: Enum.NormalId?)
 	shine[b] = { gui = g, one = out[1], two = out[2], x = (b[1] + b[3]) / 2, z = (b[2] + b[4]) / 2, reach = face and RIPPLES or SHINE, b = b, wall = face ~= nil, near = true, look = 0 }
 end
 local shapes: { [string]: MeshPart } = {}
-for _, f in { "Pool", "Street", "Finds", "Office" } do
+for _, f in { "Pool", "Street", "Finds", "Office", "Telly" } do
 	for _, p in ReplicatedStorage:WaitForChild("Bodies"):WaitForChild(f):GetChildren() do shapes[p.Name] = p :: MeshPart end
 end
 local MAKE: { [string]: (any) -> Instance } = {

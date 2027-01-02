@@ -69,7 +69,6 @@ check(Legs.low, "the Crouch button") f = finger() e:fire("UserInputService", "In
 local done, wrong, least = 0, 0, 9
 math.randomseed(4)
 local R = { NextInteger = function(_, a, b) return math.random(a, b) end, NextNumber = function(_, a, b) return a + (b - a) * math.random() end }
-local touch = { [-1] = "LeanLeft", [1] = "LeanRight" }
 local key = { [-1] = "Q", [1] = "E" }
 while done < 60 do
 	local i, j = R:NextInteger(20, 90), R:NextInteger(5, 90)
@@ -79,19 +78,28 @@ while done < 60 do
 	put(s[1], s[2]) run(0.1) e.me.yaw = yaw run(0.3)
 	local at, rest = cam(), body().CFrame.Position
 	local f = finger()
-	if with then e:fire("UserInputService", "InputBegan", f, true) onto(button(touch[side]), f) else e:key(key[side], true) end
+	if with then e:fire("UserInputService", "InputBegan", f, true) onto(button("Lean"), f) run(0.3) e.me.move = V.new(math.cos(yaw), 0, -math.sin(yaw)) * side else e:key(key[side], true) end
 	run(1)
 	local out = (cam() - at):Dot(V.new(math.cos(yaw), 0, -math.sin(yaw))) * side
 	local room = math.max(0, math.min(2.1, Place.reach(at.X, at.Z, math.cos(yaw) * side, -math.sin(yaw) * side, 3) - 0.55))
 	if out < room - 0.25 or Lean.now * side < 0.9 or not Place.clear(cam().X, cam().Z, cam().X, cam().Z, 0.3) or (body().CFrame.Position - rest).Magnitude > 0.05 then wrong += 1 print("    ", yaw, side, with, out, room) end
 	if room > 2 then least = math.min(least, out) end
 	if done == 4 then run(0.4) check(char():GetAttribute("Lean") == side, "the others see you lean to that side") end
-	if with then e:fire("UserInputService", "InputEnded", f, false) else e:key(key[side], false) end
+	if with then e.me.move = V.zero run(0.05) e:fire("UserInputService", "InputEnded", f, false) else e:key(key[side], false) end
 	run(0.8)
 	if (cam() - at).Magnitude > 0.25 then wrong += 1 print("    not back", (cam() - at).Magnitude) end
 	done += 1
 end
-check(wrong == 0, "%d times, half with a button, half with a key, looking everywhere: wrong %d; with room your eyes go at least %.1f studs out", done, wrong, least)
+do
+	-- the stick alone walks, the button alone does nothing, and while you run a thumb that lands on it doesn't stop you
+	local from = body().CFrame.Position
+	local f = finger() e:fire("UserInputService", "InputBegan", f, true) onto(button("Lean"), f) run(0.6)
+	check(math.abs(Lean.now) < 0.01, "the button alone: nothing") e:fire("UserInputService", "InputEnded", f, false) run(0.2)
+	e.me.move = V.new(1, 0, 0) run(0.6) check((body().CFrame.Position - from).Magnitude > 1 and math.abs(Lean.now) < 0.01, "the stick alone: you walk") e.me.move = V.zero run(0.5)
+	e.me.move = V.new(0, 0, -1) e:key("LeftShift", true) run(0.5) f = finger() e:fire("UserInputService", "InputBegan", f, true) onto(button("Lean"), f) run(0.3)
+	check(Legs.running and not Lean.held, "in the middle of running it does nothing") e:fire("UserInputService", "InputEnded", f, false) e:key("LeftShift", false) e.me.move = V.zero run(0.5)
+end
+check(wrong == 0, "%d times, half with the button and the stick, half with a key, looking everywhere: wrong %d; with room your eyes go at least %.1f studs out", done, wrong, least)
 -- the zoom: in slowly, out again, on your knees too, slower to look around with, and gone when you run or a new tape begins
 local function fov() return e.camera.FieldOfView end
 local function tapped() local g = finger() e:fire("UserInputService", "InputBegan", g, true) onto(button("Zoom"), g) run(0.05) e:fire("UserInputService", "InputEnded", g, true) end

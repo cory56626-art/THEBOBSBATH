@@ -12,16 +12,16 @@ local function check(ok, ...) if not ok then bad += 1 end print((ok and "ok     
 local function run(s) for _ = 1, s * 60 do e:frame(1 / 60) end end
 local function at(p) local r = p.Character and p.Character:FindFirstChild("HumanoidRootPart") return r and r.Position end
 run(1)
-local gui = e.player:FindFirstChild("PlayerGui"):FindFirstChild("Menu")
-local button, list = gui.Test, gui.Places
+local Deck = e.as(e:require(e.client.Deck, "client"))
+local function list() return e.wrap(e.unwrap(Deck.list("test"))) end
 local function tap(b) e.signal(e.unwrap(b), "Activated"):Fire() end
-tap(button) e:frame(1 / 60) check(list.Alone.Visible, "alone: it says so") tap(button)
+Deck.show(true, "test") e:frame(1 / 60) check(list():FindFirstChild("Alone") ~= nil, "alone: it says so") Deck.show(false)
 e:join2("Friend") run(6)
 -- to somebody who is here
-tap(button) e:frame(1 / 60)
+Deck.show(true, "test") e:frame(1 / 60)
 do
-	local b for _, c in list:GetChildren() do if c.Name == "Player" then b = c end end
-	check(b ~= nil and b.Text == e.unwrap(e.mate).Name and not list.Alone.Visible, "they are in the list")
+	local b for _, c in list():GetChildren() do if c.Name == "Player" then b = c end end
+	check(b ~= nil and b.Text == e.unwrap(e.mate).Name and not list():FindFirstChild("Alone"), "they are in the list")
 	local function put(x, z) e.mate.Character.HumanoidRootPart.CFrame = CF.new(x, 3, z) end
 	local Nooks, Finds = e:require(Shared.Nooks, "server"), e:require(Shared.Finds, "server")
 	local n, off, wall, hole = 0, 0, 0, 0

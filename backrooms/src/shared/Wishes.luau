@@ -2,16 +2,16 @@
 -- What everybody can set for themselves (client Options): what there is, how it is the first time you come in, and what a kept one may look like.
 -- The server checks with the same file what a device sends it (server Kept).
 local Wishes = {}
-export type Wishes = { vhs: boolean, loud: number, buzz: number, him: number, steps: number, sway: number, turn: number, size: number, hold: boolean, kneel: boolean, keys: { [string]: string } }
+export type Wishes = { vhs: boolean, loud: number, buzz: number, him: number, steps: number, sway: number, turn: number, size: number, ui: number, see: number, hold: boolean, kneel: boolean, keys: { [string]: string } }
 -- what has a key of its own, in the order of the list.  name, words, and the key it starts with
 Wishes.keys = {
 	{ "run", "Run", "LeftShift" }, { "crouch", "Crouch", "C" }, { "light", "Flashlight", "F" }, { "zoom", "Zoom", "Z" }, { "left", "Lean left", "Q" }, { "right", "Lean right", "E" },
-	{ "use", "Open and use", "E" }, { "options", "Settings", "Tab" }, { "test", "Test menu", "T" },
+	{ "use", "Open and use", "E" }, { "tapes", "Tapes", "I" }, { "options", "Settings", "Tab" }, { "test", "Test menu", "T" },
 }
 -- the sliders: from, to, in steps of, and where it starts
--- loud: everything.  buzz: the motor of the camcorder, which was all the way up until version 188 (too loud).  him: all the monsters.  steps: everybody's feet
+-- loud: everything.  buzz: the motor of the camcorder, which was all the way up until version 188 (too loud).  him: all the monsters.  steps: everybody's feet.  size: the buttons for your thumb.  ui: everything flat on the screen.  see: how much you see of what lies on the picture
 Wishes.slides = { loud = { 0, 1, 0.05, 1 }, buzz = { 0, 1, 0.05, 0.4 }, him = { 0, 1, 0.05, 1 }, steps = { 0, 1, 0.05, 1 },
-	sway = { 0, 1.5, 0.1, 1 }, turn = { 0.3, 2.5, 0.1, 1 }, size = { 0.7, 1.4, 0.1, 1 } }
+	sway = { 0, 1.5, 0.1, 1 }, turn = { 0.3, 2.5, 0.1, 1 }, size = { 0.7, 1.4, 0.1, 1 }, ui = { 0.6, 1.5, 0.1, 1 }, see = { 0.2, 1, 0.1, 0.6 } }
 -- the switches
 Wishes.switches = { vhs = true, hold = true, kneel = false }
 -- every key somebody may pick: not the ones you walk with, and not the ones Roblox needs (Escape, the chat)
@@ -61,13 +61,20 @@ function Wishes.read(from: unknown): Wishes
 	for k, v in Wishes.slides do
 		local n = f[k]
 		if k == "buzz" and n == false then n = 0 end -- it was a switch once: off stays off
-		if type(n) == "number" and n == n then w[k] = math.round(math.clamp(n, v[1], v[2]) / v[3]) * v[3] end
+		if type(n) == "number" and n == n then w[k] = math.round(math.clamp(n, v[1], v[2]) / v[3]) / math.round(1 / v[3]) end
 	end
 	if type(f.keys) == "table" then
 		local keys = table.clone(w.keys)
 		for _, k in Wishes.keys do
 			local name = f.keys[k[1]]
 			if type(name) == "string" and Wishes.allowed[name] then keys[k[1]] = name end
+		end
+		-- something that is newer than what was kept: it gets its key if that is free, or else another one
+		for _, k in Wishes.keys do
+			if f.keys[k[1]] ~= nil or free(keys, k[1], k[3]) then continue end
+			for _, q in { "U", "J", "K", "L", "O", "P", "N", "M", "G", "H", "B", "V" } do
+				if free(keys, k[1], q) then keys[k[1]] = q break end
+			end
 		end
 		-- never two things on one key
 		local fine = true

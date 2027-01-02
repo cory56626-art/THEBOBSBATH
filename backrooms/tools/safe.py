@@ -13,7 +13,7 @@ import cloud
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 INSIDE = os.path.join(HERE, "tools", "safe.luau")
-ONLY_MEDIA = ("Audio", "Image", "Decal", "Mesh")      # what can't hold a script
+ONLY_MEDIA = ("Audio", "Image", "Decal", "Mesh", "FontFamily")      # what can't hold a script
 
 
 def inside(path, here=HERE):

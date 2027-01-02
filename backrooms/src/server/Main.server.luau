@@ -34,6 +34,9 @@ local Tall = require(Shared:WaitForChild("Tall"))
 local Familiar = require(script.Parent:WaitForChild("Familiar"))
 local Grip = require(Shared:WaitForChild("Grip"))
 local Still = require(script.Parent:WaitForChild("Still"))
+local Films = require(script.Parent:WaitForChild("Films"))
+local Seats = require(script.Parent:WaitForChild("Seats"))
+local Tapes_ = require(Shared:WaitForChild("Films"))
 
 -- what the copies of people's bodies (client Limp) are made of: it goes through everything
 PhysicsService:RegisterCollisionGroup("Ghost")
@@ -77,6 +80,8 @@ local stillAt = remote("UnreliableRemoteEvent", "StillAt") -- the Still Life: wh
 local stillDid = remote("RemoteEvent", "StillDid") -- what he has just started doing
 local stillHas = remote("RemoteEvent", "StillHas") -- your screen says he has reached you
 local noticed = remote("RemoteEvent", "Noticed") -- and that you are looking at him, close up
+local films = remote("RemoteEvent", "Films") -- your tapes: what you have, what you put into the television of the office, and that you want to know
+local sit = remote("RemoteEvent", "Sit") -- this chair, or up again
 local wardrobe = Instance.new("Folder") -- who it looks like
 wardrobe.Name = "Looks"
 wardrobe.Parent = ReplicatedStorage
@@ -246,6 +251,7 @@ local function joined(player: Player)
 	Tapes.open(player)
 	Best.open(player)
 	Kept.open(player)
+	Films.open(player)
 	wake(player)
 end
 Players.PlayerAdded:Connect(joined)
@@ -261,6 +267,8 @@ Players.PlayerRemoving:Connect(function(p)
 	spoke[p] = nil
 	Best.close(p)
 	Kept.close(p)
+	Films.close(p)
+	Seats.up(p)
 	Tapes.close(p)
 end)
 
@@ -314,8 +322,10 @@ local function rootOf(player: Player): BasePart?
 	return c and c:FindFirstChild("HumanoidRootPart") :: BasePart?
 end
 
-local function over(player: Player, life: Life)
+local function over(player: Player, life: Life, by: string)
 	life.awake = false
+	Seats.up(player)
+	Films.caught(player, by, workspace:GetServerTimeNow())
 	Tapes.write(player, string.format("caught after %.0f s", workspace:GetServerTimeNow() - life.since))
 	Best.ended(player, workspace:GetServerTimeNow() - life.since)
 	local root, body = rootOf(player), player.Character
@@ -330,7 +340,7 @@ end
 local function taken(player: Player)
 	local life = lives[player]
 	if not life then return end
-	over(player, life)
+	over(player, life, "him")
 	local since = him.since
 	task.delay(math.max(0, since + Kill.DONE - workspace:GetServerTimeNow()), function()
 		if lives[player] then wake(player) end
@@ -399,7 +409,7 @@ end
 local function had(player: Player, life: Life, x: number, z: number, yaw: number)
 	local p, now = (rootOf(player) :: BasePart).Position, workspace:GetServerTimeNow()
 	familiar:catch({ id = player.UserId, x = p.X, z = p.Z }, x, z, yaw, now)
-	over(player, life)
+	over(player, life, "friend")
 	roam:spare(player.UserId, now + Tall.DONE + random:NextNumber(Roam.AFTER[1], Roam.AFTER[2]))
 	task.delay(Tall.DONE, function()
 		if lives[player] then wake(player) end
@@ -504,7 +514,7 @@ end
 local function grabbed(player: Player, life: Life, x: number, z: number, yaw: number)
 	local p, now = (rootOf(player) :: BasePart).Position, workspace:GetServerTimeNow()
 	still:catch({ id = player.UserId, x = p.X, z = p.Z }, x, z, yaw, now)
-	over(player, life)
+	over(player, life, "still")
 	roam:spare(player.UserId, now + Grip.DONE + random:NextNumber(Roam.AFTER[1], Roam.AFTER[2]))
 	task.delay(Grip.DONE, function()
 		if lives[player] then wake(player) end
@@ -620,6 +630,7 @@ end)
 local function send(player: Player, life: Life, at: Vector3, yaw: number?, why: string?)
 	local body = player.Character
 	if not body or not rootOf(player) then return end
+	Seats.up(player, rootOf(player))
 	life.moved = workspace:GetServerTimeNow()
 	body:PivotTo(CFrame.new(at) * CFrame.Angles(0, yaw or 0, 0))
 	go:FireClient(player, yaw, why)
@@ -677,6 +688,10 @@ go.OnServerEvent:Connect(function(player: Player, which: unknown)
 		end
 		return
 	end
+	if spot.tapes then
+		Films.give(player, workspace:GetServerTimeNow())
+		return
+	end
 	if spot.nook then
 		-- the nearest one you haven't been sent to yet
 		local p, best, pick = (rootOf(player) :: BasePart).Position, math.huge, nil
@@ -723,6 +738,54 @@ go.OnServerEvent:Connect(function(player: Player, which: unknown)
 	end
 	send(player, life, spot.x and spot.z and Vector3.new(spot.x, 3.2, spot.z) or start(player), spot.yaw)
 end)
+
+-- YOUR TAPES
+local asked_: { [Player]: number } = {} -- when they last wanted something from their tapes, or a chair
+local function often(player: Player): boolean
+	local t = os.clock()
+	if t - (asked_[player] or 0) < 0.15 then return true end
+	asked_[player] = t
+	return false
+end
+Players.PlayerRemoving:Connect(function(p) asked_[p] = nil end)
+Films.tell = function(player: Player, full: string?)
+	films:FireClient(player, Films.book(player), full)
+	if full then Tapes.write(player, "has a whole tape of " .. Tapes_.facts[full].name) end
+end
+films.OnServerEvent:Connect(function(player: Player, what: unknown, kind: unknown)
+	local life, root = lives[player], rootOf(player)
+	if not life or often(player) then return end
+	if what == "look" then
+		films:FireClient(player, Films.book(player))
+	elseif what == "play" and life.awake and root then
+		if Films.play(player, kind, root.Position.X, root.Position.Z, Seats.of(player) ~= nil, workspace:GetServerTimeNow() + 0.35) then Tapes.write(player, "plays the tape of " .. Tapes_.facts[kind :: string].name) end
+	elseif what == "stop" and Films.on and Films.on.who == player then
+		Films.stop("")
+	end
+end)
+sit.OnServerEvent:Connect(function(player: Player, k: unknown)
+	local life, root = lives[player], rootOf(player)
+	if not life or not life.awake or not root or often(player) then return end
+	if k == 0 then Seats.up(player, root) elseif Seats.sit(player, root, k) then Tapes.write(player, "sat down in front of the television") end
+end)
+-- what is here to be filmed.  The Familiar is somebody you know until it shows what it is, and nobody is told before that
+local seen, seenAt, turned = {} :: { [string]: Films.Thing }, 0, false
+local function filming(now: number, people: { any }, by: { [number]: Player })
+	if now - seenAt < 0.2 or not Tapes_.ready then return end
+	local dt = math.min(0.5, now - seenAt)
+	seenAt = now
+	table.clear(seen)
+	if not away and him.mode ~= "catch" then seen.him = { x = him.x, z = him.z, high = 6.5, after = him.mode == "run" and him.who or nil } end
+	if still.mode ~= "catch" then seen.still = { x = still.x, z = still.z, high = 5, after = still.mode == "run" and still.who or nil } end
+	local m = familiar.mode
+	if m == "none" then turned = false
+	elseif m == "turn" or m == "chase" then
+		if not turned then Films.shown("friend", now) end
+		turned = true
+	end
+	if m ~= "none" and m ~= "catch" then seen.friend = { x = familiar.x, z = familiar.z, high = turned and 5.5 or 4, after = (m == "turn" or m == "chase") and familiar.who or nil } end
+	Films.roll(people, by, seen, { friend = not turned }, dt, now)
+end
 
 note.OnServerEvent:Connect(function(player: Player, text: unknown)
 	if type(text) == "string" then Tapes.write(player, string.sub(text, 1, 200)) end
@@ -772,7 +835,7 @@ RunService.Heartbeat:Connect(function()
 				Tapes.write(player, string.format("out of it again after %.0f s", now - life.nook))
 				life.nook = nil
 			end
-			table.insert(people, { lit = life.lit, torch = (player.Character :: Model):GetAttribute("Light") == true, low = (player.Character :: Model):GetAttribute("Low") == true, id = player.UserId, x = p.X, z = p.Z, speed = math.sqrt(v.X * v.X + v.Z * v.Z), vx = v.X, vz = v.Z, wet = Place.wet(p.X, p.Z), nook = nook, office = Office.inside(p.X, p.Z), yaw = math.atan2(-root.CFrame.LookVector.X, -root.CFrame.LookVector.Z), tired = (player.Character :: Model):GetAttribute("Tired") or 0 })
+			table.insert(people, { lit = life.lit, torch = (player.Character :: Model):GetAttribute("Light") == true, low = (player.Character :: Model):GetAttribute("Low") == true, id = player.UserId, x = p.X, z = p.Z, speed = math.sqrt(v.X * v.X + v.Z * v.Z), vx = v.X, vz = v.Z, wet = Place.wet(p.X, p.Z), nook = nook, office = Office.inside(p.X, p.Z), yaw = math.atan2(-root.CFrame.LookVector.X, -root.CFrame.LookVector.Z), tired = (player.Character :: Model):GetAttribute("Tired") or 0, pitch = (player.Character :: Model):GetAttribute("Pitch") or 0 })
 			by[player.UserId] = player
 			life.far = math.sqrt((p.X - him.x) ^ 2 + (p.Z - him.z) ^ 2)
 		end
@@ -821,6 +884,12 @@ RunService.Heartbeat:Connect(function()
 	end
 	friends(now, dt, people, by)
 	figure(now, dt, people, by)
+	filming(now, people, by)
+	for _, who in Films.step(now, dt, people, by) do
+		films:FireClient(who, Films.book(who), nil, true)
+		Tapes.write(who, "has watched all of it")
+	end
+	if net:GetAttribute("Film") ~= Films.said then net:SetAttribute("Film", Films.said) end
 	if him.count ~= count then
 		count = him.count
 		if away and him.mode ~= "stand" then

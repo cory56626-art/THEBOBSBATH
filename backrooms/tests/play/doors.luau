@@ -131,7 +131,8 @@ if SDoors.get(id).state ~= 0 then SDoors.set(id, 0, 1) run(1) end -- he may have
 put(x - nx * 3.5, z - nz * 3.5) run(1.5) h = Hinges.up[id]
 local cx = e.cx e.cx = "client" e.signal(e.unwrap(h.prompt), "PromptShown"):Fire(roblox.Enum.ProximityPromptInputType.Touch) e.cx = cx run(0.1)
 local gui = e.unwrap(e.player:FindFirstChild("PlayerGui")):FindFirstChild("Ask")
-check(gui and gui:FindFirstChildOfClass("TextButton").Text == "Open" and Ask.shown == 1, "a button that says Open (%s, %s, shown %s)", h.prompt.ActionText, SDoors.get(id).state, Ask.shown)
+local says = false if gui then for _, c in gui:GetDescendants() do if (c:IsA("TextLabel") or c:IsA("TextButton")) and c.Text == "Open" then says = true end end end
+check(gui and says and Ask.shown == 1, "a button that says Open (%s, %s, shown %s)", h.prompt.ActionText, SDoors.get(id).state, Ask.shown)
 e.cx = "client" e.signal(e.unwrap(h.prompt), "PromptHidden"):Fire() e.cx = cx run(0.1)
 check(Ask.shown == 0 and not e.unwrap(e.player:FindFirstChild("PlayerGui")):FindFirstChild("Ask"), "and gone when you walk off")
 Brain.sees = sees

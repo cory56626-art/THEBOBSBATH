@@ -4,7 +4,7 @@ local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Wishes = require(Shared:WaitForChild("Wishes"))
 local Keys = { busy = false } -- busy: you are picking a new key right now, so none of them does anything
 local PAD: { [string]: Enum.KeyCode } = {
-	run = Enum.KeyCode.ButtonL3, crouch = Enum.KeyCode.ButtonR3, light = Enum.KeyCode.ButtonY, zoom = Enum.KeyCode.DPadUp, left = Enum.KeyCode.ButtonL1, right = Enum.KeyCode.ButtonR1, options = Enum.KeyCode.DPadDown,
+	run = Enum.KeyCode.ButtonL3, crouch = Enum.KeyCode.ButtonR3, light = Enum.KeyCode.ButtonY, zoom = Enum.KeyCode.DPadUp, left = Enum.KeyCode.ButtonL1, right = Enum.KeyCode.ButtonR1, options = Enum.KeyCode.DPadDown, tapes = Enum.KeyCode.DPadLeft,
 }
 local codes: { [string]: Enum.KeyCode } = {}
 Keys.changed = {} :: { () -> () } -- whoever wants to know that they are different now

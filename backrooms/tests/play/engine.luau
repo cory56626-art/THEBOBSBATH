@@ -360,6 +360,8 @@ function Engine.open(placeFile: string, options: any)
 		if usage then used("set", i, k, v) end
 		local s = find(SET, i, k)
 		if s then s(i, unwrap(v), v) return end
+		-- (Lune can't say which font something has)
+		if k == "FontFace" then store(i).font = unwrap(v).Family:match("([^/]+)$") end
 		if k == "Parent" then
 			local old = i.Parent
 			if e.destroyed[i] and v then error(`The Parent property of {i.Name} is locked, current parent: NULL, new parent {v}`, 2) end
@@ -389,6 +391,12 @@ function Engine.open(placeFile: string, options: any)
 		return x
 	end
 	e.wrap, e.unwrap = wrap, unwrap
+	-- a module of the client, with everything in it done as the client would: a test that calls it straight is neither side
+	e.as = function(m) return setmetatable({}, { __newindex = m, __index = function(_, k)
+		local v = m[k]
+		if type(v) ~= "function" then return v end
+		return function(...) local cx = e.cx e.cx = "client" local r = table.pack(v(...)) e.cx = cx return table.unpack(r, 1, r.n) end
+	end }) end
 
 	-- how things that the file format doesn't hold behave
 	GET.BasePart = {

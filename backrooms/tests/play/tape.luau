@@ -71,7 +71,7 @@ for i = 1, 60 * 60 do
 	e:frame(1 / 60)
 	if i % 720 == 0 then close = true end -- it is dark there: he may have missed you
 	local blue = gui:FindFirstChild("Blue", true)
-	if blue.Visible then for _, t in blue:GetChildren() do if t:IsA("TextLabel") and t.Text:find("Tape") then label = t.Text end end end
+	if blue.Visible then for _, t in blue:GetDescendants() do if t:IsA("TextLabel") and t.Text:find("Tape") then label = t.Text end end end
 	if label then break end
 end
 check(label and label:find("^Tape 1: 0:0%d:%d%d\nYour longest yet$") ~= nil, "under NO SIGNAL: %s", tostring(label):gsub("\n", " / "))

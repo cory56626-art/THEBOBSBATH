@@ -453,5 +453,12 @@
   "owner": "7462895450",
   "from": "Pro Sound Effects, Roblox's own sound library",
   "user_said_yes": "2027-01-01"
+ },
+ "115505072169205": {
+  "name": "DotGothic16",
+  "kind": "FontFamily",
+  "owner": "1",
+  "from": "Roblox itself, one of its own fonts: letters, and nothing that can hold a script",
+  "user_said_yes": "2027-01-01"
  }
 }

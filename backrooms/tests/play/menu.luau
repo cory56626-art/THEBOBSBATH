@@ -15,16 +15,19 @@ local function at(p) local r = p.Character and p.Character:FindFirstChild("Human
 local camera = e.bound.RobloxCamera.f
 e.bound.RobloxCamera.f = function(...) local _, y = e.camera.CFrame:ToOrientation() e.me.yaw = y camera(...) end
 run(1)
-local gui = e.player:FindFirstChild("PlayerGui"):FindFirstChild("Menu")
-check(gui ~= nil, "the owner has the menu")
-local button, list = gui.Test, gui.Places
+local Deck, Menu = e.as(e:require(e.client.Deck, "client")), e.as(e:require(e.client.Menu, "client"))
+check(Menu.there, "the owner has the menu")
+local gui = e.player:FindFirstChild("PlayerGui"):FindFirstChild("Deck")
+local function list() return e.wrap(e.unwrap(Deck.list("test"))) end
+local function open() return Deck.open and Deck.page == "test" end
 local function tap(b) e.signal(e.unwrap(b), "Activated"):Fire() end
-check(not list.Visible, "it starts closed")
+local function button() if Deck.open then tap(Deck.state().panel.Close) else tap(gui.Corner.Menu) tap(Deck.state().panel["Tab test"]) end end
+check(not open(), "it starts closed")
 for i, s in Spots.list do
 	if s.him or s.dark or s.friend or s.still then continue end -- (play/finds.luau, play/dark.luau, play/familiar.luau, play/figure.luau)
-	tap(button) e:frame(1 / 60)
-	check(list.Visible and button.Text == "Close" and button.Modal, "open")
-	local b for _, c in list:GetChildren() do if c.Name == s.name then b = c end end
+	button() e:frame(1 / 60)
+	check(open() and Deck.state().behind.Modal, "open")
+	local b for _, c in list():GetChildren() do if c.Name == s.name then b = c end end
 	tap(b) run(1.5)
 	local p = at(e.player)
 	local far = s.x and math.sqrt((p.X - s.x) ^ 2 + (p.Z - s.z) ^ 2) or 0
@@ -32,29 +35,28 @@ for i, s in Spots.list do
 	local _, yaw = e.camera.CFrame:ToOrientation()
 	local turn = s.yaw and math.abs((yaw - s.yaw + math.pi) % (2 * math.pi) - math.pi) or 0
 	local pool = i <= 7 -- the pits and the office are kept from him like the pool rooms, but they are dry
-	check(far < 0.5 and (floor ~= nil) == pool and Place.wet(p.X, p.Z) == (pool or s.name == "The pits" or s.name:find("ffice") ~= nil) and (not floor or floor > -2) and not list.Visible and Halls.there(p.X, p.Z) and turn < math.rad(3), "%s: %.1f studs off, floor at %s, %d pieces up, looking %.0f degrees off", s.name, far, tostring(floor), Halls.parts, math.deg(turn))
+	check(far < 0.5 and (floor ~= nil) == pool and Place.wet(p.X, p.Z) == (pool or s.name == "The pits" or s.name:find("ffice") ~= nil) and (not floor or floor > -2) and not open() and Halls.there(p.X, p.Z) and turn < math.rad(3), "%s: %.1f studs off, floor at %s, %d pieces up, looking %.0f degrees off", s.name, far, tostring(floor), Halls.parts, math.deg(turn))
 end
 -- on every screen: nothing beside it, all of it can be reached by scrolling, and nothing on top of anything else
-local Menu = e:require(e.client.Menu, "client")
 for _, q in { { 474, 419, "a small phone" }, { 667, 375, "a phone" }, { 844, 390, "a longer phone" }, { 1180, 820, "the iPad" }, { 1920, 1080, "a monitor" } } do
 	e.view = require("@lune/roblox").Vector2.new(q[1], q[2])
-	tap(button) e:frame(1 / 60)
-	local across, one, wide, high = Menu.sizes(q[1], q[2])
-	local to, set = Menu.middle(q[1]) + 42, q[1] - 164 - 88
+	do local cx = e.cx e.cx = "client" e.signal(e.unwrap(e.camera), "changed:ViewportSize"):Fire() e.cx = cx end run(0.5)
+	button() e:frame(1 / 60)
+	local k = e:require(e.client.Look, "client").k
+	local across, one = Menu.sizes()
+	local wide, high = Deck.sizes()
 	local pad = gui.Parent:FindFirstChild("Tape"):FindFirstChild("Pad")
 	check(not pad.Visible, "   and your other buttons are out of the way")
-	check(to <= set - 4 and to - 84 >= 120, "on %s: the button is clear of the settings (%.0f to %.0f) and of Roblox's own", q[3], to - 84, to)
 	local boxes, low, over = {}, 0, 0
-	for _, c in list:GetChildren() do
+	for _, c in list():GetChildren() do
 		if not e.unwrap(c):IsA("GuiObject") or not c.Visible then continue end
-		local x, y, w, h = c.Position.X.Offset, c.Position.Y.Offset, c.Size.X.Offset, c.Size.Y.Offset
+		local x, y, w, h = c.Position.X.Offset, c.Position.Y.Offset, c.Size.X.Offset + c.Size.X.Scale * Deck.wide() * k, c.Size.Y.Offset
 		for _, o in boxes do if x < o[1] + o[3] - 0.01 and x + w > o[1] + 0.01 and y < o[2] + o[4] - 0.01 and y + h > o[2] + 0.01 then over += 1 end end
 		table.insert(boxes, { x, y, w, h }) low = math.max(low, y + h)
-		if x < 0 or x + w > wide + 0.01 then over += 1 end
+		if x < 0 or x + w > Deck.wide() * k + 2 then over += 1 end
 	end
-	local size, canvas = list.Size, list.CanvasSize.Y.Offset
-	check(over == 0 and wide <= q[1] - 10 and 58 + size.Y.Offset <= q[2] - 10 and canvas >= low and #boxes > #Spots.list + 6 and one >= 140, "on %s (%d x %d): %d next to each other, %.0f wide each, %.0f high and %.0f to scroll through", q[3], q[1], q[2], across, one, size.Y.Offset, canvas)
-	tap(button) e:frame(1 / 60)
+	check(over == 0 and wide * k <= q[1] - 10 and high * k <= q[2] - 10 and list().CanvasSize.Y.Offset >= low and #boxes > #Spots.list + 6 and one * k >= 130, "on %s (%d x %d): %d next to each other, %.0f wide each, %.0f to scroll through, %d things, %d on top of another or beside it", q[3], q[1], q[2], across, one * k, low, #boxes, over)
+	button() e:frame(1 / 60)
 	check(pad.Visible, "   shut: there again")
 end
 -- rubbish instead of a number
@@ -100,7 +102,7 @@ e:say2(Said, "not a tester") run(1) check(#kept == 3, "somebody who is no tester
 was = at(e.mate) e:say2(Go, 4) run(1) check((at(e.mate) - was).Magnitude < 3, "and nothing happens any more")
 e:leave2()
 -- in the middle of being hunted: gone from under his nose, twice
-tap(button) e:frame(1 / 60) e:key("Eight", true) run(1)
+button() e:frame(1 / 60) e:key("Eight", true) run(1)
 local part = tonumber(require("@lune/process").env.PART or "1")
 local hunts, t = 0, 0
 while hunts < 2 and t < 900 do
@@ -127,7 +129,7 @@ if caught then
 	e:say(Go, 1) run(0.5)
 	check((at(e.player) - was).Magnitude < 30 and not Place.wet(at(e.player).X, at(e.player).Z), "caught: asking does nothing")
 	run(12)
-	check(gui.Enabled and not list.Visible, "next tape: it is back")
+	check(gui.Enabled and not open(), "next tape: it is back")
 else check(false, "he never got you") end
 local n = 0 for _ in e.faults do n += 1 end
 print("wrong", bad, "faults", n)

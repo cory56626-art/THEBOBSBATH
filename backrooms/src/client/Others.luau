@@ -63,7 +63,7 @@ function Others.step(dt: number, ear: Vector3)
 		local q = p :: Person
 		local at = q.root.Position
 		local d = (at - ear).Magnitude
-		if d > FAR or q.root.Anchored then
+		if d > FAR or q.root.Anchored and not (c and c:GetAttribute("Seat")) then
 			Torch.drop(q)
 			continue
 		end
@@ -81,6 +81,7 @@ function Others.move(q: Person, dt: number, ear: Vector3, at: Vector3, v: Vector
 	g.pitch += (number_(q.of, "Pitch") - g.pitch) * (1 - math.exp(-dt * 12))
 	g.tired += (number_(q.of, "Tired") - g.tired) * (1 - math.exp(-dt * 2))
 	g.low += ((c and c:GetAttribute("Low") == true and 1 or 0) - g.low) * (1 - math.exp(-dt * 9))
+	g.sit += ((c and c:GetAttribute("Seat") and 1 or 0) - g.sit) * (1 - math.exp(-dt * 7))
 	g.lean += (number_(q.of, "Lean") - g.lean) * (1 - math.exp(-dt * 9))
 	local foot = Gait.step(g, dt, v.X * look.X + v.Z * look.Z, v.X * right.X + v.Z * right.Z, math.atan2(-look.X, -look.Z))
 	local pose = Gait.pose(g)

@@ -9,7 +9,7 @@ local Finds = require(Shared:WaitForChild("Finds"))
 local Office = require(Shared:WaitForChild("Office"))
 local Place = require(Shared:WaitForChild("Place"))
 
-export type Spot = { name: string, x: number?, z: number?, yaw: number?, him: boolean?, dark: string?, odd: boolean?, nook: boolean?, friend: boolean?, turns: boolean?, still: boolean?, comes: boolean? }
+export type Spot = { name: string, x: number?, z: number?, yaw: number?, him: boolean?, dark: string?, odd: boolean?, nook: boolean?, friend: boolean?, turns: boolean?, still: boolean?, comes: boolean?, tapes: boolean? }
 local Spots = { list = {} :: { Spot }, beyond = {} :: { Spot } }
 
 -- the plan (PoolMaps), the square in it, and which way you look: 0 up the plan, 90 left, -90 right
@@ -43,6 +43,7 @@ place("The pile", "heap", 45, 67, 0)
 place("The courtyard", "court", 42, 137.5, 0)
 table.insert(Spots.list, { name = "The office", x = Office.x + 250, z = Office.z + 148, yaw = 0 })
 table.insert(Spots.list, { name = "Office, the front", x = Office.x + 10, z = Office.z + 263, yaw = math.rad(-90) })
+table.insert(Spots.list, { name = "Office, the TV", x = Office.telly[1], z = Office.telly[2] + 8, yaw = 0 })
 table.insert(Spots.list, { name = "Next odd room", odd = true }) -- one of the rooms with something in them (Scenes), another one each time
 table.insert(Spots.list, { name = "Next crawl space", nook = true }) -- the nearest one, and then the next
 table.insert(Spots.list, { name = "Remainder, now", him = true }) -- you stay where you are, and he comes
@@ -52,6 +53,7 @@ table.insert(Spots.list, { name = "Still Life, far away", still = true }) -- in 
 table.insert(Spots.list, { name = "Still Life, comes for you", still = true, comes = true }) -- and he doesn't wait to be looked at
 table.insert(Spots.list, { name = "Blackout here", dark = "here" })
 table.insert(Spots.list, { name = "Blackout everywhere", dark = "all" })
+if require(Shared:WaitForChild("Films")).ready then table.insert(Spots.list, { name = "Give me every tape", tapes = true }) end -- as if you had filmed them all
 -- where the green light can take you
 for _, s in Spots.list do
 	if s.name == "The arches" or s.name == "The pile" or s.name == "The courtyard" or s.name == "The street" or s.name == "Big hall" or s.name == "Column forest" then table.insert(Spots.beyond, s) end
@@ -103,7 +105,7 @@ end
 -- the heading each of them is under
 function Spots.kinds(): { string }
 	local out = {}
-	for _, s in Spots.list do table.insert(out, (s.him or s.friend or s.still) and "Monsters" or s.dark and "Power" or "Places") end
+	for _, s in Spots.list do table.insert(out, (s.him or s.friend or s.still) and "Monsters" or s.dark and "Power" or s.tapes and "Tapes" or "Places") end
 	return out
 end
 -- is there a floor?  Not over one of the pits, and not in one of the deep wells

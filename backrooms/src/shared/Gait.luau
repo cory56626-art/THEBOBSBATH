@@ -11,7 +11,7 @@ Gait.WALK, Gait.RUN = 5, 6.6 -- studs to a step.  The clock (phase, 0 to 1) is t
 
 export type State = {
 	phase: number, run: number, walk: number, dir: number, roll: number, push: number, tired: number, light: number, pitch: number,
-	clock: number, yaw: number?, still: number, foot: number, speed: number, low: number, lean: number,
+	clock: number, yaw: number?, still: number, foot: number, speed: number, low: number, lean: number, sit: number, -- sit: on a chair
 }
 export type Pose = { [string]: CFrame }
 
@@ -58,7 +58,7 @@ local WALK_KNEE = curve({ { 0, 0 }, { 0.48, 0 }, { 0.6, 0.06 }, { 0.71, 0.2 }, {
 local WALK_ARM = curve({ { 0.04, -19 }, { 0.28, 1 }, { 0.54, 24 }, { 0.79, 4 } })
 
 function Gait.new(): State
-	return { phase = 0.3, run = 0, walk = 0, dir = 0, roll = 0, push = 0, tired = 0, light = 0, pitch = 0, clock = math.random() * 20, yaw = nil, still = 9, foot = -1, speed = 0, low = 0, lean = 0 }
+	return { phase = 0.3, run = 0, walk = 0, dir = 0, roll = 0, push = 0, tired = 0, light = 0, pitch = 0, clock = math.random() * 20, yaw = nil, still = 9, foot = -1, speed = 0, low = 0, lean = 0, sit = 0 }
 end
 
 -- once a frame.  ahead, side: how fast you go, forward and to the right, in studs a second.  yaw: which way you look.
@@ -111,7 +111,8 @@ function Gait.pose(s: State): Pose
 	local breath = sin(s.clock * 1.7) * (1 + 3.4 * s.tired)
 	local sway = math.noise(s.clock * 0.17, 3.7) * idle
 	local torchy = s.light
-	local low = ss(s.low)
+	local sit = ss(s.sit)
+	local low = ss(s.low) * (1 - sit)
 	local going = math.min(1, walk + run)
 
 	-- THE BODY.  Low as the weight comes down on a foot, high between the steps; walking it is the other way round
@@ -123,6 +124,9 @@ function Gait.pose(s: State): Pose
 	-- ON YOUR KNEES: one foot in front of you and one behind, bent forward over them, and a little up and down as they change places
 	high += (-0.93 - 0.04 * going * cos(2 * turn) - high) * low
 	lean += (41 + 1.2 * breath + 2 * going * cos(2 * turn) - lean) * low
+	-- ON A CHAIR: leaning back a little, legs out in front of you, hands in your lap
+	high += (-0.3 + 0.012 * breath - high) * sit
+	lean += (-5 + 0.8 * breath - lean) * sit
 	local over = sin(turn + 0.6) -- over the foot you stand on
 	local tip = -(run * 3.6 + walk * 1.6) * over + 2.2 * sway - 17 * s.lean
 	local chest = CFrame.new((run * 0.07 + walk * 0.05) * over + 0.12 * sway, high, 0.1 * run)
@@ -151,7 +155,10 @@ function Gait.pose(s: State): Pose
 			leg = leg:Lerp(CFrame.Angles(0, -s.dir, 0) * CFrame.Angles(rad(wide), 0, 0) * CFrame.Angles(0, s.dir, 0) * CFrame.Angles(0, 0, rad(4 * side)), low)
 			knee = knee * (1 - low) + low * going * (sin(2 * pi * at) < 0 and 0.35 * -sin(2 * pi * at) or 0)
 		end
-		if idle * (1 - low) > 0 then
+		if sit > 0 then
+			leg = leg:Lerp(CFrame.Angles(rad(84), 0, 0) * CFrame.Angles(0, 0, rad(3 * side)), sit)
+			knee *= 1 - sit
+		elseif idle * (1 - low) > 0 then
 			-- standing, each foot stays where it is on the floor and the leg goes from there to the hip
 			local foot = Vector3.new(0.56 * side, FLOOR, side == 1 and 0.1 or -0.1)
 			local d = hip - foot
@@ -173,6 +180,8 @@ function Gait.pose(s: State): Pose
 		local out = 3 + 3.5 * run + 1.5 * s.tired + (idle + 0.4 * walk) * (1 + 0.8 * breath)
 		-- bent over, your hands hang in front of your knees
 		s_ += (16 + 9 * going * cos(2 * pi * at + pi) - s_) * low
+		s_ += (34 - s_) * sit
+		inward += (16 - inward) * sit
 		local arm = CFrame.Angles(0, rad(inward) * side, 0) * CFrame.Angles(rad(s_ + 5 * idle + 7 * s.tired * idle + lean * 0.5), 0, 0) * CFrame.Angles(0, 0, rad(out) * side)
 		local whole = chest * CFrame.new(1.5 * side, 0.5, 0) * arm * CFrame.new(0, -0.5, 0)
 		if side == 1 and torchy > 0 then

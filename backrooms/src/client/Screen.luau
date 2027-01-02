@@ -1,142 +1,90 @@
 --!strict
--- Everything flat on your screen: the little tape clock, the run button, black, and NO SIGNAL.
+-- What the camcorder writes over the picture: the clock, the buttons for your thumb, your breath, how far the lens is in; and black, and NO SIGNAL.  How it all looks is in Look.
 local Players = game:GetService("Players")
+local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local Assets = require(Shared:WaitForChild("Assets"))
+local Look = require(script.Parent:WaitForChild("Look"))
 local Screen = {}
+local make = Look.make
 local gui: ScreenGui, black: Frame, blue: Frame, clock: TextLabel, tape: TextLabel, wait_: TextLabel, dot: Frame, lasted: TextLabel
-Screen.button = nil :: TextButton?
-Screen.light = nil :: TextButton? -- your flashlight
-Screen.low = nil :: TextButton? -- on your knees
-Screen.zoom = nil :: TextButton? -- the lens
-Screen.leans = {} :: { [number]: TextButton } -- round the corner: -1 to the left, 1 to the right
+-- your buttons, as Legs, Torch, Zoom and Lean want them
+Screen.button = nil :: GuiButton?
+Screen.light = nil :: GuiButton? -- your flashlight
+Screen.low = nil :: GuiButton? -- on your knees
+Screen.zoom = nil :: GuiButton? -- the lens
+Screen.lean = nil :: GuiButton? -- round the corner
+local rounds: { [string]: Look.Round } = {}
 local banner: Frame? = nil -- somebody you know has come in (Screen.joined)
-local pad: Frame, big: UIScale -- all your buttons, and how big they are
-local wind: Frame, left: Frame -- your breath, a thin line at the bottom
+local pad: Frame, foot: Frame, big: UIScale -- all your buttons, and how big they are
+local wind: Frame, air: (number, Color3?) -> () -- your breath, a line of little blocks at the bottom
+local lens: Frame, far: (number, Color3?) -> (), times: TextLabel -- how far the lens is in
 
-local function text(parent: Instance, size: number, at: UDim2, words: string): TextLabel
-	local t = Instance.new("TextLabel")
-	t.BackgroundTransparency = 1
-	t.Font = Enum.Font.RobotoMono
-	t.TextSize = size
-	t.TextColor3 = Color3.new(1, 1, 1)
-	t.TextXAlignment = Enum.TextXAlignment.Left
-	t.Position = at
-	t.Size = UDim2.fromOffset(260, size + 6)
-	t.Text = words
-	t.Parent = parent
-	return t
-end
 local function cover(name: string, color: Color3, layer: number): Frame
-	local f = Instance.new("Frame")
-	f.Name = name
-	f.Size = UDim2.fromScale(1, 1)
-	f.BackgroundColor3 = color
-	f.BorderSizePixel = 0
-	f.ZIndex = layer
-	f.Visible = false
-	f.Parent = gui
-	return f
+	return make("Frame", gui, { Name = name, Size = UDim2.fromScale(1, 1), BackgroundColor3 = color, ZIndex = layer, Visible = false })
+end
+-- one word in the middle of it
+local function middle(of: Frame, words: string, big_: number, down: number, layer: number): TextLabel
+	local hold = make("Frame", of, { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(560, 200), ZIndex = layer })
+	Look.grow(hold)
+	return Look.text(hold, words, big_, { TextXAlignment = Enum.TextXAlignment.Center, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, down), ZIndex = layer })
 end
 
-local function round_(name: string, words: string, size: number, at: UDim2, letters: number): TextButton
-	local b = Instance.new("TextButton")
-	b.Name = name
-	b.AnchorPoint = Vector2.new(1, 1)
-	b.Position = at
-	b.Size = UDim2.fromOffset(size, size)
-	b.BackgroundColor3 = Color3.new(0, 0, 0)
-	b.BackgroundTransparency = 0.62
-	b.Font = Enum.Font.GothamMedium
-	b.TextSize = letters
-	b.TextColor3 = Color3.new(1, 1, 1)
-	b.TextTransparency = 0.1
-	b.Text = words
-	b.AutoButtonColor = false
-	local c = Instance.new("UICorner")
-	c.CornerRadius = UDim.new(1, 0)
-	c.Parent = b
-	local s = Instance.new("UIStroke")
-	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	s.Color = Color3.new(1, 1, 1)
-	s.Transparency = 0.55
-	s.Thickness = 2
-	s.Parent = b
-	b.Parent = pad
-	return b
+-- how big your buttons are.  They grow less than the rest (your thumb is as big on an iPad as on a phone), and the top one always stays on the screen
+local much = 1
+function Screen.size(k: number)
+	much = k
+	local _, high = Look.screen()
+	big.Scale = math.min(math.min(Look.base, 1) * Look.ui * k, (high * Look.k - 64) / 275)
 end
-
 function Screen.load(touch: boolean)
-	gui = Instance.new("ScreenGui")
-	gui.Name = "Tape"
-	gui.IgnoreGuiInset = true
-	gui.ResetOnSpawn = false
-	gui.DisplayOrder = 5
-	gui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
-	dot = Instance.new("Frame")
-	dot.Size = UDim2.fromOffset(9, 9)
-	dot.Position = UDim2.new(1, -150, 0, 22)
-	dot.BackgroundColor3 = Color3.fromRGB(220, 40, 30)
-	dot.BorderSizePixel = 0
-	local round = Instance.new("UICorner")
-	round.CornerRadius = UDim.new(1, 0)
-	round.Parent = dot
-	dot.Parent = gui
-	clock = text(gui, 17, UDim2.new(1, -134, 0, 14), "0:00:00")
-	clock.TextTransparency = 0.15
-	tape = text(gui, 15, UDim2.new(1, -134, 0, 35), "Tape 1")
-	tape.TextTransparency = 0.45
-	-- they all hang on the lower right corner, so that is where they grow from
-	pad = Instance.new("Frame")
-	pad.Name = "Pad"
-	pad.BackgroundTransparency = 1
-	pad.AnchorPoint, pad.Position, pad.Size = Vector2.new(1, 1), UDim2.fromScale(1, 1), UDim2.fromOffset(300, 300)
+	gui = Look.gui("Tape", 5)
+	local corner = make("Frame", gui, { Name = "Corner", BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.fromOffset(240, 70) })
+	Look.grow(corner)
+	dot = make("Frame", corner, { Name = "Dot", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, -108, 0, 22), Size = UDim2.fromOffset(10, 10), BackgroundColor3 = Look.RED })
+	clock = Look.over(corner, "0:00:00", 24, { Name = "Clock", Position = UDim2.new(1, -94, 0, 8), Size = UDim2.fromOffset(94, 28) })
+	tape = Look.over(corner, "Tape 1", 20, { Name = "Number", Position = UDim2.new(1, -94, 0, 34), Size = UDim2.fromOffset(94, 24) })
+	Look.see(tape, "TextTransparency", 0.7)
+	-- they all hang on the lower right corner, so that is where they grow from.  Everything lies round the one you need most
+	pad = make("Frame", gui, { Name = "Pad", BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 1), Position = UDim2.fromScale(1, 1), Size = UDim2.fromOffset(300, 330) })
 	big = Instance.new("UIScale")
 	big.Parent = pad
-	pad.Parent = gui
+	Screen.size(1)
+	table.insert(Look.changed, function() Screen.size(much) end)
 	if touch then
-		Screen.button = round_("Run", "Run", 92, UDim2.new(1, -34, 1, -34), 19)
-		Screen.light = round_("Light", "Light", 72, UDim2.new(1, -44, 1, -146), 16)
-		Screen.low = round_("Crouch", "Crouch", 72, UDim2.new(1, -142, 1, -38), 15)
-		Screen.zoom = round_("Zoom", "Zoom", 62, UDim2.new(1, -49, 1, -230), 15)
-		Screen.leans[1] = round_("LeanRight", "Lean\nright", 62, UDim2.new(1, -130, 1, -126), 14)
-		Screen.leans[-1] = round_("LeanLeft", "Lean\nleft", 62, UDim2.new(1, -202, 1, -126), 14)
+		local function at(name: string, words: string, size: number, sign: number, x: number, y: number): GuiButton
+			local r = Look.round(pad, name, size, sign, words, size > 80 and 19 or 16)
+			r.press.Position = UDim2.new(1, -x, 1, -y)
+			rounds[name] = r
+			return r.press
+		end
+		Screen.button = at("Run", "Run", 88, Assets.sign_run, 70, 70)
+		Screen.low = at("Crouch", "Crouch", 68, Assets.sign_crouch, 162, 58)
+		Screen.lean = at("Lean", "Lean", 68, Assets.sign_lean, 146, 138)
+		Screen.light = at("Light", "Light", 68, Assets.sign_light, 70, 160)
+		Screen.zoom = at("Zoom", "Zoom", 68, Assets.sign_zoom, 70, 238)
 	end
-	wind = Instance.new("Frame")
-	wind.Name = "Breath"
-	wind.AnchorPoint = Vector2.new(0.5, 1)
-	wind.Position = UDim2.new(0.5, 0, 1, -30)
-	wind.Size = UDim2.fromOffset(220, 4)
-	wind.BackgroundColor3, wind.BackgroundTransparency, wind.BorderSizePixel = Color3.new(0, 0, 0), 1, 0
-	left = Instance.new("Frame")
-	left.AnchorPoint, left.Position = Vector2.new(0.5, 0), UDim2.fromScale(0.5, 0)
-	left.Size = UDim2.fromScale(1, 1)
-	left.BackgroundColor3, left.BackgroundTransparency, left.BorderSizePixel = Color3.new(1, 1, 1), 1, 0
-	left.Parent = wind
-	wind.Parent = gui
+	foot = make("Frame", gui, { Name = "Foot", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromScale(0.5, 1), Size = UDim2.fromOffset(200, 80) })
+	Look.grow(foot)
+	wind, air = Look.bar(foot, 16, { Name = "Breath", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -18), Size = UDim2.fromOffset(128, 6), Visible = false }, true)
+	lens = make("Frame", foot, { Name = "Lens", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -34), Size = UDim2.fromOffset(200, 26), Visible = false })
+	local line
+	line, far = Look.bar(lens, 12, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 24, 0.5, 0), Size = UDim2.fromOffset(104, 6) }, true)
+	line.Name = "Line"
+	Look.over(lens, "W", 20, { Position = UDim2.fromOffset(4, 0) })
+	Look.over(lens, "T", 20, { Position = UDim2.fromOffset(130, 0) })
+	times = Look.over(lens, "", 20, { Name = "Times", Position = UDim2.fromOffset(152, 0) })
 	black = cover("Black", Color3.new(0, 0, 0), 20)
 	blue = cover("Blue", Color3.fromRGB(12, 22, 190), 30)
-	local n = text(blue, 46, UDim2.fromScale(0.5, 0.5), "NO SIGNAL")
-	n.AnchorPoint = Vector2.new(0.5, 0.5)
-	n.Size = UDim2.fromOffset(500, 60)
-	n.TextXAlignment = Enum.TextXAlignment.Center
-	n.ZIndex = 31
-	lasted = text(blue, 19, UDim2.new(0.5, 0, 0.5, 62), "")
-	lasted.AnchorPoint = Vector2.new(0.5, 0.5)
-	lasted.Size = UDim2.fromOffset(500, 60)
-	lasted.TextXAlignment = Enum.TextXAlignment.Center
-	lasted.TextTransparency = 0.25
-	lasted.ZIndex = 31
-	wait_ = text(black, 17, UDim2.new(0.5, 0, 0.5, 0), "Loading")
-	wait_.AnchorPoint = Vector2.new(0.5, 0.5)
-	wait_.TextXAlignment = Enum.TextXAlignment.Center
-	wait_.TextTransparency = 0.4
-	wait_.ZIndex = 21
+	middle(blue, "NO SIGNAL", 78, 0, 31)
+	lasted = middle(blue, "", 26, 76, 31)
+	wait_ = middle(black, "Loading", 26, 0, 21)
+	wait_.TextTransparency = 0.3
 	black.Visible = true
 	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 end
 
-function Screen.size(k: number) big.Scale = k end
 -- out of the way while there is a list open: on a small phone they lay right on top of it, and got the finger that was meant for something in it
-function Screen.aside(on: boolean) pad.Visible = not on end
+function Screen.aside(on: boolean) pad.Visible, foot.Visible = not on, not on end
 function Screen.black(on: boolean, words: string?)
 	black.BackgroundTransparency = 0
 	black.Visible = on
@@ -151,11 +99,13 @@ function Screen.blue(on: boolean)
 	blue.Visible = on
 	if not on then lasted.Text = "" end
 end
+local playing = false
+local words_ = 0 -- how far the words on the buttons are gone
 function Screen.play(on: boolean)
+	playing = on
 	dot.Visible, clock.Visible, tape.Visible = on, on, on
-	if Screen.button then Screen.button.Visible = on end
-	for _, b in { Screen.light, Screen.low, Screen.zoom, Screen.leans[-1], Screen.leans[1] } do (b :: TextButton).Visible = on end
-	wind.Visible = on
+	for _, r in rounds do r.press.Visible = on end
+	if not on then wind.Visible, lens.Visible = false, false end
 end
 local told = 0
 -- what Roblox shows when a friend of yours comes in: a dark banner that drops in at the top, with their face in a green ring.  The same size, colours and place, measured
@@ -218,25 +168,34 @@ function Screen.joined(name: string, id: number)
 	end)
 end
 function Screen.tape(n: number) tape.Text = "Tape " .. n end
-local function lit(b: TextButton?, on: boolean)
-	if b then
-		b.BackgroundColor3 = on and Color3.new(1, 1, 1) or Color3.new(0, 0, 0)
-		b.TextColor3 = on and Color3.new(0, 0, 0) or Color3.new(1, 1, 1)
-		b.BackgroundTransparency = on and 0.35 or 0.62
-	end
-end
-function Screen.running(on: boolean) lit(Screen.button, on) end
-function Screen.lighting(on: boolean) lit(Screen.light, on) end
-function Screen.kneeling(on: boolean) lit(Screen.low, on) end
-function Screen.zooming(on: boolean) lit(Screen.zoom, on) end
-function Screen.leaning(side: number) for s, b in Screen.leans do lit(b, s == side) end end
+function Screen.running(on: boolean) Look.lit(rounds.Run, on) end
+function Screen.lighting(on: boolean) Look.lit(rounds.Light, on) end
+function Screen.kneeling(on: boolean) Look.lit(rounds.Crouch, on) end
+function Screen.zooming(on: boolean) Look.lit(rounds.Zoom, on) end
+function Screen.leaning(on: boolean) Look.lit(rounds.Lean, on) end
 -- how much breath you have left, 0 to 1.  The line is only there while some of it is gone
-local shows = 0
+local shows, had = 0, -1
 function Screen.breath(dt: number, much: number, dry: boolean)
 	shows = math.clamp(shows + (much < 0.995 and dt * 5 or -dt * 1.5), 0, 1)
-	wind.BackgroundTransparency, left.BackgroundTransparency = 1 - 0.45 * shows, 1 - 0.8 * shows
-	left.Size = UDim2.fromScale(much, 1)
-	left.BackgroundColor3 = dry and Color3.fromRGB(205, 70, 55) or Color3.new(1, 1, 1)
+	local on = playing and shows > 0.05
+	if wind.Visible ~= on then wind.Visible = on end
+	local now = math.round(much * 16) * (dry and -1 or 1) -- (only when a block goes on or off)
+	if on and now ~= had then
+		had = now
+		air(much, dry and Look.RED or Look.INK)
+	end
+end
+-- how far the lens is in, 0 to 1, and how many times bigger everything is.  Only there while it is in
+local zoomed = -1
+function Screen.lens(now: number, much: number)
+	local on = playing and now > 0.01
+	if lens.Visible ~= on then lens.Visible = on end
+	local t = math.round(much * 10)
+	if on and t ~= zoomed then
+		zoomed = t
+		far(now)
+		times.Text = string.format("%.1fx", t / 10)
+	end
 end
 local function long(seconds: number): string
 	local s = math.floor(seconds)
@@ -247,12 +206,18 @@ function Screen.last(n: number, seconds: number, best: number)
 	lasted.Text = "Tape " .. n .. ": " .. long(seconds) .. (if math.floor(seconds) >= math.floor(best) then "\nYour longest yet" else "\nYour longest: " .. long(best))
 end
 local shown = -1
+local WORDS = 25 -- seconds
 function Screen.clock(seconds: number)
 	local s = math.floor(seconds)
 	if s ~= shown then
 		shown = s
 		clock.Text = long(s)
-		dot.BackgroundTransparency = s % 2 == 0 and 0 or 0.75
+		Look.see(dot, "BackgroundTransparency", s % 2 == 0 and 1 or 0.25)
+	end
+	-- the words on your buttons are only there until you have had the time to read them
+	if words_ < 1 and seconds > WORDS then
+		words_ = math.min(1, (seconds - WORDS) / 1.5)
+		for _, r in rounds do Look.bare(r, words_) end
 	end
 end
 return Screen

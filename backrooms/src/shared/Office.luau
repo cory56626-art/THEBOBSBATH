@@ -5,6 +5,7 @@
 -- It takes up four pieces of the map.  The rooms are rectangles of 12 stud squares that fill all of it (ROOMS); between two of them there is a wall, and WAYS says where you get through.
 -- Every room can be left two ways.  Plain numbers only, in studs.  Rooms lays it out, client Halls and server Build put it up; the shapes are made by tools/office_shapes.py
 local Middles = require(script.Parent.OfficeMiddles)
+local TellyMiddles = require(script.Parent.TellyMiddles)
 local Office = { px = 8, pz = 0, side = 2 } -- its first piece, and how many of them in a row
 local PIECE, C, H = 144, 12, 9.15
 local N = Office.side * PIECE // C -- squares from one side to the other
@@ -145,7 +146,7 @@ end
 local function block(x0: number, z0: number, x1: number, z1: number, y1: number) wall(x0, z0, x1, z1, { kind = "guard", y0 = 0, y1 = y1, place = true }) end
 -- a shape, by the spot it stands on
 local function stand(shape: string, x: number, y: number, z: number, yaw: number, more: More): any
-	local m = Middles[shape]
+	local m = Middles[shape] or TellyMiddles[shape]
 	assert(m, shape)
 	local c, s = math.cos(yaw), math.sin(yaw)
 	local r = more and more.r or 4
@@ -466,6 +467,12 @@ for i = 0, 6 do
 end
 put("Board", 158, 283, 0.1, 6, 1.4, 0)
 low(155, 281.8, 161, 284.4, 6)
+-- and what they are turned to: a television on a cart.  It still works, and you can play your tapes on it (Telly)
+stand("Cart", 128, 0, 226, PI, { foot = { 4.2, 3.2 } }) low(125.8, 223.6, 130.2, 227.4, 6)
+stand("Telly", 128, 0, 226, PI) stand("Recorder", 128, 0, 226, PI)
+Office.telly = { X0 + 128, Z0 + 226, PI }
+Office.seats = {} :: { { number } } -- where you can sit down in front of it
+for _, b in at(128, 250).solids do if b.shape == "Seat" and b.x > X0 + 100 and b.x < X0 + 156 and b.z > Z0 + 230 then table.insert(Office.seats, { b.x, b.z + Middles.Seat[3] * -1, b.yaw }) end end
 
 -- the empty one: moving boxes, and where the desks stood
 for _, q in { { 214, 262 }, { 216.4, 263 }, { 215, 259.4 }, { 262, 276 }, { 264.3, 275.4 }, { 228, 244 } } do put("Carton", q[1], q[2], q[1] * 0.7, 2.1, 2.1, 1.7) end

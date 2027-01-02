@@ -59,9 +59,11 @@ local function slower(now: CFrame, was: CFrame, big: number): CFrame
 end
 
 -- big: how far you are zoomed in (Zoom).  g: how you walk (Gait).  The camera goes down with your weight and over to the foot you stand on, so it always fits your feet.  out: how far you lean round a corner, in studs
-function Eyes.after(cam: Camera, dt: number, now: number, speed: number, g: Gait.State, mode: string, age: number, hx: number, hz: number, from: number?, out: number, big: number)
+-- watch: something else may turn it a little first (Telly)
+function Eyes.after(cam: Camera, dt: number, now: number, speed: number, g: Gait.State, mode: string, age: number, hx: number, hz: number, from: number?, out: number, big: number, watch: ((CFrame) -> CFrame)?)
 	local less = (big > 1.02 and big or 1) / Eyes.turn
 	if clean and math.abs(less - 1) > 0.001 then cam.CFrame = slower(cam.CFrame, clean, less) end
+	if watch then cam.CFrame = watch(cam.CFrame) end
 	clean = cam.CFrame
 	local p = cam.CFrame.Position
 	local d = math.sqrt((hx - p.X) ^ 2 + (hz - p.Z) ^ 2)
