@@ -75,6 +75,10 @@ return function(place, opt)
 		local root, h = c and c:FindFirstChild("HumanoidRootPart"), c and c:FindFirstChildOfClass("Humanoid")
 		if not root then return end
 		local eye = root.CFrame.Position + V.new(0, 1.5 + (root.Size.Y - 2) / 2, 0) + h.CameraOffset
+		if me.follow then -- what the game has turned it to stays, as with Roblox's own
+			local look = cam.CFrame.LookVector
+			me.yaw, me.pitch = math.atan2(-look.X, -look.Z), math.asin(math.clamp(look.Y, -1, 1))
+		end
 		if me.spin then -- like Roblox's own: it turns on from wherever the camera looks now
 			local look = cam.CFrame.LookVector
 			me.yaw = math.atan2(-look.X, -look.Z) + me.spin

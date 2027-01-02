@@ -83,6 +83,8 @@ end
 
 function Look.make(class: string, parent: Instance?, with: { [string]: any }): any
 	local i = Instance.new(class :: any) :: any
+	-- what lies in something lies on top of it, always.  (Made by a script, Roblox goes by ZIndex alone: the dark behind the menu was over the menu, and took every tap)
+	if i:IsA("LayerCollector") then i.ZIndexBehavior = Enum.ZIndexBehavior.Sibling end
 	if i:IsA("GuiObject") then i.BorderSizePixel = 0 end
 	for k, v in with do i[k] = v end
 	i.Parent = parent

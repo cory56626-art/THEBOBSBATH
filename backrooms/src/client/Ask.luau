@@ -13,6 +13,7 @@ local function show(prompt: ProximityPrompt, how: Enum.ProximityPromptInputType)
 	local long = prompt.HoldDuration > 0
 	local px = Look.px
 	local gui = Instance.new("BillboardGui")
+	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	gui.Name, gui.AlwaysOnTop, gui.Active, gui.ResetOnSpawn = "Ask", true, true, false
 	gui.LightInfluence = 0
 	gui.Size = UDim2.fromOffset(px(200), px(120))

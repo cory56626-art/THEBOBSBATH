@@ -102,6 +102,52 @@ else
 end
 Deck.show(false) Screen.play(false) Deck.play(false) Shelf.play(false) Screen.blue(true) Screen.last(3, 312, 2604) shot("gone")
 if process.args[1] then fs.writeFile(process.args[1], serde.encode("json", { w = W, h = H, shots = shots })) end
+-- WHAT A FINGER REALLY HITS.  Roblox gives a tap to whatever is drawn last there and takes taps.  So whatever covers all of something (the dark behind the menu) must be drawn before
+-- every button.  Global: by ZIndex alone, then the order they are in.  Sibling: what is in something is always over it
+Deck.play(true)
+local function covered()
+	local hidden, buttons, kinds = {}, 0, {}
+	for _, gui in pg:GetChildren() do
+		if not gui:IsA("ScreenGui") then continue end
+		local all, path, n = {}, {}, 0
+		local sib = gui.ZIndexBehavior == roblox.Enum.ZIndexBehavior.Sibling
+		if not sib then kinds[gui.Name] = true end
+		local function walk(i, way)
+			local list = i:GetChildren()
+			for k, c in list do
+				if not c:IsA("GuiObject") or not c.Visible then continue end
+				n += 1
+				local mine = table.clone(way) table.insert(mine, { c.ZIndex, k })
+				table.insert(all, { it = c, n = n, way = mine })
+				walk(c, mine)
+			end
+		end
+		walk(gui, {})
+		local function over(a, b) -- a is drawn after b
+			if not sib then return a.it.ZIndex > b.it.ZIndex or a.it.ZIndex == b.it.ZIndex and a.n > b.n end
+			for k = 1, math.min(#a.way, #b.way) do
+				local x, y = a.way[k], b.way[k]
+				if x[1] ~= y[1] then return x[1] > y[1] end
+				if x[2] ~= y[2] then return x[2] > y[2] end
+			end
+			return #a.way > #b.way
+		end
+		for _, b in all do
+			if not b.it:IsA("GuiButton") or b.it.Name == "Behind" or b.it.Name == "Still" then continue end
+			buttons += 1
+			for _, a in all do
+				if a ~= b and (a.it:IsA("GuiButton") or a.it.Active) and (b.it:IsDescendantOf(a.it) or a.it.Size.X.Scale == 1 and a.it.Size.Y.Scale == 1 and b.it:IsDescendantOf(a.it.Parent)) and over(a, b) then table.insert(hidden, b.it.Name .. " under " .. a.it.Name) break end
+			end
+		end
+	end
+	return hidden, buttons, kinds
+end
+for _, page in { "settings", "test" } do
+	Deck.show(true, page) run(0.1)
+	local hidden, buttons, kinds = covered()
+	check(#hidden == 0 and buttons > 8 and next(kinds) == nil, "a finger on the page %s: %d buttons, %d of them under something (%s)", page, buttons, #hidden, hidden[1] or "none")
+end
+Deck.show(false)
 local n = 0 for _ in e.faults do n += 1 end
 print("wrong", bad, "faults", n)
 if bad + n > 0 then process.exit(1) end

@@ -142,17 +142,17 @@ elseif PART == 2 then
 	local eye = e.camera.CFrame.Position check(eye.Y > 3.6 and eye.Y < 4.15, "your eyes are lower (%.2f)", eye.Y)
 	local pose = e:require(Shared.Gait, "client")
 	local open = 0 for _, c in T.chairs do if c.Enabled then open += 1 end end check(open == 0, "and there is no button to sit on another one")
-	e.me.yaw = 1.2 play("still") local far = e.camera.FieldOfView run(5)
+	e.me.yaw = 1.2 run(0.1) e.me.follow = true play("still") local far = e.camera.FieldOfView run(5)
 	local look = e.camera.CFrame.LookVector:Dot((Telly.glass.Position - e.camera.CFrame.Position).Unit)
 	check(look > 0.998 and e.camera.FieldOfView < far / 2, "a film is on: the camcorder turns to it and goes in (%.1f degrees off, %.0f degrees wide)", math.deg(math.acos(math.min(1, look))), e.camera.FieldOfView)
 	e.me.spin = 0.03 run(0.9) e.me.spin = nil run(0.2) look = e.camera.CFrame.LookVector:Dot((Telly.glass.Position - e.camera.CFrame.Position).Unit)
 	check(look < 0.99, "you can still look round (%.0f degrees off)", math.deg(math.acos(math.clamp(look, -1, 1)))) run(3.5)
 	look = e.camera.CFrame.LookVector:Dot((Telly.glass.Position - e.camera.CFrame.Position).Unit) check(look > 0.995, "and then it goes back to it")
 	while Tv.on do run(0.25) end run(0.5) check(book().still.known, "watched it sitting down: you know that one too")
-	e.me.move = V.new(0, 0, 1) run(0.8) e.me.move = V.new(0, 0, 0) run(0.3)
+	e.me.follow = nil e.me.pitch = 0 e.me.move = V.new(0, 0, 1) run(0.8) e.me.move = V.new(0, 0, 0) run(0.3)
 	check(not root().Anchored and Tv.seat == nil and Place.clear(root().CFrame.Position.X, root().CFrame.Position.Z, root().CFrame.Position.X, root().CFrame.Position.Z, 0.5), "you walk: you are up again, and not in a chair")
 	-- the power fails
-	play("friend") run(2) check(Tv.on == "friend", "one more") local cx = e.cx e.cx = "server" Power.set(Power.at(Telly.glass.Position.X, Telly.glass.Position.Z), false, e.now) e.cx = cx run(1)
+	play("friend") check(Tv.on == nil, "from back there you don't reach the recorder") press("Office, the TV") run(1.5) play("friend") run(2) check(Tv.on == "friend", "one more") local cx = e.cx e.cx = "server" Power.set(Power.at(Telly.glass.Position.X, Telly.glass.Position.Z), false, e.now) e.cx = cx run(1)
 	check(Tv.on == nil and not T.gui.Enabled and T.lamp.Brightness == 0, "the power fails: it is dead")
 elseif PART == 3 then
 	local N = RS.Net.Films
