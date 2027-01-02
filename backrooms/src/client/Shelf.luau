@@ -83,9 +83,9 @@ local function entities(s: ScrollingFrame)
 		local top = row(s, "Frame", "Top", 40, 1, { BackgroundTransparency = 1 })
 		local back = Look.plate(top, "Back", "Back", px(20), { Size = UDim2.fromOffset(px(76), px(36)), Position = UDim2.fromOffset(0, px(2)) })
 		back.Activated:Connect(function() more = nil Deck.again("entities") end)
-		words(top, f.name, px(28), { Name = "Name", Position = UDim2.fromOffset(px(92), 0), Size = UDim2.new(1, -px(92), 1, 0) })
-		local shot = picture(s, STILLS[kind], { Name = "Shot", ScaleType = Enum.ScaleType.Crop, Size = UDim2.new(1, -px(12), 0, px(230)), LayoutOrder = 2 })
-		Look.over(shot, long(b.sec) .. " on tape", px(20), { Name = "Much", Position = UDim2.fromOffset(px(14), px(8)), Size = UDim2.new(1, -px(28), 0, px(24)) })
+		words(top, f.name, px(28), { Name = "Name", Position = UDim2.fromOffset(px(92), 0), Size = UDim2.new(1, -px(246), 1, 0) })
+		picture(s, STILLS[kind], { Name = "Shot", ScaleType = Enum.ScaleType.Crop, Size = UDim2.new(1, -px(12), 0, px(230)), LayoutOrder = 2 })
+		words(top, long(b.sec) .. " on tape", px(20), { Name = "Much", TextTransparency = 0.4, TextXAlignment = Enum.TextXAlignment.Right, AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.new(0, px(150), 1, 0) })
 		local n = 3
 		for _, part in { { "What it does", f.does }, { "What helps", f.helps } } do
 			lines(s, part[1] :: string, 20, n, { TextColor3 = Look.WARM })

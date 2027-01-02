@@ -236,7 +236,7 @@ local busy = 0
 -- once a frame, before your hands shake it.  Says where the lens looks now, and Telly.big is how much bigger everything is
 function Telly.watch(dt: number, cam: CFrame): CFrame
 	local was = left
-	if was and was.LookVector:Dot(cam.LookVector) < 0.999999 then busy = 1.3 end
+	if was and (was.LookVector - cam.LookVector).Magnitude > 0.0015 then busy = 1.3 end
 	busy = math.max(0, busy - dt)
 	local on = Telly.seat ~= nil and Telly.on ~= nil and Telly.u > 0 and busy <= 0
 	local to = Spot.glass.Position - cam.Position

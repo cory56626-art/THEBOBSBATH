@@ -111,7 +111,6 @@ local function covered()
 		if not gui:IsA("ScreenGui") then continue end
 		local all, path, n = {}, {}, 0
 		local sib = gui.ZIndexBehavior == roblox.Enum.ZIndexBehavior.Sibling
-		if not sib then kinds[gui.Name] = true end
 		local function walk(i, way)
 			local list = i:GetChildren()
 			for k, c in list do
@@ -135,6 +134,7 @@ local function covered()
 		for _, b in all do
 			if not b.it:IsA("GuiButton") or b.it.Name == "Behind" or b.it.Name == "Still" then continue end
 			buttons += 1
+			if not sib then kinds[gui.Name] = true end
 			for _, a in all do
 				if a ~= b and (a.it:IsA("GuiButton") or a.it.Active) and (b.it:IsDescendantOf(a.it) or a.it.Size.X.Scale == 1 and a.it.Size.Y.Scale == 1 and b.it:IsDescendantOf(a.it.Parent)) and over(a, b) then table.insert(hidden, b.it.Name .. " under " .. a.it.Name) break end
 			end
